@@ -1,0 +1,192 @@
+using System.Collections.Generic;
+using Dd2CouchCoopPlus.Plugin.Coop;
+using Dd2CouchCoopPlus.Plugin.Coop.Panel;
+using Xunit;
+
+namespace Dd2CouchCoopPlus.Bridge.Tests
+{
+    /// <summary>The guided F8 panel's choices (docs/host-panel-flow.md): which view, the room's code and steps, the invite.</summary>
+    public class HostFlowTests
+    {
+        private const string Home = "http://192.168.1.23:26953/#k=abc", Far = "https://play.example/r/xyz#k=abc", Watch = Far + "&w=1";
+
+        private static PanelModel Hub(bool guest)
+        {
+            var p = new PanelModel();
+            p.Seats.Add(new PanelSeat { Seat = 1, Name = "Host", IsHost = true, Connected = true });
+            if (guest) p.Seats.Add(new PanelSeat { Seat = 2, Name = "Quinn", Connected = true });
+            return p;
+        }
+
+        [Fact]
+        public void Opens_on_Connect_while_nobody_is_here_and_on_Players_once_someone_is()
+        {
+            Assert.Equal(PanelTab.Connect, HostFlow.Pick(null, HostFlow.AnyoneHere(Hub(false), null)));
+            Assert.Equal(PanelTab.Players, HostFlow.Pick(null, HostFlow.AnyoneHere(Hub(true), null)));
+        }
+
+        [Fact]
+        public void The_hosts_own_tab_wins()
+        {
+            Assert.Equal(PanelTab.Connect, HostFlow.Pick(PanelTab.Connect, true));
+            Assert.Equal(PanelTab.Players, HostFlow.Pick(PanelTab.Players, false));
+        }
+
+        private static string Now(List<GuideStep> g) { return g.Find(s => s.Current)?.Kind.ToString(); }
+        private static string Done(List<GuideStep> g) { return string.Join(",", g.FindAll(s => s.Done).ConvertAll(s => s.Kind.ToString())); }
+
+        [Fact]
+        public void Room_guide_scan_first_then_let_in_once_a_phone_is_waiting()
+        {
+            RoomPlan plan = HostFlow.Room(Home, false, Far, "482913", false);
+            List<GuideStep> g = HostFlow.RoomGuide(plan, false);
+            Assert.Equal(new[] { StepKind.Scan, StepKind.Pin, StepKind.LetIn }, g.ConvertAll(s => s.Kind));
+            Assert.Equal("Scan", Now(g));
+            Assert.Equal("", Done(g));
+            g = HostFlow.RoomGuide(plan, true);
+            Assert.Equal("LetIn", Now(g));
+            Assert.Equal("Scan,Pin", Done(g));
+        }
+
+        [Fact]
+        public void Room_guide_without_a_pin_has_no_pin_step_and_without_any_link_starts_with_turning_on_remote_play()
+        {
+            Assert.Equal(new[] { StepKind.Scan, StepKind.LetIn }, HostFlow.RoomGuide(HostFlow.Room(Home, false, null, null, false), false).ConvertAll(s => s.Kind));
+            List<GuideStep> g = HostFlow.RoomGuide(HostFlow.Room(null, true, null, null, false), false);
+            Assert.Equal(StepKind.TurnOn, g[0].Kind);
+            Assert.Equal("TurnOn", Now(g));
+            Assert.Contains("remote play", g[0].Title);
+        }
+
+        [Fact]
+        public void Away_guide_walks_turn_on_screen_share_invite_then_let_in()
+        {
+            Assert.Equal("TurnOn", Now(HostFlow.AwayGuide(false, false, false, false, false)));
+            Assert.Equal("Share", Now(HostFlow.AwayGuide(true, false, false, false, false)));
+            Assert.Equal("Invite", Now(HostFlow.AwayGuide(true, false, false, false, true)));
+            Assert.Equal("Invite", Now(HostFlow.AwayGuide(true, false, false, false, false, true))); // skipped
+            Assert.Equal("Screen share skipped", HostFlow.AwayGuide(true, false, false, false, false, true)[1].DoneTitle);
+            Assert.Equal("LetIn", Now(HostFlow.AwayGuide(true, true, false, false, true)));
+            List<GuideStep> waiting = HostFlow.AwayGuide(true, false, true, false, true);
+            Assert.Equal("LetIn", Now(waiting)); // a request at the top means the invite reached them
+            Assert.Equal("TurnOn,Share,Invite", Done(waiting));
+            List<GuideStep> all = HostFlow.AwayGuide(true, true, false, true, true);
+            Assert.Null(Now(all));
+            Assert.Equal("TurnOn,Share,Invite,LetIn", Done(all));
+        }
+
+        [Fact]
+        public void Every_qr_is_labelled_screen_share_or_controller()
+        {
+            Assert.StartsWith("SCREEN SHARE", HostFlow.QrTitle(QrLink.Watch));
+            Assert.StartsWith("CONTROLLER", HostFlow.QrTitle(QrLink.Player));
+            Assert.StartsWith("CONTROLLER", HostFlow.QrTitle(QrLink.Home));
+        }
+
+        [Fact]
+        public void Away_guide_starts_over_when_remote_play_goes_off()
+        {
+            List<GuideStep> g = HostFlow.AwayGuide(false, true, false, true, true);
+            Assert.Equal("TurnOn", Now(g));
+            Assert.Equal("Share", Done(g)); // the screen share is separate from remote play
+        }
+
+        [Fact]
+        public void A_watcher_the_host_let_in_counts_as_someone_here_and_one_still_waiting_does_not()
+        {
+            var waiting = new List<ViewerDetail> { new ViewerDetail { Id = 1, Name = "Sam", Approved = false } };
+            Assert.False(HostFlow.AnyoneHere(Hub(false), waiting));
+            waiting[0].Approved = true;
+            Assert.True(HostFlow.AnyoneHere(Hub(false), waiting));
+        }
+
+        [Fact]
+        public void In_the_room_without_internet_play_the_code_is_the_wifi_link_and_there_is_no_pin_step()
+        {
+            RoomPlan r = HostFlow.Room(Home, false, null, null, false);
+            Assert.Equal(QrLink.Home, r.Qr);
+            Assert.Equal(Home, r.Link);
+            Assert.Null(r.Pin);
+            Assert.Null(r.Swap);
+            Assert.Equal(new[] { HostFlow.ScanTitle, HostFlow.LetInTitle }, r.Steps);
+        }
+
+        [Fact]
+        public void In_the_room_with_internet_play_on_the_code_is_the_join_link_with_the_pin_beside_it()
+        {
+            RoomPlan r = HostFlow.Room(Home, false, Far, "482913", false);
+            Assert.Equal(QrLink.Player, r.Qr);
+            Assert.Equal(Far, r.Link);
+            Assert.Equal("482 913", r.Pin);
+            Assert.Equal(3, r.Steps.Count);
+            Assert.Equal(HostFlow.PinTitle, r.Steps[1]);
+            Assert.Equal("Show the Same-Wi-Fi Link Instead", r.Swap);
+        }
+
+        [Fact]
+        public void The_wifi_code_asked_for_under_more_options_still_needs_the_pin_while_internet_play_is_on()
+        {
+            RoomPlan r = HostFlow.Room(Home, false, Far, "482 913", true);
+            Assert.Equal(QrLink.Home, r.Qr);
+            Assert.Equal("482 913", r.Pin);
+            Assert.Equal("Show the Remote Play Link Instead", r.Swap);
+        }
+
+        [Fact]
+        public void In_the_room_with_no_wifi_link_and_internet_play_off_it_says_why_and_shows_no_code()
+        {
+            RoomPlan off = HostFlow.Room(null, true, null, null, false);
+            Assert.Null(off.Link);
+            Assert.Contains("switched off in the settings file", off.Problem);
+            Assert.Contains("remote play", off.Problem);
+            Assert.Empty(off.Steps);
+            Assert.Contains("No Wi-Fi network found", HostFlow.Room(null, false, null, null, false).Problem);
+            Assert.Equal(QrLink.Player, HostFlow.Room(null, true, Far, "123456", true).Qr); // nothing else to show
+        }
+
+        [Fact]
+        public void The_invite_holds_one_sentence_the_link_and_the_spaced_pin()
+        {
+            string text = HostFlow.InviteText(Watch, "482913");
+            Assert.Equal(HostFlow.InviteLead + "\n" + Watch + "\nPIN: 482 913", text);
+            Assert.Equal(text, HostFlow.InviteText(Watch, "482 913"));
+            Assert.DoesNotContain("PIN", HostFlow.InviteText(Watch, null));
+            Assert.Null(HostFlow.InviteText(null, "482913"));
+        }
+
+        [Fact]
+        public void The_code_choice_maps_to_its_link_and_the_watch_link_falls_back_to_the_join_link()
+        {
+            Assert.Equal(Home, HostFlow.LinkFor(QrLink.Home, Home, Far, Watch));
+            Assert.Equal(Far, HostFlow.LinkFor(QrLink.Player, Home, Far, Watch));
+            Assert.Equal(Watch, HostFlow.LinkFor(QrLink.Watch, Home, Far, Watch));
+            Assert.Equal(Far, HostFlow.LinkFor(QrLink.Watch, Home, Far, null));
+        }
+
+        [Fact]
+        public void Status_lines_use_plain_words()
+        {
+            bool bad;
+            Assert.Null(HostFlow.InternetLine(new RemotePanelModel { Available = true, State = RemotePanelState.Off }, out bad));
+            Assert.Equal("Remote play is on (internet play)", HostFlow.InternetLine(new RemotePanelModel { Available = true, State = RemotePanelState.On }, out bad));
+            Assert.False(bad);
+            Assert.Equal("Remote play is not working", HostFlow.InternetLine(new RemotePanelModel { Available = true, State = RemotePanelState.Failed }, out bad));
+            Assert.True(bad);
+            Assert.Null(HostFlow.SharingLine(new ShareStatus { PageOpen = true }));
+            Assert.Equal("Sharing the game", HostFlow.SharingLine(new ShareStatus { On = true }));
+            Assert.Equal("Sharing the game · 2 watching", HostFlow.SharingLine(new ShareStatus { On = true, Watching = 2 }));
+            Assert.Equal("They should have typed PIN 482 913", HostFlow.PinCheck("482 913"));
+            Assert.Null(HostFlow.PinCheck(null));
+        }
+
+        [Fact]
+        public void Remote_play_off_text_names_the_relay_and_says_what_it_does()
+        {
+            string said = HostFlow.AwayOffText("play.ashmatonia.dev");
+            Assert.Contains("relay play.ashmatonia.dev", said);
+            Assert.Contains("server", said);
+            Assert.Contains("passes messages", said);
+            Assert.DoesNotContain("relay", HostFlow.AwayOffText(null));
+        }
+    }
+}

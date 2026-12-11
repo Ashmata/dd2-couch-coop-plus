@@ -1,0 +1,11 @@
+<Project>
+  <!-- Machine-specific values live in local.props (not committed). Copy local.props.example and set GameDir. -->
+  <Import Project="$(MSBuildThisFileDirectory)local.props" Condition="Exists('$(MSBuildThisFileDirectory)local.props')" />
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <Version>0.0.1</Version>
+    <ManagedDir Condition="'$(GameDir)' != ''">$(GameDir)\Darkest Dungeon II_Data\Managed</ManagedDir>
+    <BepInExCoreDir Condition="'$(GameDir)' != ''">$(GameDir)\BepInEx\core</BepInExCoreDir>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,19 @@
+{
+  // The relay. Ashmata approved putting it online at play.ashmatonia.dev on 2026-12-08.
+  "name": "dd2-couch-relay",
+  "main": "src/relay.js",
+  "compatibility_date": "2026-11-01",
+  "send_metrics": false,
+  "workers_dev": false,
+  "preview_urls": false,
+  // The public address. "custom_domain" lets Cloudflare make the name and its certificate by itself.
+  "routes": [{ "pattern": "play.ashmatonia.dev", "custom_domain": true }],
+  "assets": { "directory": "pages", "binding": "PAGES", "run_worker_first": true, "html_handling": "none" },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "CODES", "class_name": "Code" }] },
+  // Per visitor address and minute. CALLS: opening a line. LOADS: the page and its pictures.
+  "ratelimits": [
+    { "name": "CALLS", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "LOADS", "namespace_id": "1002", "simple": { "limit": 1500, "period": 60 } }
+  ],
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Code"] }]
+}

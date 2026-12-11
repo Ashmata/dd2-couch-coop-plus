@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0b0a">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
+<title>DD2 Couch Co-op+</title>
+<meta name="apple-mobile-web-app-title" content="Couch Co-op+">
+<meta name="application-name" content="Couch Co-op+">
+<link rel="icon" href="icon/brand/fav.png">
+<link rel="apple-touch-icon" href="icon/brand/icon.png">
+<style>
+<!-- part: style/basics.css -->
+
+<!-- part: style/decisions-shops-map.css -->
+
+<!-- part: style/look-and-addons.css -->
+</style>
+</head>
+<body>
+<main>
+  <div id="live" class="sr" aria-live="polite"></div>
+  <nav id="tabs" aria-label="Sections" hidden>
+    <button type="button" id="tab-battle" data-tab="battle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l11 11M20 4L9 15M13 17l4-4M11 17l-4-4M16 16l4 4M8 16l-4 4"/></svg><span>Play</span><span class="tdot" aria-hidden="true" hidden></span><span class="kh" aria-hidden="true">B</span></button>
+    <button type="button" id="tab-map" data-tab="map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/></svg><span>Map</span><span class="kh" aria-hidden="true">M</span></button>
+    <button type="button" id="tab-heroes" data-tab="heroes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-9a7 7 0 0 1 14 0v9l-5-2v-5h-4v5zM12 4v9"/></svg><span>Heroes</span><span class="kh" aria-hidden="true">H</span></button>
+    <button type="button" id="tab-bag" data-tab="bag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9h12l2 11H4zM9 9V7a3 3 0 0 1 6 0v2M9 13h6"/></svg><span>Bag</span><span class="kh" aria-hidden="true">G</span></button>
+    <button type="button" id="tab-pc" data-tab="pc" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM14.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM12 3v6.500M12 14.500V21M4.200 7.500l5.600 3.250M14.200 13.250l5.600 3.250M4.200 16.500l5.600-3.250M14.200 10.750l5.600-3.250"/></svg><span>Drive</span></button>
+  </nav>
+  <div id="live2" class="sr" aria-live="polite"></div>
+  <div id="bars" hidden>
+    <button type="button" id="decbar" hidden></button>
+    <button type="button" id="turnbar" class="primary" hidden></button>
+    <div id="upnext" hidden></div>
+  </div>
+  <section id="screen" data-screen="boot"></section>
+</main>
+<footer id="dock">
+  <div id="noticePanel" class="roll" hidden><ul class="list" id="notices"></ul></div>
+  <div id="menu" class="roll" hidden>
+    <div class="mhead">Settings</div>
+    <div class="mline"><span class="who" id="who"></span><button type="button" id="rename" aria-label="Change your name" hidden>Change name</button></div>
+    <button type="button" id="focusBtn" role="switch" aria-checked="true"><span>Auto-Focus</span><small>In battle, your screen follows the character whose turn it is: their moves, and what the player picks.</small><i aria-hidden="true"></i></button>
+    <div id="comfortBox"></div>
+    <div id="seatsBox" hidden></div>
+    <div class="macts">
+      <button type="button" id="panelBtn" title="Open or close the host panel (F8) on the Shared Screen" hidden>F8 menu</button>
+      <button type="button" id="fullBtn" hidden>Full screen</button>
+      <button type="button" id="installBtn" hidden>Install app</button>
+      <button type="button" id="startBtn" hidden>Join another game</button>
+      <button type="button" id="debugBtn" aria-expanded="false" aria-controls="debugPanel">Debug</button>
+    </div>
+    <div><span id="ping"></span> <span id="lock" hidden><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5.2" width="8" height="6" rx="1" fill="currentColor"/><path d="M4 5.2V3.6a2 2 0 0 1 4 0v1.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+      <span id="lockText"></span></span></div>
+    <small class="legal" id="legal">DD2 Couch Co-op+ is not an official Red Hook Studios product or product modification, and Red Hook Studios Inc. is not responsible in any way for changes or damages that may result from using the mod. Furthermore, “Darkest Dungeon” and the Darkest Dungeon logo are trademarks of Red Hook Studios Inc. All content in the game is Copyright Red Hook Studios Inc. All rights reserved.</small>
+  </div>
+  <div id="debugPanel" class="roll" hidden><ol id="log"></ol></div>
+  <div id="reactPanel" class="roll" hidden><div class="mhead">Quick reaction <small class="dim">to everyone</small></div><div id="reacts"></div></div>
+  <div class="foot">
+    <span id="dot" data-s="wait" aria-hidden="true"></span>
+    <span id="conn">Starting…</span>
+    <button type="button" id="logbar" aria-expanded="false" aria-controls="noticePanel" aria-label="Log" hidden><span id="lastNotice"></span><i aria-hidden="true"></i></button>
+    <span class="gap"></span>
+    <button type="button" id="tvBtn" aria-label="Watch the host's screen" aria-pressed="false" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.500" y="4.500" width="19" height="12.500" rx="1.500" fill="none" stroke="currentColor" stroke-width="2.200"/><path d="M8 21h8M12 17v4" stroke="currentColor" stroke-width="2.200"/><path d="M10 8.300v5l4.200-2.500z" fill="currentColor"/></svg></button>
+    <button type="button" id="legendBtn" aria-label="What the icons mean" title="What the icons mean" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="5" rx="1" fill="currentColor"/><rect x="3" y="15" width="5" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 6.500h10M11 17.500h10" stroke="currentColor" stroke-width="2.200"/></svg></button>
+    <button type="button" id="reactBtn" aria-label="Quick reactions" aria-expanded="false" aria-controls="reactPanel" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v11H10l-5 4v-4H4z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M8 9.500h8" stroke="currentColor" stroke-width="2.2"/></svg></button>
+    <button type="button" id="menuBtn" aria-label="Settings" aria-expanded="false" aria-controls="menu"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="3.6"/><path d="M12 5V1.6M12 22.4V19M5 12H1.6M22.4 12H19M7.05 7.05 4.65 4.65M19.35 19.35l-2.4-2.4M7.05 16.95l-2.4 2.4M19.35 4.65l-2.4 2.4" fill="none" stroke="currentColor" stroke-width="3.8"/></svg></button>
+  </div>
+</footer>
+<div id="sheet" hidden></div>
+<div id="moment" aria-hidden="true" hidden></div>
+<div id="pings" role="status" aria-live="polite"></div>
+<div id="tv" role="region" aria-label="The host's screen" hidden></div>
+
+<!-- sealed.js BEGIN: verbatim copy of src/Plugin/Web/page-parts/sealed.js. Do not edit here; re-sync with tools/controller-mock/sync_sealed.py --write -->
+<script>
+<!-- part: sealed.js -->
+</script>
+<!-- sealed.js END -->
+<!-- typedcode.js BEGIN: verbatim copy of src/Plugin/Web/page-parts/typedcode.js. Do not edit here; re-sync with tools/controller-mock/sync_sealed.py --write -->
+<script>
+<!-- part: typedcode.js -->
+</script>
+<!-- typedcode.js END -->
+
+<script>
+<!-- part: script/start.js -->
+
+<!-- part: script/connection.js -->
+
+<!-- part: script/fight.js -->
+
+<!-- part: script/screens.js -->
+
+<!-- part: script/manage.js -->
+
+<!-- part: script/decisions.js -->
+
+<!-- part: script/camp.js -->
+
+<!-- part: script/pointers-host-pc.js -->
+
+<!-- part: script/loot-cards-inn.js -->
+
+<!-- part: script/map.js -->
+
+<!-- part: script/comfort-addons.js -->
+
+
+<!-- part: script/share-app-selling.js -->
+
+<!-- part: script/keyboard-start.js -->
+</script>
+</body>
+</html>

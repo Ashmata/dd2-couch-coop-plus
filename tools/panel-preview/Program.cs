@@ -1,0 +1,298 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Dd2CouchCoopPlus.Plugin.Coop;
+using Dd2CouchCoopPlus.Plugin.Coop.Decisions;
+using Dd2CouchCoopPlus.Plugin.Coop.Panel;
+using UnityEngine;
+
+namespace PanelPreview
+{
+    /// <summary>
+    /// The F8 panel in each of its states, as PNG files. Made-up players, link and PIN.
+    /// Usage: PanelPreview [output folder] [folder with the game's fonts, else Georgia] [logo png]
+    /// Prints every text that does not fit its place; the exit code is 1 if there is one.
+    /// </summary>
+    internal static class Program
+    {
+        private const string Home = "http://192.168.1.23:26953/#k=SAMPLE-SAMPLE-SAMPLE", Far = "https://sample-words-go-here.trycloudflare.com/#k=SAMPLE-SAMPLE-SAMPLE";
+        private static string _dir;
+        private static Texture2D _mark;
+
+        [STAThread]
+        private static int Main(string[] args)
+        {
+            _dir = args.Length > 0 ? args[0] : Path.Combine(Path.GetTempPath(), "dd2-panel-preview");
+            Directory.CreateDirectory(_dir);
+            AddFont(args.Length > 1 ? args[1] : null, "NDDunkelD-Bold");
+            AddFont(args.Length > 1 ? args[1] : null, "AlegreyaSans-Regular");
+            string icon = args.Length > 2 ? args[2] : null;
+            _mark = icon != null && File.Exists(icon) ? FromFile(icon) : Texture2D.whiteTexture;
+
+            // One picture per state of docs/host-panel-flow.md, each guide at each step. A null tab = the one the panel picks.
+            JoinWay R = JoinWay.Room, A = JoinWay.Away;
+            Panel("connect-01-question", null, null, false, Nobody);
+            Panel("room-01-scan-wifi", null, R, false, m => { Nobody(m); });
+            Panel("room-02-scan-pin", null, R, false, m => { Nobody(m); On(m); });
+            Panel("room-03-let-in", null, R, false, m => { Nobody(m); On(m); Waiting(m, false); });
+            Panel("room-04-no-wifi-turn-on", null, R, false, m => { Nobody(m); m.HomeOff = true; m.Url = null; m.Qr = null; m.Remote.RelayHost = "play.ashmatonia.dev"; });
+            Panel("room-05-more-options", null, R, true, m => { Nobody(m); On(m); m.UrlCount = 3; });
+            Panel("room-06-someone-joined", PanelTab.Connect, R, false, m => { On(m); });
+            Panel("away-01-turn-on", null, A, false, m => { Nobody(m); m.Remote.RelayHost = "play.ashmatonia.dev"; });
+            Panel("away-02-starting", null, A, false, m => { Nobody(m); m.Remote.State = RemotePanelState.Working; m.Remote.Lines.Add("Connecting to the relay…"); });
+            Panel("away-03-failed", null, A, false, m => { Nobody(m); m.Remote.State = RemotePanelState.Failed; m.Remote.Alert = "play.ashmatonia.dev did not answer. Check the PC's internet connection."; });
+            Panel("away-04-send-invite", PanelTab.Connect, A, false, m => { Nobody(m); On(m); m.Share = new ShareStatus { PageOpen = true, On = true }; });
+            Panel("away-05-wait-for-them", null, A, false, m => { Nobody(m); On(m); }, invited: true);
+            Panel("away-06-let-in", null, A, false, m => { Nobody(m); On(m); Waiting(m, true); });
+            Panel("away-07-share", PanelTab.Connect, A, false, m => { On(m); }, invited: true);
+            Panel("away-08-all-done", PanelTab.Connect, A, false, m => { On(m); Sharing(m); }, invited: true);
+            Panel("away-09-done-step-reopened", PanelTab.Connect, A, false, m => { On(m); Sharing(m); }, invited: true, open: StepKind.Invite);
+            Panel("away-10-more-options", null, A, true, m =>
+            {
+                Nobody(m); On(m);
+                m.Remote.TypedCode = "Friend can't scan? Make a short code they can type.";
+                m.Remote.TypedCodeButton = "Code to Type";
+            });
+            Panel("players-01-table", null, null, false, On);
+            Panel("players-02-sharing-vote", null, null, false, m =>
+            {
+                On(m);
+                Sharing(m);
+                m.ReadyCheck = new HostReadyCheck { Id = 1, Title = "Retreat from this fight?", Button = "Retreat", CanDecline = true };
+            });
+            Panel("players-03-failing", null, null, false, m => { m.Hub.Seats.RemoveAt(2); m.Hub.Party.RemoveAt(2); m.Remote.State = RemotePanelState.Failed; m.Remote.Alert = "The relay closed the connection."; });
+            Panel("players-04-settings", PanelTab.Players, null, false, m => { m.ManageGuardOn = m.ShieldOn = true; m.UrlCount = 2; m.UrlNote = "Wi-Fi"; m.Remote.RouteOn = true; }, scroll: 700f);
+            Panel("players-05-settings-own-port", PanelTab.Players, null, false, m => { var own = Dd2CouchCoopPlus.Plugin.Remote.RemoteRoute.OwnPort; m.Remote.ModeIndex = 2; m.Remote.ModeManual = true; m.Remote.ModeLabel = RemotePanelPresenter.RouteLabel(own); m.Remote.ModeHint = RemotePanelPresenter.RouteHint(own); m.Remote.ModeTech = RemotePanelPresenter.RouteTech(own); m.Flash = "The clipboard did not take it. Try again."; }, scroll: 1100f);
+            // Your own phone as the host controller (docs/host-panel-flow.md).
+            Panel("host-01-qr-wifi", null, R, false, m => { Nobody(m); Host(m, HostQrState.Live, false); }, hostQr: true);
+            Panel("host-02-qr-remote", null, A, false, m => { Nobody(m); On(m); m.Url = null; Host(m, HostQrState.Live, false); }, hostQr: true);
+            Panel("host-03-covered-while-sharing", PanelTab.Connect, A, false, m => { Nobody(m); On(m); Sharing(m); Host(m, HostQrState.Live, false); }, hostQr: true);
+            Panel("host-04-confirm", null, R, false, m => { Nobody(m); Host(m, HostQrState.Waiting, false); Claim(m); }, hostQr: true);
+            Panel("host-05-done", null, R, false, m => { Nobody(m); Host(m, HostQrState.Done, true); }, hostQr: true);
+            Panel("host-06-expired", null, R, false, m => { Nobody(m); Host(m, HostQrState.Dead, false); }, hostQr: true);
+            Panel("host-07-no-link", null, R, false, m => { Nobody(m); m.HomeOff = true; m.Url = null; m.Remote.RelayHost = "play.ashmatonia.dev"; Host(m, HostQrState.Live, false); }, hostQr: true);
+            Panel("host-08-confirm-panel-closed-elsewhere", PanelTab.Players, null, false, m => { On(m); Claim(m); });
+            Panel("host-09-on-phone-local", PanelTab.Connect, R, false, m => { On(m); m.HostOnPhone = true; });
+            Panel("players-06-host-on-phone", PanelTab.Players, null, false, m => { On(m); m.HostOnPhone = true; });
+            // Screen share, all of it in F8 (docs/screen-share.md, 2026-12-11).
+            Panel("share-01-controls", PanelTab.Connect, A, false, m => { On(m); Sharing(m); }, invited: true, open: StepKind.Share);
+            Panel("share-02-auto-pick-failed", PanelTab.Connect, A, false, m => { On(m); m.Share = new ShareStatus { PageOpen = false, Problem = CoopHub.AutoPickFailed, Quality = "auto" }; }, open: StepKind.Share);
+            Panel("share-03-not-the-game", PanelTab.Connect, A, false, m => { On(m); m.Share = new ShareStatus { PageOpen = true, Problem = CoopHub.NotTheGame, Quality = "sharp" }; m.ShareWindowOpen = true; }, open: StepKind.Share);
+            Panel("share-04-starting", PanelTab.Connect, A, false, m => { On(m); m.Share = new ShareStatus { PageOpen = true, Quality = "auto" }; m.ShareWindowOpen = true; }, open: StepKind.Share);
+            Panel("share-05-players-tab", PanelTab.Players, null, false, m => { On(m); Sharing(m); });
+            Panel("joining-closed", null, null, false, m => m.Hub.Pending.Add(new PanelPending { Id = 4, Name = "Sam's old phone" }));
+            Highlights("highlight-01-heroes");
+            Highlights("highlight-02-ctrl-legend", legend: true);
+            foreach (string s in Problems) Console.WriteLine("DOES NOT FIT: " + s);
+            return Problems.Count == 0 ? 0 : 1;
+        }
+
+        private static void AddFont(string dir, string name)
+        {
+            var f = new Font { name = name, Family = new System.Windows.Media.FontFamily("Georgia") };
+            if (dir != null)
+                foreach (string file in Directory.GetFiles(dir, name + ".*"))
+                    foreach (System.Windows.Media.FontFamily x in Fonts.GetFontFamilies(file)) f.Family = x;
+            Resources.Fonts.Add(f);
+        }
+
+        private static Texture2D FromFile(string path)
+        {
+            var b = new FormatConvertedBitmap(new BitmapImage(new Uri(Path.GetFullPath(path))), PixelFormats.Bgra32, null, 0);
+            int w = b.PixelWidth, h = b.PixelHeight;
+            var raw = new byte[w * h * 4];
+            b.CopyPixels(raw, w * 4, 0);
+            var px = new Color32[w * h];
+            for (int i = 0; i < px.Length; i++) px[(h - 1 - i / w) * w + i % w] = new Color32(raw[i * 4 + 2], raw[i * 4 + 1], raw[i * 4], raw[i * 4 + 3]);
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            t.SetPixels32(px);
+            return t;
+        }
+
+        private static HostPanelModel Sample()
+        {
+            var hub = new PanelModel { GuardEnabled = true, Status = "Quinn's turn: Vann" };
+            hub.Seats.Add(new PanelSeat { Seat = 1, Name = "Host", IsHost = true, Connected = true });
+            hub.Seats.Add(new PanelSeat { Seat = 2, Name = "Quinn", Connected = true });
+            hub.Seats.Add(new PanelSeat { Seat = 3, Name = "Alexandria the Great", Connected = false });
+            string[] names = { "Dismas", "Barristan", "Paracelsus", "Audrey" }, cls = { "Highwayman", "Man-at-Arms", "Plague Doctor", "Grave Robber" };
+            for (int i = 0; i < 4; i++) hub.Party.Add(new PanelHero { Id = (uint)i, Name = names[i], Cls = cls[i], OwnerSeat = i % 3 + 1, OwnerName = hub.Seats[i % 3].Name });
+            var r = new RemotePanelModel { Available = true, State = RemotePanelState.Off, ModeCount = 4, ModeLabel = RemotePanelPresenter.RouteLabel(Dd2CouchCoopPlus.Plugin.Remote.RemoteRoute.Relay), ModeHint = RemotePanelPresenter.RouteHint(Dd2CouchCoopPlus.Plugin.Remote.RemoteRoute.Relay), ModeTech = RemotePanelPresenter.RouteTech(Dd2CouchCoopPlus.Plugin.Remote.RemoteRoute.Relay) };
+            r.InstructionSteps.Add("1. Open your router's settings page in a browser.");
+            r.InstructionSteps.Add("2. Forward port 26953 (TCP) to this PC, 192.168.1.23.");
+            return new HostPanelModel { Hub = hub, Url = Home, UrlCount = 1, UrlNote = "Wi-Fi", Qr = Code(Home), QrText = Home, Remote = r };
+        }
+
+        /// <summary>The host code view's state: its link (the remote play link first, as the bridge does), the code drawn, time left.</summary>
+        private static void Host(HostPanelModel m, HostQrState state, bool onPhone)
+        {
+            m.HostQrPlan = HostFlow.Room(m.HomeOff ? null : m.Url, m.HomeOff, m.RemoteUrl, null, false);
+            m.HostQrState = state;
+            m.HostOnPhone = onPhone;
+            m.HostQrLeftMs = state == HostQrState.Live ? 102000 : 0;
+            m.HostQrLink = state == HostQrState.Live ? HostFlow.HostLink(m.HostQrPlan.Link, "SAMPLEhostCODEsample12") : null;
+            if (m.HostQrLink == null) return;
+            m.QrText = m.HostQrLink;
+            m.Qr = Code(m.HostQrLink);
+        }
+
+        /// <summary>A phone that scanned the host code, waiting for "Yes, That's Me".</summary>
+        private static void Claim(HostPanelModel m)
+        {
+            m.Hub.Pending.Add(new PanelPending { Id = 6, Name = "Ash" });
+            m.PendingDetails = new List<PendingDetail> { new PendingDetail { Id = 6, Name = "Ash", How = "home network", From = "192.168.1.60", HostClaim = true, Device = "Pixel 7" } };
+        }
+
+        private static void Nobody(HostPanelModel m)
+        {
+            m.Hub.Seats.RemoveRange(1, 2);
+            m.Hub.Party.Clear();
+            m.Hub.Status = "";
+        }
+
+        /// <summary>Someone at the top waiting to be let in (and a watcher too, for the internet one).</summary>
+        private static void Waiting(HostPanelModel m, bool far)
+        {
+            m.Hub.Pending.Add(new PanelPending { Id = 4, Name = "Quinn" });
+            m.PendingDetails = new List<PendingDetail> { new PendingDetail { Id = 4, How = far ? "internet (relay)" : "home network", From = far ? "203.0.x.x" : "192.168.1.40" } };
+            if (!far) return;
+            m.Hub.Pending.Add(new PanelPending { Id = 5, Name = "Sam", Watch = true });
+            m.PendingDetails.Add(new PendingDetail { Id = 5, How = "internet (relay)", From = "198.51.x.x" });
+        }
+
+        private static void Sharing(HostPanelModel m)
+        {
+            m.Share = new ShareStatus { PageOpen = true, On = true, Audio = true, AppAudio = true, Watching = 2, Quality = "auto", Upload = "Sending 9.4 Mbit/s in all (AV1, hardware)", Warn = "Riley's tablet: their line is the limit, sending 720p" };
+            m.Share.Lines.Add(new ShareWatchLine { Name = "Sam", State = "connected", Stat = "1440p, 30 fps, 45 ms", Remote = true });
+            m.Share.Lines.Add(new ShareWatchLine { Name = "Riley's tablet", State = "connected", Stat = "720p, 30 fps, 80 ms", Remote = true });
+            m.ShareWindowOpen = true;
+            m.Viewers = new List<ViewerDetail> { new ViewerDetail { Id = 7, Name = "Sam", Approved = true, Watching = true }, new ViewerDetail { Id = 8, Name = "Riley's tablet", Approved = true, Watching = true } };
+        }
+
+        private static void On(HostPanelModel m)
+        {
+            m.RemoteOn = true;
+            m.RemoteUrl = Far;
+            m.WatchUrl = Far + "&w=1";
+            m.Remote.State = RemotePanelState.On;
+            m.Remote.Pin = "123 456";
+            m.Remote.MethodText = "Auto Relay";
+            m.Remote.Lines.Clear();
+            if (m.Hub.Seats.Count > 1) m.Remote.Devices.Add(new RemotePanelDevice { Seat = 2, Name = "Quinn", Where = "internet (relay), 203.0.x.x" });
+        }
+
+        private static Texture2D Code(string text)
+        {
+            bool[,] on;
+            Dd2CouchCoopPlus.Plugin.Qr.QrMatrix.TryEncode(text, out on);
+            int n = on.GetLength(0), w = (n + 8) * 8;
+            var px = new Color32[w * w];
+            for (int i = 0; i < px.Length; i++)
+            {
+                int x = i % w / 8 - 4, y = i / w / 8 - 4;
+                px[i] = x >= 0 && y >= 0 && x < n && y < n && on[n - 1 - y, x] ? new Color32(0x12, 0x0E, 0x0A, 255) : new Color32(0xF1, 0xE8, 0xD0, 255);
+            }
+            var t = new Texture2D(w, w, TextureFormat.RGBA32, false);
+            t.SetPixels32(px);
+            return t;
+        }
+
+        private static void Panel(string name, PanelTab? tab, JoinWay? way, bool more, Action<HostPanelModel> change, bool invited = false, float scroll = -1f, StepKind? open = null, bool hostQr = false)
+        {
+            HostPanelModel m = Sample();
+            change(m);
+            var theme = new PanelTheme(null);
+            if (!theme.EnsureBuilt()) throw new InvalidOperationException("theme");
+            var drawer = new PanelDrawer(null);
+            // The bridge's part: the one code is made from the link the panel asks for.
+            var actions = new HostPanelActions { ShowQr = which => { string l = HostFlow.LinkFor(which, m.Url, m.RemoteUrl, m.WatchUrl); m.QrText = l; m.Qr = l == null ? null : Code(l); } };
+            var v = new DrawingVisual();
+            for (int pass = 0; pass < 3; pass++) // three times: the panel asks for its code, measures how tall the page is, then draws
+            {
+                Time.frameCount++;
+                drawer.Show(tab, way, more, invited, scroll, open, hostQr);
+                Event.current.type = EventType.Layout;
+                drawer.Draw(theme, m, actions, _mark);
+                Event.current.type = EventType.Repaint;
+                if (pass == 2) GUI.Clipped.Clear();
+                using (GUI.To = v.RenderOpen())
+                {
+                    GUI.To.DrawRectangle(new LinearGradientBrush(Colors.SlateGray, Colors.SaddleBrown, 60), null, new System.Windows.Rect(0, 0, 620, 1080));
+                    if (name == "joining-closed") PanelBrush.Waiting(theme, m.Hub.Pending, 620f, 40f);
+                    else drawer.Draw(theme, m, actions, _mark);
+                }
+            }
+            foreach (string s in GUI.Clipped) Problems.Add(name + ": " + s);
+            GUI.Clipped.Clear();
+            var bmp = new RenderTargetBitmap(620, 1080, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(v);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bmp));
+            using (var f = File.Create(Path.Combine(_dir, name + ".png"))) png.Save(f);
+        }
+
+        /// <summary>
+        /// Player highlights over a fight (PanelHighlight), 1280x720: one player on a hero, two, four, and one on a small
+        /// skill button. Over docs/design/reference/game-hero-bracket.jpg when it is there (a screenshot of the game's own
+        /// mark, kept out of Git), else over plain stand-ins.
+        /// </summary>
+        private static void Highlights(string name, bool legend = false)
+        {
+            const int W = 1280, H = 720;
+            var theme = new PanelTheme(null);
+            if (!theme.EnsureBuilt()) throw new InvalidOperationException("theme");
+            string shot = null;
+            for (var d = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); d != null && shot == null; d = d.Parent)
+            {
+                string f = Path.Combine(d.FullName, "docs", "design", "reference", "game-hero-bracket.jpg");
+                if (File.Exists(f)) shot = f;
+            }
+            var v = new DrawingVisual();
+            Event.current.type = EventType.Repaint;
+            using (GUI.To = v.RenderOpen())
+            {
+                GUI.To.DrawRectangle(new LinearGradientBrush(System.Windows.Media.Color.FromRgb(0x1C, 0x1A, 0x22), System.Windows.Media.Color.FromRgb(0x0B, 0x0A, 0x0C), 90), null, new System.Windows.Rect(0, 0, W, H));
+                var heroes = new List<Rect>();
+                if (shot != null)
+                {
+                    var img = new BitmapImage(new Uri(Path.GetFullPath(shot)));
+                    double k = H / (double)img.PixelHeight;
+                    GUI.To.DrawImage(img, new System.Windows.Rect(0, 0, img.PixelWidth * k, H));
+                    heroes.Add(new Rect((float)(165 * k), (float)(60 * k), (float)(300 * k), (float)(560 * k))); // the hero the game itself marks
+                }
+                else heroes.Add(Figure(60f, 120f, 260f, 520f));
+                heroes.Add(Figure(680f, 150f, 170f, 470f));
+                heroes.Add(Figure(880f, 170f, 170f, 450f));
+                heroes.Add(Figure(1080f, 190f, 170f, 430f));
+                var skill = new Rect(700f, 650f, 56f, 56f);
+                GUI.To.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3A, 0x30, 0x26)), new Pen(Brushes.Black, 2), new System.Windows.Rect(skill.x, skill.y, skill.width, skill.height));
+                PanelHighlight.Draw(theme, heroes[0], new[] { 2 });
+                PanelHighlight.Draw(theme, heroes[1], new[] { 1 });
+                PanelHighlight.Draw(theme, heroes[2], new[] { 2, 3 });
+                PanelHighlight.Draw(theme, heroes[3], new[] { 1, 2, 3, 4 });
+                PanelHighlight.Draw(theme, skill, new[] { 3 });
+                if (legend) PanelHighlight.Legend(theme, new Vector2(W, H), 150f);
+            }
+            foreach (string s in GUI.Clipped) Problems.Add(name + ": " + s);
+            GUI.Clipped.Clear();
+            var bmp = new RenderTargetBitmap(W, H, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(v);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bmp));
+            using (var f = File.Create(Path.Combine(_dir, name + ".png"))) png.Save(f);
+        }
+
+        /// <summary>A stand-in hero: a dark figure with a lighter head, so the light and the bracket can be judged against something.</summary>
+        private static Rect Figure(float x, float y, float w, float h)
+        {
+            var body = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x4A, 0x44, 0x48));
+            GUI.To.DrawRoundedRectangle(body, new Pen(Brushes.Black, 3), new System.Windows.Rect(x + w * 0.18, y + h * 0.22, w * 0.64, h * 0.74), 18, 18);
+            GUI.To.DrawEllipse(new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8A, 0x74, 0x66)), new Pen(Brushes.Black, 3), new System.Windows.Point(x + w / 2, y + h * 0.13), w * 0.2, h * 0.1);
+            return new Rect(x, y, w, h);
+        }
+
+        private static readonly List<string> Problems = new List<string>();
+    }
+}

@@ -1,0 +1,222 @@
+using System.Linq;
+using System.Text.Json;
+using Dd2CouchCoopPlus.Core;
+using Dd2CouchCoopPlus.Plugin.Coop;
+using Dd2CouchCoopPlus.Plugin.Crypto;
+using Dd2CouchCoopPlus.Plugin.Web;
+using Xunit;
+
+namespace Dd2CouchCoopPlus.Bridge.Tests
+{
+    /// <summary>
+    /// The watch link (docs/screen-share.md): a device that only watches never gets a seat; it passes the PIN and/or
+    /// the host's Accept (one setting), may watch the screen share and ask for the normal join link's QR code.
+    /// Also: only the game window may be shared.
+    /// </summary>
+    public class WatcherTests
+    {
+        private const int ShareConn = 9, Tv = 50;
+
+        private static Rig Table()
+        {
+            var r = new Rig(sealedLinks: true);
+            r.Hub.LanAddress = "192.168.1.20";
+            return r;
+        }
+
+        private static void OpenShare(Rig r, string src = "window:777:0", string surface = "window")
+        {
+            if (r.Hub.GameWindowId == null) r.Hub.GameWindowId = "window:777:0";   // the bridge always sets it before a share window opens
+            SealedChannel.TryParseKey(r.Hub.ShareKeyText, out byte[] shareKey);
+            r.Link.OpenWith(ShareConn, shareKey);
+            r.Hub.NetOpened(new ClientInfo { Id = ShareConn, Sealed = true, ShareTool = true, PeerAddress = "127.0.0.1", Host = "127.0.0.1:1" });
+            r.Hub.Pump();
+            r.Say(ShareConn, new { type = "hello", peer = r.Net.Last(ShareConn, "hi").GetProperty("sid").GetString(), role = "share" });
+            r.Say(ShareConn, new { type = "state", on = true, audio = true, app = true, src, surface });
+            r.Step();
+        }
+
+        /// <summary>Opens the watch link on a new device and says hello as a watcher.</summary>
+        private static JsonElement WatchLink(Rig r, int conn, string name = "Quinn's TV", string token = "", string pin = null, string address = "203.0.113.9")
+        {
+            r.Link.Open(conn);
+            r.Hub.NetOpened(new ClientInfo { Id = conn, Sealed = true, PeerAddress = address, DisplayRemote = address });
+            r.Hub.Pump();
+            string sid = r.Net.Last(conn, "hi").GetProperty("sid").GetString();
+            if (pin == null) r.Say(conn, new { type = "hello", peer = sid, role = "watch", name, token });
+            else r.Say(conn, new { type = "hello", peer = sid, role = "watch", name, token, pin });
+            r.Hub.Pump();
+            return r.Net.Last(conn, "welcome");
+        }
+
+        [Fact]
+        public void By_default_a_watcher_passes_the_pin_and_waits_in_the_accept_list_without_a_seat()
+        {
+            var r = Table();
+            r.Hub.SetPin("482915");
+            Assert.Equal(WatchGate.PinAndAccept, r.Hub.WatchGate);
+            Assert.Equal("pin", WatchLink(r, Tv).GetProperty("status").GetString());
+            r.Say(Tv, new { type = "hello", role = "watch", name = "Quinn's TV", pin = "482915" });
+            r.Hub.Pump();
+            var w = r.Net.Last(Tv, "welcome");
+            Assert.Equal("pending", w.GetProperty("status").GetString());
+            Assert.Equal(0, w.GetProperty("seat").GetInt32());
+            var pending = r.Hub.Panel.Pending.Single();
+            Assert.True(pending.Watch);
+            Assert.True(pending.Id > CoopHub.ViewerIdBase);
+            Assert.True(r.Hub.GetPendingDetails().Single().Watch);
+            Assert.Empty(r.S.PendingJoins());                                        // not a player join
+            Assert.Equal(JoinCode.Seated, r.Hub.ApprovePending(pending.Id).Code);
+            Assert.Equal("watch", r.Net.Last(Tv, "welcome").GetProperty("status").GetString());
+            Assert.Empty(r.Hub.Panel.Pending);
+            r.Step();
+            Assert.Empty(r.Net.For(Tv, "view"));                                     // never game state
+            Assert.Equal(2, r.S.GetViewFor(Session.HostSeat).Seats.Count);           // no seat taken
+            var v = r.Hub.GetViewers().Single();
+            Assert.True(v.Approved);
+            Assert.Equal("Quinn's TV", v.Name);
+        }
+
+        [Fact]
+        public void An_admitted_watcher_watches_like_a_player_and_cannot_act()
+        {
+            var r = Table();
+            OpenShare(r);
+            WatchLink(r, Tv);
+            r.Hub.ApprovePending(r.Hub.Panel.Pending.Single().Id);
+            r.Step();
+            Assert.True(r.Net.Last(Tv, "share").GetProperty("on").GetBoolean());
+            r.Say(Tv, new { type = "watch", on = true });
+            r.Hub.Pump();
+            var want = r.Net.Last(ShareConn, "want");
+            Assert.Equal(0, want.GetProperty("seat").GetInt32());
+            Assert.True(want.GetProperty("viewer").GetBoolean());
+            Assert.True(want.GetProperty("remote").GetBoolean());
+            Assert.Equal("Quinn's TV", want.GetProperty("name").GetString());
+            int w = want.GetProperty("w").GetInt32();
+            r.Say(ShareConn, new { type = "rtc", w, kind = "offer", sdp = "v=0 offer" });
+            r.Say(Tv, new { type = "rtc", w, kind = "answer", sdp = "v=0 answer" });
+            r.Hub.Pump();
+            Assert.Equal("offer", r.Net.Last(Tv, "rtc").GetProperty("kind").GetString());
+            Assert.Equal("answer", r.Net.Last(ShareConn, "rtc").GetProperty("kind").GetString());
+
+            r.Say(Tv, new { type = "signal", kind = "react", react = "go" });
+            r.Say(Tv, new { type = "act", id = "x1", v = 1, kind = "pass", hero = Fight.Vann });
+            r.Hub.Pump();
+            Assert.Empty(r.Net.For(Rig.GuestConn, "signal"));
+            Assert.Equal("notYours", r.Net.Last(Tv, "result").GetProperty("code").GetString());
+            Assert.Empty(r.Game.Calls);
+        }
+
+        [Fact]
+        public void A_refused_watcher_is_not_asked_again_and_a_removed_one_stops_at_once()
+        {
+            var r = Table();
+            OpenShare(r);
+            string token = WatchLink(r, Tv).GetProperty("token").GetString();
+            Assert.True(r.Hub.RejectPending(r.Hub.Panel.Pending.Single().Id));
+            Assert.Equal("rejected", r.Net.Last(Tv, "welcome").GetProperty("status").GetString());
+            Assert.Equal("rejected", WatchLink(r, Tv + 1, token: token).GetProperty("status").GetString());
+            Assert.Empty(r.Hub.Panel.Pending);
+
+            WatchLink(r, Tv + 2, "Mara's laptop");
+            int id = r.Hub.Panel.Pending.Single().Id;
+            r.Hub.ApprovePending(id);
+            r.Step();
+            r.Say(Tv + 2, new { type = "watch", on = true });
+            r.Hub.Pump();
+            int w = r.Net.Last(ShareConn, "want").GetProperty("w").GetInt32();
+            Assert.True(r.Hub.RemoveViewer(id));
+            r.Step();
+            Assert.Equal(CoopHub.ViewerRemoved, r.Net.Last(Tv + 2, "bye").GetProperty("message").GetString());
+            Assert.Equal(w, r.Net.Last(ShareConn, "gone").GetProperty("w").GetInt32());
+            Assert.Empty(r.Hub.GetViewers());
+        }
+
+        [Fact]
+        public void An_admitted_device_comes_back_without_asking()
+        {
+            var r = Table();
+            r.Hub.SetPin("482915");
+            string token = WatchLink(r, Tv, pin: "482915").GetProperty("token").GetString();
+            r.Hub.ApprovePending(r.Hub.Panel.Pending.Single().Id);
+            r.Hub.NetClosed(Tv);
+            r.Step();
+            Assert.Empty(r.Hub.GetViewers());
+            var again = WatchLink(r, Tv + 1, token: token);                          // no PIN, no Accept
+            Assert.Equal("watch", again.GetProperty("status").GetString());
+            Assert.Equal(token, again.GetProperty("token").GetString());
+        }
+
+        [Fact]
+        public void The_setting_chooses_accept_only_or_pin_only()
+        {
+            var r = Table();
+            r.Hub.SetPin("482915");
+            r.Hub.WatchGate = WatchGate.AcceptOnly;
+            Assert.Equal("pending", WatchLink(r, Tv).GetProperty("status").GetString());   // no PIN asked
+            r.Hub.WatchGate = WatchGate.PinOnly;
+            Assert.Equal("pin", WatchLink(r, Tv + 1).GetProperty("status").GetString());
+            Assert.Equal("watch", WatchLink(r, Tv + 2, pin: "482915").GetProperty("status").GetString());   // no Accept
+            r.Hub.SetPin(null);
+            Assert.Equal("watch", WatchLink(r, Tv + 3).GetProperty("status").GetString());   // no PIN set: the link alone
+        }
+
+        [Fact]
+        public void A_watcher_gets_the_normal_join_link_as_a_qr_code_and_nobody_else_does()
+        {
+            var r = Table();
+            r.Say(Rig.GuestConn, new { type = "qr", @base = "https://play.example/g/abcdefghijklmnop/" });
+            WatchLink(r, Tv);
+            r.Say(Tv, new { type = "qr", @base = "https://play.example/g/abcdefghijklmnop/" });   // not admitted yet
+            r.Hub.Pump();
+            Assert.Empty(r.Net.For(Rig.GuestConn, "joinqr"));
+            Assert.Empty(r.Net.For(Tv, "joinqr"));
+            r.Hub.ApprovePending(r.Hub.Panel.Pending.Single().Id);
+            r.Say(Tv, new { type = "qr", @base = "https://play.example/g/abcdefghijklmnop/" });
+            r.Say(Tv, new { type = "qr", @base = "https://evil.example/#k=x/" });
+            r.Say(Tv, new { type = "qr", @base = "javascript:alert(1)/" });
+            r.Hub.Pump();
+            var qr = r.Net.For(Tv, "joinqr").Single();
+            Assert.Equal("https://play.example/g/abcdefghijklmnop/#k=" + r.Hub.KeyText, qr.GetProperty("link").GetString());   // the link key, nothing stronger
+            int n = qr.GetProperty("size").GetInt32();
+            var rows = qr.GetProperty("rows").EnumerateArray().Select(x => x.GetString()).ToList();
+            Assert.Equal(n, rows.Count);
+            Assert.All(rows, row => Assert.Matches("^[01]+$", row));
+            Assert.All(rows, row => Assert.Equal(n, row.Length));
+            Assert.True(CoopHub.JoinBaseOk("http://192.168.1.20:26970/"));
+            Assert.False(CoopHub.JoinBaseOk("http://192.168.1.20:26970/?a=1/"));
+        }
+
+        [Fact]
+        public void Only_the_game_window_is_ever_shared()
+        {
+            var r = Table();
+            r.Hub.GameWindowId = "window:777:0";
+            OpenShare(r, src: "window:123:0");                                     // another window that matched the title
+            Assert.Equal(CoopHub.NotTheGame, r.Net.Last(ShareConn, "refused").GetProperty("text").GetString());
+            Assert.False(r.Hub.ShareState.On);
+            Assert.False(r.Net.Last(Rig.GuestConn, "share").GetProperty("on").GetBoolean());
+            r.Say(Rig.GuestConn, new { type = "watch", on = true });
+            r.Hub.Pump();
+            Assert.Empty(r.Net.For(ShareConn, "want"));
+
+            r.Say(ShareConn, new { type = "state", on = true, audio = true, app = false, src = "screen:0:0", surface = "monitor" });
+            r.Say(ShareConn, new { type = "state", on = true, audio = true, app = true, src = "", surface = "test" });
+            r.Step();
+            Assert.False(r.Hub.ShareState.On);
+            Assert.Equal(3, r.Net.For(ShareConn, "refused").Count);
+
+            r.Say(ShareConn, new { type = "state", on = true, audio = true, app = true, src = "window:777:0", surface = "window" });
+            r.Step();
+            Assert.True(r.Hub.ShareState.On);
+            Assert.True(r.Net.Last(Rig.GuestConn, "share").GetProperty("on").GetBoolean());
+
+            r.Hub.AllowTestPicture = true;                                           // the harness's test picture
+            r.Say(ShareConn, new { type = "state", on = true, audio = true, app = true, src = "", surface = "test" });
+            r.Step();
+            Assert.True(r.Hub.ShareState.On);
+            Assert.Equal(3, r.Net.For(ShareConn, "refused").Count);
+        }
+    }
+}

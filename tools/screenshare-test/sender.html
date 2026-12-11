@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screen-share sound test (PC)</title>
+<style>
+  :root { color-scheme: dark; --bg:#14110f; --card:#211c18; --line:#3a312a; --text:#eee4d6; --dim:#a8998a; --gold:#d9a441; --ok:#7fc77a; --bad:#e2735f; --warn:#e8c25a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.45 system-ui, "Segoe UI", sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 18px 60px; }
+  h1 { font-size: 1.5rem; margin: 0 0 4px; color: var(--gold); }
+  .sub { color: var(--dim); margin: 0 0 20px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 14px 0; }
+  h2 { font-size: 1.05rem; margin: 0 0 10px; }
+  .step { display:inline-block; min-width: 1.7em; height:1.7em; line-height:1.7em; text-align:center; border-radius:50%; background: var(--gold); color:#1a140f; font-weight:700; margin-right:8px; }
+  code.url { font-size: 1.25rem; color: var(--gold); user-select: all; }
+  button { font: inherit; font-weight: 600; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line); background:#2e2620; color: var(--text); cursor:pointer; margin: 4px 8px 4px 0; }
+  button.main { background: var(--gold); color:#1a140f; border-color: var(--gold); font-size: 1.1rem; padding: 12px 22px; }
+  button:focus-visible { outline: 3px solid var(--warn); outline-offset: 2px; }
+  button:disabled { opacity: .5; cursor: default; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  td:first-child { color: var(--dim); width: 34%; }
+  .ok { color: var(--ok); font-weight: 700; } .bad { color: var(--bad); font-weight: 700; } .warn { color: var(--warn); font-weight: 700; }
+  .meter { height: 14px; background:#0d0b09; border:1px solid var(--line); border-radius: 7px; overflow:hidden; }
+  .meter > div { height:100%; width:0; background: linear-gradient(90deg, var(--ok), var(--warn), var(--bad)); transition: width .1s linear; }
+  video { width: 100%; max-height: 260px; background:#000; border-radius: 8px; margin-top: 8px; }
+  textarea { width:100%; background:#0d0b09; color: var(--text); border:1px solid var(--line); border-radius: 8px; padding: 10px; font: 13px/1.4 ui-monospace, Consolas, monospace; }
+  .verdict { font-size: 1.15rem; margin: 8px 0 0; }
+  @media (prefers-reduced-motion: reduce) { .meter > div { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Screen-share sound test</h1>
+  <p class="sub">Can the browser share Darkest Dungeon II with <b>only the game's sound</b>, or only the whole PC's sound?</p>
+
+  <section>
+    <h2><span class="step">1</span>Open this on the phone (same Wi-Fi)</h2>
+    <code class="url" id="viewerUrl">...</code>
+    <p class="sub" style="margin:6px 0 0">Then tap <b>Start</b> on the phone. Phone: <span id="phone" class="warn">not connected yet</span></p>
+  </section>
+
+  <section>
+    <h2><span class="step">2</span>Check the phone first</h2>
+    <p class="sub" style="margin:0 0 8px">Sends a moving square and a short beep every second. If the phone shows it and beeps, the connection works.</p>
+    <button id="pattern">Send test beep</button>
+  </section>
+
+  <section>
+    <h2><span class="step">3</span>Share the game</h2>
+    <p class="sub" style="margin:0 0 8px">In the box that opens: <b>Window</b> tab → pick <b>Darkest Dungeon II</b> → switch on the sound option under the list → <b>Share</b>.</p>
+    <button id="game" class="main">Share the game</button>
+    <button id="screen">Compare: whole screen with sound</button>
+    <button id="stop" disabled>Stop sharing</button>
+    <video id="preview" muted playsinline autoplay></video>
+  </section>
+
+  <section aria-live="polite">
+    <h2>What the browser gave us</h2>
+    <table>
+      <tr><td>Picture</td><td id="rPic">—</td></tr>
+      <tr><td>Sound</td><td id="rSnd">—</td></tr>
+      <tr><td>Sound track name</td><td id="rLabel">—</td></tr>
+      <tr><td>Sound captured right now</td><td><div class="meter" role="img" aria-label="captured sound level"><div id="meter"></div></div></td></tr>
+      <tr><td>Phone</td><td id="rPhone">—</td></tr>
+    </table>
+    <p class="verdict" id="verdict"></p>
+  </section>
+
+  <section>
+    <h2>Copy the result</h2>
+    <p class="sub" style="margin:0 0 8px">After the listening test, fill in the two lines at the bottom, then copy all of this into the chat.</p>
+    <textarea id="report" rows="16"></textarea>
+    <button id="copy">Copy</button>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const S = { stream: null, pc: null, sid: null, after: 0, mode: "", read: [], err: "", phone: "", audioCtx: null, analyser: null, patternStop: null, notes: "" };
+
+// ---------- signalling through serve.py ----------
+// Messages go out one at a time, in order: a network candidate must never overtake its offer or answer.
+let sendChain = Promise.resolve();
+function send(data) {
+  sendChain = sendChain.then(() => fetch("/msg", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: "viewer", data }) })).catch(() => { });
+  return sendChain;
+}
+async function pollLoop() {
+  for (;;) {
+    try {
+      const j = await (await fetch("/poll?who=sender&after=" + S.after)).json();
+      for (const m of j.messages) { S.after = Math.max(S.after, m.seq); await onMessage(m.data); }
+    } catch (e) {
+      setPhone("the helper (serve.py) is not running", "bad");
+      await new Promise((ok) => setTimeout(ok, 2000));
+    }
+  }
+}
+async function onMessage(d) {
+  if (d.type === "hello") { S.sid = d.sid; if (S.stream) await connect(); else setPhone("connected, waiting for you to share", "warn"); return; }
+  if (d.sid !== S.sid || !S.pc) return;
+  try {
+    if (d.type === "answer") await S.pc.setRemoteDescription(d.sdp);
+    else if (d.type === "candidate") await S.pc.addIceCandidate(d.candidate);
+    else if (d.type === "status") { S.phone = d.text; setPhone(d.text, d.good ? "ok" : "warn"); }
+  } catch (e) { /* a duplicate or unreachable candidate: harmless */ }
+}
+function setPhone(text, cls) { $("phone").textContent = text; $("phone").className = cls; $("rPhone").textContent = text; report(); }
+
+async function connect() {
+  if (S.pc) { S.pc.close(); S.pc = null; }
+  if (!S.stream || !S.sid) return;
+  const sid = S.sid;
+  const pc = new RTCPeerConnection({ iceServers: [] }); // same Wi-Fi only: no outside servers
+  S.pc = pc;
+  for (const t of S.stream.getTracks()) pc.addTrack(t, S.stream);
+  pc.onicecandidate = (e) => { if (e.candidate) send({ type: "candidate", sid, candidate: e.candidate.toJSON() }); };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === "failed") setPhone("could not connect (README: firewall)", "bad"); };
+  await pc.setLocalDescription(await pc.createOffer());
+  send({ type: "offer", sid, sdp: pc.localDescription.toJSON() });
+}
+
+// ---------- capture ----------
+function audioConstraints() {
+  const sup = navigator.mediaDevices.getSupportedConstraints ? navigator.mediaDevices.getSupportedConstraints() : {};
+  const a = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+  if (sup.suppressLocalAudioPlayback) a.suppressLocalAudioPlayback = false; // keep hearing the game on the PC
+  if (sup.restrictOwnAudio) a.restrictOwnAudio = true;                       // keep this test page's own sound out
+  return a;
+}
+// A browser reads only the options it knows. Getters record which ones were read, so the report says
+// truthfully whether this browser understood windowAudio / systemAudio, instead of guessing from version numbers.
+function watched(opts) {
+  S.read = [];
+  const o = {};
+  for (const k of Object.keys(opts)) Object.defineProperty(o, k, { enumerable: true, get() { if (!S.read.includes(k)) S.read.push(k); return opts[k]; } });
+  return o;
+}
+async function share(mode) {
+  stopAll();
+  S.mode = mode; S.err = "";
+  const audio = audioConstraints();
+  const common = { audio, systemAudio: "include", selfBrowserSurface: "exclude", surfaceSwitching: "exclude" };
+  const opts = mode === "game"
+    ? Object.assign({ video: { displaySurface: "window", frameRate: { ideal: 30 } }, windowAudio: "window" }, common)
+    : Object.assign({ video: { displaySurface: "monitor", frameRate: { ideal: 30 } }, windowAudio: "system" }, common);
+  try {
+    S.stream = await navigator.mediaDevices.getDisplayMedia(watched(opts));
+  } catch (e) {
+    if (e && e.name === "TypeError") { // an option value this browser rejects: try the plain request so the test still runs
+      S.err = "Browser refused the options (" + e.message + "); used a plain request.";
+      try { S.stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }); }
+      catch (e2) { S.err = e2.name + ": " + e2.message; }
+    } else S.err = (e && e.name) + ": " + (e && e.message);
+  }
+  if (!S.stream) { show(); return; }
+  started();
+}
+
+// A moving square and a beep every second, to prove the phone link before sharing anything.
+function pattern() {
+  stopAll();
+  S.mode = "pattern"; S.err = ""; S.read = [];
+  const c = document.createElement("canvas"); c.width = 640; c.height = 360;
+  const g = c.getContext("2d");
+  const ctx = new AudioContext();
+  const dest = ctx.createMediaStreamDestination();
+  const osc = ctx.createOscillator(); const gain = ctx.createGain();
+  osc.frequency.value = 660; gain.gain.value = 0; osc.connect(gain).connect(dest); osc.start();
+  let n = 0;
+  const timer = setInterval(() => {
+    n++;
+    g.fillStyle = "#211c18"; g.fillRect(0, 0, 640, 360);
+    g.fillStyle = "#d9a441"; g.fillRect((n * 8) % 640, 140, 80, 80);
+    g.fillStyle = "#eee4d6"; g.font = "28px sans-serif"; g.fillText("Test pattern " + Math.floor(n / 30), 20, 50);
+    if (n % 30 === 0) { gain.gain.setValueAtTime(0.25, ctx.currentTime); gain.gain.setValueAtTime(0, ctx.currentTime + 0.25); }
+  }, 33);
+  S.stream = new MediaStream([...c.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+  S.patternStop = () => { clearInterval(timer); osc.stop(); ctx.close(); };
+  started();
+}
+
+function started() {
+  $("preview").srcObject = S.stream;
+  $("stop").disabled = false;
+  for (const t of S.stream.getTracks()) t.onended = () => show();
+  startMeter();
+  show();
+  send({ type: "ready" }); // the phone says hello again (new id), which starts a fresh connection
+}
+
+function stopAll() {
+  if (S.patternStop) { S.patternStop(); S.patternStop = null; }
+  if (S.stream) for (const t of S.stream.getTracks()) t.stop();
+  S.stream = null; S.analyser = null;
+  if (S.pc) { S.pc.close(); S.pc = null; }
+  $("preview").srcObject = null;
+  $("stop").disabled = true;
+}
+
+// Level meter of the captured sound (measured only, not played on the PC).
+function startMeter() {
+  const a = S.stream && S.stream.getAudioTracks()[0];
+  if (!a) return;
+  if (!S.audioCtx) S.audioCtx = new AudioContext();
+  S.audioCtx.resume();
+  S.analyser = S.audioCtx.createAnalyser(); S.analyser.fftSize = 1024;
+  S.audioCtx.createMediaStreamSource(new MediaStream([a])).connect(S.analyser);
+}
+const buf = new Float32Array(1024);
+setInterval(() => {
+  const live = S.analyser && S.stream && S.stream.getAudioTracks().some((t) => t.readyState === "live");
+  if (!live) { $("meter").style.width = "0"; return; }
+  S.analyser.getFloatTimeDomainData(buf);
+  let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v));
+  $("meter").style.width = Math.min(100, Math.round(Math.sqrt(peak) * 100)) + "%";
+}, 100);
+
+// ---------- results ----------
+const SURFACE = { window: "a window", monitor: "the whole screen", browser: "a browser tab" };
+function facts() {
+  const v = S.stream && S.stream.getVideoTracks()[0];
+  const a = S.stream && S.stream.getAudioTracks()[0];
+  return { v, a, vs: v && v.getSettings ? v.getSettings() : {}, as: a && a.getSettings ? a.getSettings() : {},
+           vLive: !!v && v.readyState === "live", aLive: !!a && a.readyState === "live" };
+}
+function verdict(f) {
+  if (S.mode === "pattern") return ["Test pattern: the phone should show a moving square and beep once a second.", "warn"];
+  if (!f.v) return [S.err ? "Sharing did not start." : "Nothing shared yet.", "warn"];
+  if (!f.a) return ["No sound was shared. Try again and switch on the sound option in the share box. If the Window tab has no sound option, this browser cannot share window sound.", "bad"];
+  const label = (f.a.label || "").toLowerCase();
+  if (f.vs.displaySurface === "monitor" || /system/.test(label))
+    return ["Whole-PC sound: guests would hear everything, voice calls included (echo). Do the listening test to be sure.", "bad"];
+  if (f.vs.displaySurface === "window")
+    return ["Looks like game-only sound. Confirm with the listening test: the phone must NOT hear the other app.", "ok"];
+  return ["Sound from a browser tab, not the game: share the game window instead.", "warn"];
+}
+function show() {
+  const f = facts();
+  $("rPic").innerHTML = f.v ? (f.vLive ? '<span class="ok">yes</span>, ' : '<span class="bad">stopped</span>, ') + esc(SURFACE[f.vs.displaySurface] || "test pattern") + (f.vs.width ? " (" + f.vs.width + "×" + f.vs.height + ")" : "")
+                            : (S.err ? '<span class="bad">no</span> ' + esc(S.err) : "—");
+  $("rSnd").innerHTML = f.a ? (f.aLive ? '<span class="ok">yes</span>' : '<span class="bad">stopped</span>') : (f.v ? '<span class="bad">no</span>' : "—");
+  $("rLabel").textContent = f.a ? (f.a.label || "(no name)") : "—";
+  const [text, cls] = verdict(f);
+  $("verdict").textContent = text; $("verdict").className = "verdict " + cls;
+  report();
+}
+function report() {
+  const box = $("report");
+  const tail = box.value.split("\n").slice(-2); // keep what Ashmata typed in the two answer lines
+  const f = facts();
+  const ua = navigator.userAgentData ? navigator.userAgentData.brands.map((b) => b.brand + " " + b.version).join(", ") : navigator.userAgent;
+  const sup = navigator.mediaDevices && navigator.mediaDevices.getSupportedConstraints ? navigator.mediaDevices.getSupportedConstraints() : {};
+  const lines = [
+    "Screen-share sound test, " + new Date().toLocaleString(),
+    "Browser: " + ua + " | " + navigator.userAgent,
+    "Mode: " + (S.mode || "-"),
+    "Options the browser read: " + (S.read.length ? S.read.join(", ") : "-"),
+    "Knows restrictOwnAudio: " + !!sup.restrictOwnAudio + ", suppressLocalAudioPlayback: " + !!sup.suppressLocalAudioPlayback,
+    "Picture: " + (f.v ? (f.vLive ? "yes" : "stopped") + ", " + (f.vs.displaySurface || "-") + " " + (f.vs.width || "?") + "x" + (f.vs.height || "?") : "no"),
+    "Sound: " + (f.a ? (f.aLive ? "yes" : "stopped") : "no"),
+    "Sound track name: " + (f.a ? f.a.label : "-"),
+    "Sound settings: " + (f.a ? JSON.stringify(f.as) : "-"),
+    "Error: " + (S.err || "-"),
+    "Phone: " + (S.phone || "-"),
+    "Verdict on screen: " + verdict(f)[0],
+    "",
+    tail[0] && tail[0].startsWith("PHONE HEARD THE OTHER APP") ? tail[0] : "PHONE HEARD THE OTHER APP (yes/no): ",
+    tail[1] && tail[1].startsWith("PHONE HEARD THE GAME") ? tail[1] : "PHONE HEARD THE GAME (yes/no): "
+  ];
+  box.value = lines.join("\n");
+  box.textContent = box.value; // also visible to a saved copy of the page
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+$("game").onclick = () => share("game");
+$("screen").onclick = () => share("screen");
+$("pattern").onclick = pattern;
+$("stop").onclick = () => { stopAll(); show(); };
+$("copy").onclick = async () => { try { await navigator.clipboard.writeText($("report").value); $("copy").textContent = "Copied"; } catch (e) { $("report").select(); } };
+
+(async () => {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+    $("game").disabled = $("screen").disabled = true;
+    $("verdict").textContent = "Open this page on the PC as http://localhost:8765/ in Edge or Chrome.";
+    $("verdict").className = "verdict bad";
+  }
+  try {
+    const i = await (await fetch("/info")).json();
+    $("viewerUrl").textContent = i.viewerUrl; S.after = i.last;
+    send({ type: "ready" }); // a phone already waiting says hello again
+  } catch (e) { $("viewerUrl").textContent = "start serve.py first"; }
+  report();
+  const auto = new URLSearchParams(location.search).get("auto"); // used by the automated check
+  if (auto === "pattern") pattern(); else if (auto === "game") share("game");
+  pollLoop();
+})();
+</script>
+</body>
+</html>

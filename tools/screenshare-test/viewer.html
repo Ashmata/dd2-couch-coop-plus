@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Screen-share sound test (phone)</title>
+<style>
+  :root { color-scheme: dark; --bg:#14110f; --card:#211c18; --line:#3a312a; --text:#eee4d6; --dim:#a8998a; --gold:#d9a441; --ok:#7fc77a; --bad:#e2735f; --warn:#e8c25a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:17px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--text); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  main { max-width: 900px; margin: 0 auto; padding: 14px; }
+  h1 { font-size: 1.2rem; margin: 0 0 10px; color: var(--gold); }
+  video { width: 100%; background:#000; border-radius: 8px; aspect-ratio: 16/9; }
+  button { font: inherit; font-weight: 700; width: 100%; padding: 18px; border-radius: 10px; border: 0; background: var(--gold); color:#1a140f; font-size: 1.2rem; margin: 10px 0; }
+  button:focus-visible { outline: 3px solid var(--warn); outline-offset: 2px; }
+  .row { display:flex; gap: 10px; align-items:center; padding: 8px 0; border-top: 1px solid var(--line); }
+  .row > span:first-child { color: var(--dim); min-width: 6.5em; }
+  .ok { color: var(--ok); font-weight: 700; } .bad { color: var(--bad); font-weight: 700; } .warn { color: var(--warn); font-weight: 700; }
+  .meter { flex:1; height: 16px; background:#0d0b09; border:1px solid var(--line); border-radius: 8px; overflow:hidden; }
+  .meter > div { height:100%; width:0; background: linear-gradient(90deg, var(--ok), var(--warn), var(--bad)); }
+  .hint { color: var(--dim); font-size: .95rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Screen-share sound test</h1>
+  <button id="start">Start (turn the phone's volume up)</button>
+  <video id="v" playsinline autoplay></video>
+  <div aria-live="polite">
+    <div class="row"><span>Link</span><span id="link" class="warn">not started</span></div>
+    <div class="row"><span>Picture</span><span id="pic">—</span></div>
+    <div class="row"><span>Sound</span><span id="snd">—</span></div>
+    <div class="row"><span>Level</span><div class="meter" role="img" aria-label="received sound level"><div id="meter"></div></div></div>
+  </div>
+  <p class="hint">Listen: you should hear the game. Then play something in another app on the PC (a voice call, YouTube). If you hear that too, the PC is sharing all its sound.</p>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const S = { sid: null, pc: null, after: 0, started: false, last: { v: 0, a: 0 } };
+
+// Messages go out one at a time, in order: a network candidate must never overtake its offer or answer.
+let sendChain = Promise.resolve();
+function send(data) {
+  sendChain = sendChain.then(() => fetch("/msg", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to: "sender", data }) })).catch(() => { });
+  return sendChain;
+}
+let helloTimer = 0;
+function hello() { clearTimeout(helloTimer); helloTimer = setTimeout(sayHello, 300); } // several "ready" in a row = one hello
+function sayHello() {
+  S.sid = Math.random().toString(36).slice(2, 10);
+  if (S.pc) { S.pc.close(); S.pc = null; }
+  send({ type: "hello", sid: S.sid });
+}
+async function pollLoop() {
+  for (;;) {
+    try {
+      const j = await (await fetch("/poll?who=viewer&after=" + S.after)).json();
+      for (const m of j.messages) { S.after = Math.max(S.after, m.seq); await onMessage(m.data); }
+    } catch (e) {
+      setLink("cannot reach the PC (is serve.py running?)", "bad");
+      await new Promise((ok) => setTimeout(ok, 2000));
+    }
+  }
+}
+async function onMessage(d) {
+  if (d.type === "ready") { hello(); return; }
+  if (d.sid !== S.sid) return;
+  try {
+    if (d.type === "offer") await answer(d.sdp);
+    else if (d.type === "candidate" && S.pc) await S.pc.addIceCandidate(d.candidate);
+  } catch (e) { /* a duplicate or unreachable candidate: harmless */ }
+}
+async function answer(sdp) {
+  if (S.pc) S.pc.close();
+  const sid = S.sid;
+  const pc = new RTCPeerConnection({ iceServers: [] });
+  S.pc = pc;
+  pc.ontrack = (e) => { $("v").srcObject = e.streams[0]; $("v").play().catch((err) => { if (err.name === "NotAllowedError") setLink("tap Start again to allow sound", "warn"); }); };
+  pc.onicecandidate = (e) => { if (e.candidate) send({ type: "candidate", sid, candidate: e.candidate.toJSON() }); };
+  pc.onconnectionstatechange = () => setLink({ connected: "connected", connecting: "connecting...", failed: "could not connect", disconnected: "lost, retrying..." }[pc.connectionState] || pc.connectionState,
+                                              pc.connectionState === "connected" ? "ok" : pc.connectionState === "failed" ? "bad" : "warn");
+  await pc.setRemoteDescription(sdp);
+  await pc.setLocalDescription(await pc.createAnswer());
+  send({ type: "answer", sid, sdp: pc.localDescription.toJSON() });
+}
+function setLink(t, c) { $("link").textContent = t; $("link").className = c; }
+
+// Every second: what is arriving, shown here and reported to the PC page.
+setInterval(async () => {
+  if (!S.started) return;
+  let vText = "nothing yet", aText = "nothing yet", vOk = false, aOk = false, level = 0;
+  if (S.pc) {
+    const stats = await S.pc.getStats();
+    stats.forEach((r) => {
+      if (r.type !== "inbound-rtp") return;
+      if (r.kind === "video") {
+        const n = r.framesDecoded || 0;
+        vOk = n > S.last.v; S.last.v = n;
+        if (vOk) vText = "arriving" + (r.frameWidth ? " (" + r.frameWidth + "×" + r.frameHeight + ")" : "");
+        else if (n) vText = "frozen";
+      }
+      if (r.kind === "audio") {
+        const b = r.bytesReceived || 0;
+        aOk = b > S.last.a; S.last.a = b;
+        level = r.audioLevel || 0;
+        aText = aOk ? (level > 0.01 ? "arriving, playing" : "arriving, silent right now") : (b ? "stopped" : "nothing yet");
+      }
+    });
+    if (!stats.size) aText = vText = "nothing yet";
+  }
+  if (S.pc && !aOk && aText === "nothing yet" && vOk) aText = "none (the PC shared no sound)";
+  $("pic").textContent = vText; $("pic").className = vOk ? "ok" : "warn";
+  $("snd").textContent = aText; $("snd").className = aOk ? "ok" : "warn";
+  $("meter").style.width = Math.min(100, Math.round(Math.sqrt(level) * 100)) + "%";
+  send({ type: "status", sid: S.sid, good: vOk && aOk, text: $("link").textContent + (S.pc ? " (ice " + S.pc.iceConnectionState + ")" : "") + "; picture " + vText + "; sound " + aText + (aOk ? " (level " + level.toFixed(2) + ")" : "") });
+}, 1000);
+
+function start() {
+  $("start").textContent = "Restart";
+  $("v").muted = false;
+  $("v").play().catch(() => {});
+  if (!S.started) { S.started = true; pollLoop(); }
+  setLink("waiting for the PC to share...", "warn");
+  hello();
+}
+$("start").onclick = start;
+
+(async () => {
+  try { S.after = (await (await fetch("/info")).json()).last; } catch (e) { setLink("cannot reach the PC (is serve.py running?)", "bad"); }
+  if (new URLSearchParams(location.search).get("auto") === "1") start(); // used by the automated check
+})();
+</script>
+</body>
+</html>

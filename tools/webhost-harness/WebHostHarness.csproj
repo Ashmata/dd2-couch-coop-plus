@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the plugin's web server code outside the game. See docs/experiments/s4-web-host.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net7.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>WebHostHarness</AssemblyName>
+    <RootNamespace>WebHostHarness</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <Compile Include="V3Checks.cs" />
+    <Compile Include="ServeV3.cs" />
+    <Compile Include="ServeJourney.cs" />
+    <Compile Include="..\..\tests\Bridge\ScriptedDetail.cs" Link="Testing\ScriptedDetail.cs" />
+    <Compile Include="..\..\tests\Bridge\ScriptedMap.cs" Link="Testing\ScriptedMap.cs" />
+    <Compile Include="..\..\tests\Bridge\ScriptedCamp.cs" Link="Testing\ScriptedCamp.cs" />
+    <Compile Include="..\..\tests\Bridge\ScriptedInn.cs" Link="Testing\ScriptedInn.cs" />
+    <Compile Include="..\..\tests\Bridge\ScriptedLoot.cs" Link="Testing\ScriptedLoot.cs" />
+    <!-- The SAME source files the plugin compiles, minus the one Unity-facing file. -->
+    <Compile Include="..\..\src\Plugin\Web\*.cs" Exclude="..\..\src\Plugin\Web\WebHost.cs" Link="Web\%(Filename)%(Extension)" />
+    <!-- Protocol version 3: the real hub, its game-free helpers and the sealed channel, as the bridge tests link them. -->
+    <Compile Include="..\..\src\Plugin\Coop\Contracts.cs" Link="Coop\Contracts.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\JsonOut.cs" Link="Coop\JsonOut.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\TurnTracker.cs" Link="Coop\TurnTracker.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\CombatLook.cs" Link="Linked\CombatLook.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\CampFeed.cs" Link="Linked\CampFeed.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\InnFeed.cs" Link="Linked\InnFeed.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\LootFeed.cs" Link="Linked\LootFeed.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\HitLog.cs" Link="Linked\HitLog.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\Pointers.cs" Link="Linked\Pointers.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\PcRemote.cs" Link="Linked\PcRemote.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\CodeDoor.cs" Link="Linked\CodeDoor.cs" />
+    <Compile Include="..\..\src\Plugin\Adapter\CombatDetail\CombatDetailModels.cs" Link="Linked\CombatDetailModels.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\CoopView.cs" Link="Coop\CoopView.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\CoopHub.cs" Link="Coop\CoopHub.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\Hub\*.cs" Link="Coop\Hub\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Plugin\Coop\Screens\*.cs" Link="Coop\Screens\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Plugin\Coop\Decisions\*.cs" Link="Coop\Decisions\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Plugin\Adapter\Journey\JourneySnapshot.cs" Link="Adapter\JourneySnapshot.cs" />
+    <Compile Include="..\..\src\Plugin\Adapter\CombatSnapshot.cs" Link="Adapter\CombatSnapshot.cs" />
+    <Compile Include="..\..\src\Plugin\Adapter\Party\PartySnapshot.cs" Link="Adapter\PartySnapshot.cs" />
+    <Compile Include="..\..\src\Plugin\Icons\IconStore.cs" Link="Icons\IconStore.cs" />
+    <Compile Include="..\..\src\Plugin\Crypto\*.cs" Link="Crypto\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Plugin\Qr\*.cs" Link="Qr\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Plugin\Remote\Relay*.cs;..\..\src\Plugin\Remote\TypedCodeDesk.cs;..\..\src\Plugin\Remote\AddressClassifier.cs" Link="Remote\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\src\Plugin\Web\page\index.html" LogicalName="WebHostHarness.Web.page.index.html" />
+    <EmbeddedResource Include="..\..\src\Plugin\Web\page\share.html" LogicalName="WebHostHarness.Web.page.share.html" />
+    <EmbeddedResource Include="..\..\src\Plugin\Web\page\assets\*.webp" LogicalName="WebHostHarness.Web.page.assets.%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Core\Dd2CouchCoopPlus.Core.csproj" />
+  </ItemGroup>
+</Project>

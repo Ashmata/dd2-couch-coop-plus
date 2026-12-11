@@ -1,0 +1,260 @@
+using System.Linq;
+using Xunit;
+
+namespace Dd2CouchCoopPlus.Core.Tests
+{
+    /// <summary>Rules added for group decisions: live picks, propose, afterglow, calling off, answers kept for the adapter.</summary>
+    public class GroupDecisionTests
+    {
+        [Fact]
+        public void Picks_are_visible_live_to_everyone_by_default()
+        {
+            var t = new Table();
+            t.S.OpenVote("Fork", Table.Roads());
+            t.Pick(1, "left");
+            var view = t.S.GetViewFor(2).Party;
+            Assert.Equal(new[] { "1:left" }, view.Picks.Select(p => p.Seat + ":" + p.OptionId));
+            Assert.Null(view.YourPick);
+            t.Pick(1, "right");                                   // changing your mind shows too
+            Assert.Equal(new[] { "1:right" }, t.S.GetViewFor(2).Party.Picks.Select(p => p.Seat + ":" + p.OptionId));
+        }
+
+        [Fact]
+        public void Hidden_picks_are_still_available_as_an_option()
+        {
+            var t = new Table(new SessionOptions { LivePicks = false });
+            t.S.OpenVote("Fork", Table.Roads());
+            t.Pick(1, "left");
+            Assert.Empty(t.S.GetViewFor(2).Party.Picks);
+            Assert.Equal(new[] { 1 }, t.S.GetViewFor(2).Party.PickedSeats.ToArray());
+            t.Pick(2, "left");
+            Assert.Equal(2, t.S.GetViewFor(2).Party.Picks.Count);  // shown once settled
+        }
+
+        [Fact]
+        public void Opening_version_does_not_move_with_picks_and_older_requests_are_stale()
+        {
+            var t = new Table();
+            ulong before = t.S.Version;
+            int id = t.S.OpenVote("Fork", Table.Roads());
+            ulong opened = t.S.GetViewFor(1).Party.OpenedAtVersion;
+            t.Pick(1, "left");
+            Assert.Equal(opened, t.S.GetViewFor(1).Party.OpenedAtVersion);
+
+            var old = t.Req(2, ActionKind.VotePick);
+            old.OptionId = "left"; old.BasedOnVersion = before; old.DecisionId = id;
+            Assert.Equal(ResultCode.Stale, t.S.Submit(old).Code);
+            var wrong = t.Req(2, ActionKind.VotePick);
+            wrong.OptionId = "left"; wrong.DecisionId = id + 100;
+            Assert.Equal(ResultCode.Stale, t.S.Submit(wrong).Code);
+            var good = t.Req(2, ActionKind.VotePick);
+            good.OptionId = "left"; good.DecisionId = id;
+            Assert.NotNull(t.S.Submit(good).Instruction);
+            var late = t.Req(2, ActionKind.VotePick);
+            late.OptionId = "right"; late.DecisionId = id;
+            var r = t.S.Submit(late);
+            Assert.Equal(ResultCode.Stale, r.Code);
+            Assert.Equal("That decision is already settled.", r.Message);
+        }
+
+        [Fact]
+        public void One_die_per_voting_seat_and_only_the_tied_top_seats_roll_again()
+        {
+            var t = new Table();
+            t.Join("Dana");
+            t.S.OpenVote("Fork", new[] { new VoteOption("a", "A"), new VoteOption("b", "B"), new VoteOption("c", "C") });
+            t.Random.Script(15, 15, 3,   // seats 1 and 2 tie at the top, seat 3 is out
+                            4, 9);        // only 1 and 2 roll again
+            t.Pick(1, "a");
+            t.Pick(2, "b");
+            var done = t.Pick(3, "c");
+            var p = done.Instruction.Party;
+            Assert.Equal(PartyOutcome.Dice, p.Outcome);
+            Assert.Equal(new[] { 1, 2, 3 }, p.Rounds[0].Rolls.Select(x => x.Seat));
+            Assert.Equal(new[] { 1, 2 }, p.Rounds[1].Rolls.Select(x => x.Seat));
+            Assert.Equal(2, p.WinningSeat);
+            Assert.Equal("b", p.OptionId);                         // the winning seat's option wins
+            Assert.Equal(5, t.Random.RollCount);
+        }
+
+        [Fact]
+        public void Two_seats_on_the_same_option_still_roll_one_die_each()
+        {
+            var t = new Table();
+            t.Join("Dana");
+            t.S.OpenVote("Fork", Table.Roads());
+            t.Random.Script(2, 3, 19);
+            t.Pick(1, "left");
+            t.Pick(2, "left");
+            var p = t.Pick(3, "right").Instruction.Party;
+            Assert.Equal(3, p.Rounds[0].Rolls.Count);
+            Assert.Equal(3, p.WinningSeat);
+            Assert.Equal("right", p.OptionId);
+        }
+
+        [Fact]
+        public void Propose_starts_a_ready_check_with_the_proposer_ready()
+        {
+            var t = new Table();
+            var ask = t.Req(2, ActionKind.ConfirmPropose, "p1");
+            ask.Title = "Retreat?"; ask.DeclineCancels = true;
+            var r = t.S.Submit(ask);
+            Assert.True(r.Ok);
+            Assert.Null(r.Instruction);
+            var v = t.S.GetViewFor(1).Party;
+            Assert.Equal(PartyKind.BothConfirm, v.Kind);
+            Assert.Equal("Retreat?", v.Title);
+            Assert.True(v.DeclineAllowed);
+            Assert.Equal(new[] { 2 }, v.ReadySeats.ToArray());
+            Assert.Equal(new[] { 1 }, v.WaitingOnSeats.ToArray());
+
+            var again = t.S.Submit(ask);                           // the same request re-sent
+            Assert.True(again.Ok && again.Duplicate);
+            Assert.Equal(v.DecisionId, t.S.GetViewFor(1).Party.DecisionId);
+
+            var second = t.Req(1, ActionKind.ConfirmPropose);
+            second.Title = "Leave the Inn?";
+            Assert.Equal(ResultCode.Busy, t.S.Submit(second).Code);
+            var untitled = t.Req(1, ActionKind.ConfirmPropose);
+            Assert.Equal(ResultCode.InvalidOption, t.S.Submit(untitled).Code);
+
+            var done = t.S.Submit(t.Req(1, ActionKind.ConfirmReady));
+            Assert.Equal(InstructionKind.ConfirmCompleted, done.Instruction.Kind);
+        }
+
+        [Fact]
+        public void Propose_by_the_only_present_seat_completes_at_once()
+        {
+            var t = new Table();
+            t.S.MarkAway(2);
+            var ask = t.Req(1, ActionKind.ConfirmPropose);
+            ask.Title = "Leave the Inn?";
+            Assert.Equal(InstructionKind.ConfirmCompleted, t.S.Submit(ask).Instruction.Kind);
+        }
+
+        [Fact]
+        public void Votes_cannot_be_declined()
+        {
+            var t = new Table();
+            t.S.OpenVote("Fork", Table.Roads());
+            Assert.NotEqual(ResultCode.Ok, t.S.Submit(t.Req(2, ActionKind.ConfirmDecline)).Code);
+            Assert.True(t.S.PartyOpen);
+        }
+
+        [Fact]
+        public void Settled_decision_stays_three_seconds_then_goes()
+        {
+            var t = new Table();
+            int id = t.S.OpenVote("Fork", Table.Roads());
+            t.Pick(1, "left");
+            t.Pick(2, "left");
+            Assert.False(t.S.PartyOpen);
+            Assert.Equal(id, t.S.PartyDecisionId);
+            t.Clock.NowMs += 2999;
+            Assert.False(t.S.ExpireResolvedParty());
+            t.S.Tick();
+            Assert.NotNull(t.S.GetViewFor(2).Party);
+            t.Clock.NowMs += 1;
+            ulong v = t.S.Version;
+            Assert.True(t.S.Tick());
+            Assert.Null(t.S.GetViewFor(2).Party);
+            Assert.True(t.S.Version > v);
+            Assert.Equal(0, t.S.PartyDecisionId);
+        }
+
+        [Fact]
+        public void An_open_decision_never_expires_and_a_new_one_replaces_the_afterglow()
+        {
+            var t = new Table();
+            t.S.OpenVote("Fork", Table.Roads());
+            t.Clock.NowMs += 60000;
+            t.S.Tick();
+            Assert.True(t.S.PartyOpen);
+            t.Pick(1, "left");
+            t.Pick(2, "left");
+            int next = t.S.OpenConfirm("Set out?");
+            Assert.Equal(next, t.S.GetViewFor(1).Party.DecisionId);
+            Assert.True(t.S.PartyOpen);
+        }
+
+        [Fact]
+        public void Retention_can_be_switched_off()
+        {
+            var t = new Table(new SessionOptions { PartyRetainMs = 0 });
+            t.S.OpenVote("Fork", Table.Roads());
+            t.Pick(1, "left");
+            t.Pick(2, "left");
+            t.Clock.NowMs += 600000;
+            t.S.Tick();
+            Assert.NotNull(t.S.GetViewFor(1).Party);
+        }
+
+        [Fact]
+        public void Cancel_keeps_the_decision_visible_as_cancelled_with_its_reason()
+        {
+            var t = new Table();
+            t.S.OpenVote("Fork", Table.Roads());
+            t.Pick(2, "left");
+            Assert.True(t.S.CancelParty("The coach took a road on its own."));
+            Assert.False(t.S.CancelParty("again"));
+            var v = t.S.GetViewFor(2).Party;
+            Assert.True(v.Resolved);
+            Assert.Equal(PartyOutcome.Cancelled, v.Result.Outcome);
+            Assert.Equal("The coach took a road on its own.", v.Result.Reason);
+            Assert.Single(v.Result.Picks);
+            Assert.Equal("The coach took a road on its own.", t.S.GetViewFor(2).Notices.Last().Text);
+            Assert.NotEqual(ResultCode.Ok, t.Pick(1, "left").Code);
+            t.Clock.NowMs += 3000;
+            t.S.Tick();
+            Assert.Null(t.S.GetViewFor(2).Party);
+        }
+
+        [Fact]
+        public void Only_the_host_present_the_hosts_pick_or_ready_settles_it()
+        {
+            var t = new Table();
+            t.S.MarkAway(2);
+            Assert.False(t.S.AnyGuestPresent);
+            t.S.OpenVote("Fork", Table.Roads());
+            var p = t.Pick(1, "right").Instruction.Party;
+            Assert.Equal(PartyOutcome.SinglePick, p.Outcome);
+            Assert.Equal(1, p.WinningSeat);
+
+            t.S.OpenConfirm("Set out?");
+            Assert.Equal(InstructionKind.ConfirmCompleted, t.S.Submit(t.Req(1, ActionKind.ConfirmReady)).Instruction.Kind);
+        }
+
+        [Fact]
+        public void A_seat_coming_back_is_waited_for_again_and_one_going_away_is_not()
+        {
+            var t = new Table();
+            t.S.OpenVote("Fork", Table.Roads());
+            t.Pick(1, "left");
+            t.S.MarkAway(2);
+            Assert.Empty(t.S.GetViewFor(1).Party.WaitingOnSeats);
+            t.S.Reconnect(t.GuestToken);                           // back before anybody looked
+            Assert.True(t.S.AnyGuestPresent);
+            Assert.Equal(new[] { 2 }, t.S.GetViewFor(1).Party.WaitingOnSeats.ToArray());
+            Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);
+            t.S.MarkAway(2);
+            Assert.Equal(PartyOutcome.SinglePick, t.S.ResolveIfComplete().Instruction.Party.Outcome);
+        }
+
+        [Fact]
+        public void Adapter_answers_are_remembered_per_seat_and_given_back_as_duplicates()
+        {
+            var t = new Table();
+            Assert.Null(t.S.Recall(2, "x1"));
+            var first = t.S.Remember(2, "x1", ResultCode.InvalidOption, "That cannot be suggested here.");
+            Assert.False(first.Duplicate);
+            var again = t.S.Recall(2, "x1");
+            Assert.True(again.Duplicate);
+            Assert.Equal(ResultCode.InvalidOption, again.Code);
+            Assert.Equal("That cannot be suggested here.", again.Message);
+            Assert.Null(t.S.Recall(1, "x1"));                      // per seat
+            t.S.Remember(2, "x1", ResultCode.Ok, "changed");       // the first answer stands
+            Assert.Equal(ResultCode.InvalidOption, t.S.Recall(2, "x1").Code);
+            Assert.True(t.S.Submit(t.Req(2, ActionKind.ConfirmReady, "x1")).Duplicate);   // Submit sees it too
+        }
+    }
+}

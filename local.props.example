@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Folder that contains "Darkest Dungeon II.exe" -->
+    <GameDir>PATH-TO-GAME-FOLDER</GameDir>
+  </PropertyGroup>
+</Project>

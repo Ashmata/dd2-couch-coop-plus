@@ -1,0 +1,7 @@
+<Project>
+  <!-- Stops here on purpose: the harness needs no game folder, so it does not import the repo-level props. -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net7.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Dd2CouchCoopPlus.Bridge.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.6.3" />
+    <PackageReference Include="xunit" Version="2.4.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.4.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Core\Dd2CouchCoopPlus.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The SAME game-free source files the plugin compiles (the plugin project itself needs game DLLs). -->
+    <Compile Include="..\..\src\Plugin\Coop\Contracts.cs" Link="Linked\Contracts.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\JsonOut.cs" Link="Linked\JsonOut.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\TurnTracker.cs" Link="Linked\TurnTracker.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\CombatLook.cs" Link="Linked\CombatLook.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\CampFeed.cs" Link="Linked\CampFeed.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\InnFeed.cs" Link="Linked\InnFeed.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\LootFeed.cs" Link="Linked\LootFeed.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\HitLog.cs" Link="Linked\HitLog.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\Pointers.cs" Link="Linked\Pointers.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\PcRemote.cs" Link="Linked\PcRemote.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\CodeDoor.cs" Link="Linked\CodeDoor.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\ShareBrowser.cs" Link="Linked\ShareBrowser.cs" />
+    <Compile Include="..\..\src\Plugin\Adapter\CombatDetail\CombatDetailModels.cs" Link="Linked\CombatDetailModels.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\CoopView.cs" Link="Linked\CoopView.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\CoopHub.cs" Link="Linked\CoopHub.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\Hub\*.cs" Link="Linked\Hub\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Plugin\Coop\Screens\*.cs" Link="Linked\Screens\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Plugin\Coop\Decisions\*.cs" Link="Linked\Decisions\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Plugin\Adapter\Journey\JourneySnapshot.cs" Link="Linked\JourneySnapshot.cs" />
+    <Compile Include="..\..\src\Plugin\Adapter\CombatSnapshot.cs" Link="Linked\CombatSnapshot.cs" />
+    <Compile Include="..\..\src\Plugin\Adapter\Party\PartySnapshot.cs" Link="Linked\PartySnapshot.cs" />
+    <Compile Include="..\..\src\Plugin\Web\MiniJson.cs" Link="Linked\MiniJson.cs" />
+    <Compile Include="..\..\src\Plugin\Icons\IconStore.cs" Link="Linked\IconStore.cs" />
+    <!-- For the /icon/ route tests: the real server, on a loopback port. -->
+    <Compile Include="..\..\src\Plugin\Web\MiniServer.cs" Link="Linked\MiniServer.cs" />
+    <Compile Include="..\..\src\Plugin\Web\WebSocketConnection.cs" Link="Linked\WebSocketConnection.cs" />
+    <!-- Version 3: the hub seals every message of a kid connection. -->
+    <Compile Include="..\..\src\Plugin\Crypto\*.cs" Link="Linked\Crypto\%(Filename)%(Extension)" />
+    <!-- The host panel's "Remote play" section: the Unity-free presenter, the remote library's status types it reads, and the QR encoder for the link-length check. -->
+    <Compile Include="..\..\src\Plugin\Coop\Panel\RemotePanelPresenter.cs" Link="Linked\RemotePanelPresenter.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\Panel\HostFlow.cs" Link="Linked\HostFlow.cs" />
+    <!-- The ping line under the shared-screen banner: when it shows and how it fades (the drawing itself needs Unity). -->
+    <Compile Include="..\..\src\Plugin\Coop\Panel\PingFade.cs" Link="Linked\PingFade.cs" />
+    <Compile Include="..\..\src\Plugin\Remote\**\*.cs" Link="Linked\Remote\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Plugin\Qr\*.cs" Link="Linked\Qr\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

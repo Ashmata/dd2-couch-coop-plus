@@ -1,0 +1,202 @@
+using System.Collections.Generic;
+using System.Linq;
+using Dd2CouchCoopPlus.Core;
+using Dd2CouchCoopPlus.Plugin.Adapter.CombatDetail;
+using Dd2CouchCoopPlus.Plugin.Coop;
+using Dd2CouchCoopPlus.Plugin.Coop.Testing;
+using Dd2CouchCoopPlus.Plugin.Icons;
+using Xunit;
+
+namespace Dd2CouchCoopPlus.Bridge.Tests
+{
+    public class CampFeedTests
+    {
+        private readonly ScriptedCamp _game = new ScriptedCamp();
+        private readonly Session _session;
+        private readonly CampFeed _feed;
+        private long _now;
+
+        public CampFeedTests()
+        {
+            _session = new Session(new FakeRandom(), new FakeClock());
+            _session.CreateHostSeat("Ash");
+            foreach (string name in new[] { "Max", "Sam" }) _session.ApproveSeat(1, _session.RequestJoin(_session.SessionToken, name).PendingId);
+            _feed = new CampFeed(_game, _session, null);
+        }
+
+        private void Open(string screen) { _game.Now = screen; Step(); }
+        private void Step() { _now += 2000; _feed.Update(_now, null); }
+
+        private string Ask(int seat, string verb, params string[] kv)
+        {
+            var m = new Dictionary<string, string> { ["verb"] = verb };
+            for (int i = 0; i < kv.Length; i += 2) m[kv[i]] = kv[i + 1];
+            string answer = _feed.Handle(seat, m, null);
+            Step();
+            return answer;
+        }
+
+        [Fact]
+        public void The_party_sets_out_when_everyone_is_ready_and_a_change_asks_again()
+        {
+            Open("heroSelect");
+            Assert.Contains("Fill all four", Ask(2, "ready", "on", "true"));
+            for (int i = 0; i < 4; i++) _game.Pick.Slots[i] = (uint)(501 + i);
+            Step();
+            Ask(2, "ready", "on", "true");
+            Assert.False(_feed.EmbarkPressed());              // the host's Embark on the PC is the host's Ready
+            Assert.Equal("2 of 3 Ready to Embark. Waiting for Sam", _feed.Waiting);
+            _game.Pick.Slots[0] = 505;                        // another hero: everyone is asked again
+            Ask(3, "ready", "on", "true");
+            Assert.DoesNotContain("embark", _game.Calls);
+            Ask(2, "ready", "on", "true");
+            Ask(2, "ready", "on", "false");
+            Assert.False(_feed.EmbarkPressed());
+            Assert.DoesNotContain("embark", _game.Calls);
+            Ask(2, "ready", "on", "true");
+            Assert.Equal(1, _game.Calls.Count(c => c == "embark"));
+        }
+
+        [Fact]
+        public void The_Altar_is_left_when_everyone_has_pressed_Embark()
+        {
+            Open("altar");
+            Assert.Null(_feed.Waiting);
+            Assert.Equal("0 of 3 Ready to Embark", _feed.AltarWaiting);
+            Ask(2, "ready", "on", "true");
+            Assert.False(_feed.EmbarkPressed());
+            Assert.Equal("2 of 3 Ready to Embark. Waiting for Sam", _feed.AltarWaiting);
+            Step();
+            Assert.Contains("\"wait\":[3],\"in\":2", _feed.Json);
+            _game.Refuse = "A reward is being shown on the Shared Screen";
+            Assert.Contains("A reward", Ask(3, "ready", "on", "true"));
+            Assert.Equal("2 of 3 Ready to Embark. Waiting for Sam", _feed.AltarWaiting); // the others need not press again
+            _game.Refuse = null;
+            Ask(3, "ready", "on", "true");
+            Assert.Equal(1, _game.Calls.Count(c => c == "embark"));
+            Assert.Null(_feed.AltarWaiting);
+            Assert.True(_feed.EmbarkPressed()); // already leaving: the game decides
+        }
+
+        [Fact]
+        public void Embark_closes_a_reward_card_first_and_stops_if_someone_is_not_ready()
+        {
+            Open("altar");
+            Ask(1, "ready", "on", "true");
+            Ask(2, "ready", "on", "true");
+            _game.Reward = 3;
+            Ask(3, "ready", "on", "true");                    // the press and one look: still closing
+            Assert.DoesNotContain("embark", _game.Calls);
+            Ask(2, "ready", "on", "false");
+            _game.Reward = 0;
+            Step();
+            Assert.DoesNotContain("embark", _game.Calls);     // Max changed their mind meanwhile
+            _game.Reward = 2;
+            Ask(2, "ready", "on", "true");
+            Step();
+            Assert.Equal(1, _game.Calls.Count(c => c == "embark"));
+        }
+
+        [Fact]
+        public void A_reward_card_that_never_closes_gives_up_and_only_the_last_player_presses_again()
+        {
+            Open("altar");
+            Ask(1, "ready", "on", "true");
+            Ask(2, "ready", "on", "true");
+            _game.Reward = 1000;
+            _game.Refuse = "A reward is being shown on the Shared Screen";
+            Ask(3, "ready", "on", "true");
+            for (int i = 0; i < 6; i++) Step();
+            Assert.Equal("2 of 3 Ready to Embark. Waiting for Sam", _feed.AltarWaiting);
+        }
+
+        private sealed class Pictures : IIconIndex
+        {
+            public readonly HashSet<string> All = new HashSet<string>();
+            public bool Has(string key) { return All.Contains(key); }
+            public int Revision { get { return All.Count; } }
+        }
+
+        [Fact]
+        public void A_hero_moves_between_own_places_only_and_late_pictures_are_sent_again()
+        {
+            Open("heroSelect");                               // places 1 and 2: Ash, 3: Max, 4: Sam
+            _feed.CycleSlot(1);                               // place 2: Max
+            Ask(2, "place", "slot", "2", "hero", "503");
+            Ask(2, "place", "slot", "1", "hero", "503");
+            Assert.Equal(new uint[] { 0, 503, 0, 0 }, _game.Pick.Slots);
+            Assert.Contains("plays that hero", Ask(3, "place", "slot", "3", "hero", "503"));
+            Assert.Contains("plays that place", Ask(2, "place", "slot", "3", "hero", "503"));
+
+            var pics = new Pictures();
+            string first = _feed.Handle(2, new Dictionary<string, string> { ["verb"] = "info", ["hero"] = "503" }, pics);
+            Assert.Contains("\"fit\":[40,40,100,60]", first);
+            Assert.DoesNotContain("\"icon\"", first);
+            _feed.FreshInfos(pics);
+            pics.All.Add(IconStore.Key(IconStore.Skill, "s1"));
+            var again = _feed.FreshInfos(pics);
+            Assert.Equal(2, again.Single().Key);
+            Assert.Contains("\"icon\"", again.Single().Value);
+            Assert.Empty(_feed.FreshInfos(pics));
+        }
+
+        [Fact]
+        public void Places_are_shared_out_and_heroes_go_to_whoever_plays_the_place()
+        {
+            Open("heroSelect");
+            Assert.Equal(new[] { 1, 1, 2, 3 }, _feed.PanelSlots().Select(s => s.OwnerSeat));
+            Ask(2, "place", "slot", "2", "hero", "503");
+            Ask(3, "place", "slot", "3", "hero", "504");
+            Assert.Equal(2, _session.OwnerOf(503));
+            Assert.Equal(3, _session.OwnerOf(504));
+            _feed.CycleSlot(3);
+            Assert.Equal(1, _session.OwnerOf(504));
+        }
+
+        [Fact]
+        public void Guests_only_fill_their_own_places_and_may_take_one_from_the_host()
+        {
+            Open("heroSelect");
+            Assert.Contains("\"ok\":false", Ask(2, "place", "slot", "0", "hero", "501"));
+            Assert.Contains("\"ok\":false", Ask(2, "seat", "slot", "3"));
+            Assert.Contains("\"ok\":true", Ask(2, "seat", "slot", "0"));
+            Ask(2, "place", "slot", "0", "hero", "501");
+            Assert.Equal(new[] { "place 0 501" }, _game.Calls);
+            Assert.Contains("\"ok\":false", Ask(3, "skill", "hero", "501", "skill", "s2", "on", "true"));
+            Assert.Contains("heroinfo", Ask(2, "skill", "hero", "501", "skill", "s2", "on", "true"));
+        }
+
+        [Fact]
+        public void One_press_never_spends_twice_and_the_host_can_turn_spending_off()
+        {
+            Open("altar");
+            Assert.Contains("Tempest", Ask(2, "buy", "id", "x1", "entry", "track:leper", "cost", "3"));
+            Assert.Null(Ask(2, "buy", "id", "x1", "entry", "track:leper", "cost", "3"));
+            Assert.Equal(2, _game.Candles);
+            _feed.GuestsMaySpend = false;
+            Assert.Contains("\"ok\":false", Ask(2, "buy", "id", "x2", "entry", "track:leper", "cost", "1"));
+            Assert.Equal(2, _game.Candles);
+        }
+
+        [Fact]
+        public void Single_candles_can_go_towards_an_upgrade_but_never_more_than_its_price()
+        {
+            Open("altar");
+            Assert.Contains("1 candle put in", Ask(2, "buy", "id", "g1", "entry", "track:leper", "cost", "3", "give", "1"));
+            Assert.Equal(4, _game.Candles);
+            foreach (string bad in new[] { "0", "-1", "3", "x" })
+                Assert.Contains("\"ok\":false", Ask(2, "buy", "id", "b" + bad, "entry", "track:leper", "cost", "2", "give", bad));
+            Assert.Equal(4, _game.Candles);
+        }
+
+        [Fact]
+        public void Greyed_out_skills_say_why()
+        {
+            var front = new SkillPreview { LaunchRanks = new[] { true, true, false, false }, TargetRanks = new[] { false, false, true, true } };
+            Assert.Equal("Wrong position: works from ranks 1, 2, now in rank 4", CombatLook.Why("invalid_launch", front, 4));
+            Assert.Equal("Nobody it can reach: it hits ranks 3, 4", CombatLook.Why("invalid_target", front, 1));
+            Assert.Equal("On cooldown: 2 more turns", CombatLook.Why(null, new SkillPreview { CooldownLeft = 2 }, 1));
+            Assert.Equal("", CombatLook.Why(null, front, 1));
+        }
+    }
+}

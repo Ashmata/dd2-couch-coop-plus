@@ -1,0 +1,9 @@
+bin/
+obj/
+local.props
+*.user
+.vs/
+__pycache__/
+node_modules/
+.wrangler/
+/dist/

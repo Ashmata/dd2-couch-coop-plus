@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the plugin's remote-play network library outside the game. See docs/remote-library.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net7.0</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>RemoteHarness</AssemblyName>
+    <RootNamespace>RemoteHarness</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs" />
+    <!-- The SAME source files the plugin compiles. -->
+    <Compile Include="..\..\src\Plugin\Remote\**\*.cs" Link="Remote\%(Filename)%(Extension)" />
+    <!-- TypedCodeDesk runs CPace from the crypto folder. -->
+    <Compile Include="..\..\src\Plugin\Crypto\*.cs" Link="Crypto\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

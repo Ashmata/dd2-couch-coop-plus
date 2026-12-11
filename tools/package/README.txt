@@ -1,0 +1,260 @@
+DD2 COUCH CO-OP+  -  version 1.0.0
+=====================================================================
+Same couch or across the internet. An Ashmatonian Mod.
+
+Play Darkest Dungeon II together. One person runs the game. Everyone else
+joins from a phone, tablet or browser, controls their own heroes, and votes
+on where to go. Guests install nothing and do not need to own the game.
+
+Guests need to SEE the game:
+  - same room: look at the Shared Screen (the screen the game is on)
+  - far away:  the mod's built-in screen share (the game window and its
+               sound only, nothing else on your PC), or Discord or
+               similar if you prefer
+
+Download: the newest version is on the GitHub Releases page (the Setup
+file, or the zip to install by hand).
+
+
+WHAT YOU NEED
+-------------
+  Host: Windows. Guests: any phone or computer with a browser.
+  Hosting from Linux or Steam Deck is not supported yet.
+
+  - A Windows PC with Darkest Dungeon II
+    (made and tested on the Steam version; Epic is untested)
+  - A phone, tablet or computer with a browser for each guest
+  - An internet connection
+
+
+INSTALL (host only, about 1 minute)
+-----------------------------------
+1. Close the game.
+
+2. Run "DD2-Couch-Co-op-Plus-1.0.0-Setup.exe".
+   The first page says "Choose your Darkest Dungeon II game folder" and,
+   in green, where it found the game (Steam, any Steam library on any
+   drive, or Epic Games). If it says in red "NOT found automatically",
+   click Browse and choose the folder with "Darkest Dungeon II.exe"
+   (Steam: right-click Darkest Dungeon II > Manage > Browse local files).
+   Setup will not go on until that file is in the chosen folder.
+   It then offers to copy your save files first, and puts the mod in.
+   Windows may say it does not know this program, because it is new and
+   not signed yet. Choose "More info", then "Run anyway".
+   Other mods are left alone. If the game has no mod loader (BepInEx),
+   Setup adds it.
+
+3. Remove or disable any other co-op mod. Two at once will clash.
+
+4. Start the game. A panel opens on the left of the main menu.
+   (F8 opens and closes it.)
+
+By hand instead (Steam Deck, Linux, or if you prefer): use the zip.
+   Copy everything INSIDE "COPY CONTENTS INTO GAME FOLDER" into the game's
+   folder, so that "winhttp.dll" sits right beside "Darkest Dungeon II.exe".
+   Already have BepInEx 5? Copy only BepInEx\plugins\Dd2CouchCoopPlus.
+   Steam Deck / Linux: also set the game's launch options in Steam to
+     WINEDLLOVERRIDES="winhttp=n,b" %command%
+   Back up your saves first. Press Windows+R, paste this, press Enter, and
+   copy the SaveFiles folder somewhere safe:
+     %USERPROFILE%\AppData\LocalLow\RedHook\Darkest Dungeon II
+
+
+INVITE A FRIEND
+---------------
+Press F8. The Connect tab asks: Choose the Co-op Mode.
+
+Your own phone as the host controller: the gold line "Use My Phone as the
+Host Controller" sits right under the tabs on every page of the panel until
+a phone is connected. One click shows the HOST CONTROLLER QR.
+
+LOCAL (COUCH CO-OP): everyone watches the Shared Screen (this PC's game)
+1. Each player scans the CONTROLLER QR code with their phone's camera.
+   With remote play on, this code uses the remote play link, which works on
+   any network and needs no extra permission on the phone. With remote play
+   off it is the same-Wi-Fi link: phones will ask to find devices on your
+   local network. Tap Allow.
+2. They type the PIN shown under it.
+3. Their join request appears at the top of the panel: press Let Them In.
+
+ONLINE (ONLINE CO-OP): players in another place
+1. Turn on remote play (internet play). It goes through our relay; nothing
+   on your router changes.
+2. Start screen share of the game window. The mod's own Edge (or Chrome)
+   window starts off screen and shares only the game window and its sound,
+   with no browser share box. You never need that window: Restart, Stop,
+   the quality, the sound and what reaches each watcher are all in F8.
+   (Or press "Skip screen share" if you use Discord or a call instead.)
+3. Press Copy Invite (Watch Link + PIN) and send it to each player.
+   They open the watch link on a computer or TV to see your game, then
+   scan the CONTROLLER QR code on that page with their phone and type the PIN.
+4. Accept their join request at the top of the panel.
+
+The QR codes are labelled: SCREEN SHARE QR (watch link) opens your screen
+share; CONTROLLER QR (player link) turns a phone into a controller; HOST
+CONTROLLER QR (your phone) is only for you: no PIN, works once, 2 minutes,
+and you confirm it on the PC with one click. While you share your screen it
+is covered (press Show Anyway).
+
+Players & Settings tab: who is here, Play for Them / Give Back, Remove,
+heroes and owners, and all settings. "Sharing the game" and "Remote play is
+on" lines at the top of the panel each have a Stop button.
+
+Want to play as host from a phone too? Press Use My Phone as the Host
+Controller (the line under the tabs, or beside your seat on Players &
+Settings). Or join
+like a player and press "This is my own phone" on the request. Your phone
+gets a Drive tab: a
+touchpad and driving buttons. Guests get it too if you switch on "Drive and
+use the mouse" in Settings. It only ever reaches the game window.
+
+Choosing heroes: each player picks their own heroes. When everyone has
+pressed Ready, the party sets out. Already on the road? Click the name
+beside a hero under Players & Settings.
+
+Press F8 again to hide the panel, and play.
+
+Screen share: only the game window can ever be shared. If anything else is
+captured (another window, a whole screen, all of the PC's sound), it stops at
+once and nothing is sent. If the share window cannot pick the game window by
+itself (a browser update can cause this), F8 says so in red and nothing is
+shared: press Restart, or use Discord or a call for now. There is no way to
+pick a window by hand.
+The video goes straight from your PC to each watcher (peer to peer). The
+relay only passes the locked set-up messages; it never sees the picture.
+Tips: play in borderless or windowed mode (exclusive full screen can share
+a black picture). Quality is Auto by default: it climbs up to 4K while your
+upload and PC keep up. Each watcher uses part of your upload. F8 shows what
+reaches each watcher (resolution, frame rate, delay).
+Watching on a phone: drag the small Watch box to any corner (it stays
+there), or press Bigger, then Full screen or Pop out (picture-in-picture,
+where the phone's browser has it).
+
+
+HOW TO PLAY ON THE PHONE
+------------------------
+  TAP  = look.   It lights up on the Shared Screen. Nothing is chosen.
+  HOLD = choose. Hold for half a second until the button fills.
+
+  Fights      Tap a skill, tap targets to compare, hold a target to use it.
+              Skills that only affect yourself: hold the skill.
+              Tap a face in the turn order to see that character's stats.
+  Forks, encounters, next region
+              Everyone votes. If you disagree, dice decide. Highest wins.
+  The Inn     Buy, use items and pick where you want to go next. When you
+              are done, hold "Set out". When everyone has, the party
+              leaves. If you want different places, dice decide.
+  Ready       Wherever the whole party has to agree, hold the circle.
+  After a fight
+              Anyone can take the loot. Any one player can leave the rest
+              behind (two taps), so take what you want first.
+  Shops       One purse, one shopping cart. Anyone adds to it, then vote to
+              check out. Shops on the road close when everyone is done.
+  Trainer     Mastery points are split between players. Use yours on any hero.
+  Altar       Hold to buy upgrades with candles. The host can turn this off
+              for guests under Settings on the panel.
+  Colours     Each player has a colour. A ring shows what they point at.
+  Heroes/Bag  Change your own heroes' skills, trinkets and items.
+
+The phone switches screens by itself to follow the game.
+On a keyboard: first press looks, second press chooses.
+
+
+IF SOMETHING GOES WRONG
+-----------------------
+F8 does nothing
+    Check that winhttp.dll is beside "Darkest Dungeon II.exe".
+
+The link does not open
+    Online (Online Co-op) links work from any network. The Local QR code
+    may be the same-Wi-Fi link: then the phone must be on this PC's Wi-Fi,
+    and its browser needs its "local network" permission (tap Allow when
+    asked). The phone page says "Chrome blocked the local network" if it
+    was refused: tap the lock or settings icon by the address and allow
+    Local network access, or turn on remote play and scan again.
+
+The panel says remote play is not working
+    Press Fix on that line, then try again. Some work, school and hotel
+    networks block it.
+
+A watcher sees no picture
+    Switch the game to borderless or windowed. If their network blocks
+    direct video, they see a message saying so: use Discord or a call.
+    F8 says in red when the share window could not pick the game window.
+
+Windows Firewall asks about the game
+    Allow it for private networks if you want to use the "Same Wi-Fi" link.
+
+A guest lost connection
+    They reopen the same link and get their seat back. Meanwhile press
+    "Play for Them" under Players & Settings to control their heroes.
+
+The game updated and the mod stopped working
+    Game updates can break mods. Remove it (below) until there is a new
+    version.
+
+Reporting a bug
+    Say what happened and include BepInEx\LogOutput.log from the game's
+    folder. It can contain player names and internet addresses, so look
+    through it before posting it publicly.
+
+
+SAFETY AND PRIVACY
+------------------
+  - The internet link is off until you turn on remote play. It then
+    starts with the game, and only works while the game is running. Press
+    "Stop remote play" and it stays off until you turn it on again.
+  - A new device needs the private link, the PIN, and your Accept.
+    Share the link and PIN only with people you are playing with.
+  - The mod has no accounts. Friends reach your game through a small relay
+    we run at play.ashmatonia.dev (on Cloudflare). Your game calls out to
+    it, so nothing on your router changes.
+  - What the relay cannot see: game messages (they are locked with a key
+    that is only in your link and never reaches the relay), the PIN, and
+    names. It passes them on without being able to read them.
+    What it can see: the internet address of each device (yours too),
+    when and how much is sent, and which hero and item pictures are loaded.
+    It keeps no records of its own. Cloudflare's normal logs apply.
+  - Each guest's internet address is passed on to your PC. The panel shows
+    only the first half; the full address goes into the log file.
+  - The relay hands out the phone page. Whoever controls the relay's
+    Cloudflare account could change that page, so you are trusting us there.
+  - The locking code is new and has not had an outside security review.
+
+
+REMOVE THE MOD
+--------------
+Close the game. In Windows, open Settings > Apps > Installed apps, find
+"DD2 Couch Co-op+" and choose Uninstall. It removes the mod and its
+settings. It removes the mod loader only if Setup put it there and no other
+mod uses it. Your save files are not touched.
+
+Installed by hand? Delete BepInEx\plugins\Dd2CouchCoopPlus from the game's
+folder. To remove the mod loader too, also delete the BepInEx folder,
+winhttp.dll, doorstop_config.ini and .doorstop_version.
+
+
+KNOWN LIMITS
+------------
+  - First release. Keep that save backup, and report what you find.
+  - Up to 4 players: the host and 3 guests. Only one or two guests have
+    been tested so far.
+  - Built-in screen share at 4K needs your graphics card's video encoder;
+    it has not been tried on many PCs yet.
+  - Kingdoms mode is untested.
+
+
+CREDITS
+-------
+Made by Ashmatonia Studios, owned and operated by Ashmata, with AI tools.
+Free (MIT licence).
+Includes BepInEx. See the "licences" folder.
+
+DD2 Couch Co-op+ is not an official Red Hook Studios product or product
+modification, and Red Hook Studios Inc. is not responsible in any way for
+changes or damages that may result from using the mod. Furthermore, "Darkest
+Dungeon" and the Darkest Dungeon logo are trademarks of Red Hook Studios Inc.
+All content in the game is Copyright Red Hook Studios Inc. All rights
+reserved.
+
+Please do not report problems with this mod to Red Hook Studios.

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <AssemblyName>Dd2CouchCoopPlus.Core</AssemblyName>
+    <RootNamespace>Dd2CouchCoopPlus.Core</RootNamespace>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,194 @@
+# DD2 Couch Co-op+
+
+![DD2 Couch Co-op+](banner.jpg)
+
+**Same couch or across the internet.** *An Ashmatonian Mod*
+
+Couch co-op for **Darkest Dungeon II** that also works over the internet. One person runs the game. Everyone else picks up a phone, tablet or browser, controls their own heroes, and votes on where to go.
+
+- **Your heroes, your turn.** Each player picks heroes and plays them from their own screen.
+- **Decide together.** Forks, encounters and regions go to a vote. If you disagree, dice decide.
+- **Shop together.** One purse, one shopping cart. Everyone adds to it, then you vote to check out.
+- **Nothing to install for guests.** They scan a code, type a PIN, and the host lets them in.
+- **Same couch or across the internet.** Far-away friends join with a private link and watch through the built-in screen share: the game window and its sound only, straight from your PC to theirs.
+- **Everything on one panel.** **F8** opens two guides, **Local** (couch co-op) and **Online**, and Players & Settings. Your own phone becomes the host controller from one line under the tabs.
+
+**Host:** Windows. **Guests:** any phone or computer with a browser. **Players:** up to 4 (the host plus 3 guests; 1–2 guests tested so far).
+Hosting from Linux or Steam Deck is not supported yet.
+
+> **Version 1.0.0, the first release.** Back up your saves first. Only one or two guests have been tested so far, and Kingdoms mode is untested.
+
+## Install and host: step by step
+
+Only the host installs anything: a Windows PC with Darkest Dungeon II (made and tested on the Steam version).
+
+### 1. Download
+
+Get version 1.0.0 from [GitHub Releases](https://github.com/Ashmata/dd2-couch-coop-plus/releases/latest). There are two files:
+
+- `DD2-Couch-Co-op-Plus-1.0.0-Setup.exe`: the Setup program (recommended).
+- `DD2-Couch-Co-op-Plus-1.0.0.zip`: the same mod to copy by hand. Its `README.txt` explains how.
+
+### 2. Run Setup
+
+Close the game first. Setup is not signed yet, so Windows may say it protected your PC: choose **More info**, then **Run anyway**.
+
+<p>
+<img src="img/installer-welcome.webp" width="380" alt="Setup's welcome page: DD2 Couch Co-op+ · An Ashmatonian Mod, with the couch co-op art on the left">
+<img src="img/installer-folder.webp" width="380" alt="Setup's folder page: the heading Choose your Darkest Dungeon II game folder, a green line saying where the game was found, and the folder filled in">
+</p>
+
+- **The folder page.** Setup looks for the game by itself: Steam (every Steam library on every drive), Windows' list of installed programs, and Epic Games. A green line says where it found it. Check the folder and press **Next**.
+- **Not found?** A red line says *NOT found automatically*. Press **Browse** and choose the folder that holds `Darkest Dungeon II.exe`. In Steam: right-click Darkest Dungeon II, **Manage**, **Browse local files**; the folder that opens is the one. Setup will not go on until that file is in the folder you chose.
+- **Your saves.** Keep *Make a copy of my save files first (recommended)* ticked. Setup copies `SaveFiles` next to the original, as `SaveFiles before co-op mod` plus the date.
+
+<p>
+<img src="img/installer-folder-not-found.webp" width="380" alt="The folder page when the game was not found: a red line saying NOT found automatically">
+<img src="img/installer-saves.webp" width="380" alt="Setup's task page with Make a copy of my save files first (recommended) ticked">
+</p>
+
+<sub>Setup as it ships. The pictures were taken with Next only and cancelled before anything was installed.</sub>
+
+Other mods are left alone. If the game has no mod loader yet, Setup adds BepInEx 5. Remove or disable any other co-op mod: two at once will clash.
+
+### 3. Start the game and press F8
+
+When the main menu first appears after the game starts, the mod's panel opens on the left by itself. **F8** opens and closes it at any time. It asks **Choose the Co-op Mode**:
+
+<p>
+<img src="img/panel-question.webp" width="250" alt="The F8 panel: Choose the Co-op Mode, with Local (Couch Co-op) and Online (Online Co-op)">
+<img src="img/panel-local-scan.webp" width="250" alt="The Local guide, step 1: scan the controller QR code (blurred here), then type the PIN and let them in">
+<img src="img/panel-online-share-controls.webp" width="250" alt="The Online guide, step 2 while sharing: Restart, Stop, the quality, and one line per watcher">
+</p>
+
+<sub>F8 panel pictures from the panel preview tool: stand-in font (the game draws it in its own fonts), made-up players and links, QR codes blurred.</sub>
+
+**Local (Couch Co-op): everyone watches the Shared Screen.**
+
+1. **Scan this QR code with your phone's camera.** Each player scans the CONTROLLER QR. With remote play on, it is the remote play link (any network, no extra permission on the phone). With remote play off, it is the same-Wi-Fi link: the phone must be on this PC's Wi-Fi, and Chrome asks it to find devices on the local network. Tap **Allow**.
+2. **Type the PIN on the phone.** The PIN is shown in the panel.
+3. **Let them in at the top of this panel.** Their request appears under *Needs You Now*: press **Let Them In**.
+
+**Online (Online Co-op): players in another place.**
+
+1. **Turn on remote play (internet play).** Press **Turn On Remote Play**. It goes through our relay; nothing on your router changes.
+2. **Start screen share of the game window.** Press **Share My Screen** (or *Skip screen share* if your friends watch on Discord or a call). See *Screen share* below.
+3. **Send each player the watch link and PIN.** The SCREEN SHARE QR and the PIN are shown; **Copy Invite (Watch Link + PIN)** puts a ready-to-paste message on your clipboard. *More Options* has *Copy Player Link Only*, *Code to Type* (a short code friends type at `play.ashmatonia.dev`), *New PIN* and *Stop Remote Play*.
+4. **Accept their join request at the top of this panel.**
+
+**Players & Settings** lists who is here, **Play for Them** (control a player's heroes while they step away), which player owns each hero, and all settings.
+
+### 4. Your own phone as the host controller
+
+<img src="img/panel-host-qr.webp" width="250" align="right" alt="The host controller view: HOST CONTROLLER QR (blurred), works once for 2 minutes, then press Yes, That's Me">
+
+The gold line **Use My Phone as the Host Controller** sits right under the panel's tabs on every tab until a phone is connected. It shows the HOST CONTROLLER QR, only for your own phone:
+
+- no name and no PIN; it works once, for 2 minutes;
+- the phone says *Confirm on the PC*: press **Yes, That's Me** at the top of the panel;
+- your phone gets your seat and heroes, plus a **Drive** tab (a touchpad and driving buttons for the game window).
+
+While you share your screen, this code is covered so watchers cannot scan it. **Show Anyway** uncovers it.
+
+<br clear="right">
+
+### 5. Screen share (Online)
+
+**Share My Screen** starts the mod's own Edge (or Chrome) window. It stays off screen and shares **only the game window and its sound**, with no browser share box. You never need that window: everything is in F8.
+
+- **Restart** and **Stop**.
+- **Quality**: Auto (up to 4K), Light (540p), Normal (720p), Sharp (1080p), 1080p 60, 4K and 4K 60.
+- **Sound**: says whether the game's own sound is being sent.
+- **Watchers**: one line per watcher with what reaches them (resolution, frames per second, delay), plus a warning in plain words when something holds the picture back (often your upload).
+- The same controls are on Players & Settings while sharing.
+
+**Only the game.** If anything else is captured (another window, a whole screen, all of the PC's sound), the share stops at once and nothing is sent. If the share window cannot pick the game window by itself (a browser update can cause this), F8 says so in red and nothing is shared. Press **Restart**, or use Discord or a call for now. There is no way to pick a window by hand.
+
+Play in **borderless** or **windowed** mode: exclusive full screen can share a black picture. The video goes peer to peer, straight from your PC to each watcher; the relay only passes the locked set-up messages. Each watcher uses part of your upload.
+
+## What guests do
+
+Guests install nothing, need no account and do not need to own the game.
+
+<p>
+<img src="img/lan-tip.webp" width="200" alt="The phone page on the same-Wi-Fi link: Your name, Play, and the line Chrome may ask to find devices on your local network: tap Allow">
+<img src="img/pin.webp" width="200" alt="The phone asking for the PIN">
+<img src="img/fight-your-turn.webp" width="200" alt="The phone controller in a fight: your turn, the hero's skills and stats">
+<img src="img/vote-fork.webp" width="200" alt="A vote at a road fork: the picks differ, Roll the dice">
+</p>
+
+<sub>Phone pictures from the controller mock: the real phone page against a test host, made-up party, stand-in icons (the real game shows its own).</sub>
+
+- **In the same room:** scan the controller QR on the Shared Screen with the phone's camera, type your name and the PIN, and wait for the host to let you in.
+- **Same Wi-Fi link?** Chrome asks to find devices on your local network: tap **Allow**. If it was refused, the phone says *Chrome blocked the local network*: tap the lock or settings icon next to the address and allow **Local network access**, or ask the host to turn on remote play and scan again.
+- **Far away:** open the watch link the host sent, on a computer or TV. Type your name and the PIN; once the host lets you in, you see and hear the game. To play too, scan the controller QR on that page with your phone; it asks for the PIN, and the host lets you in again.
+- **On the phone:** *tap = look* (it lights up on the Shared Screen, nothing is chosen), *hold = choose* (hold for half a second until the button fills).
+- **Watching on a phone that plays:** the **Watch** button in the footer opens the game in a small box. Drag it to any corner. **Bigger** gives Full screen, Pop out (picture-in-picture, where the browser has it), Mute and volume.
+
+<p>
+<img src="img/watch-page.webp" width="200" alt="The watch page on a phone: the shared picture (a test picture here) and the controller QR (blurred) to join as a player">
+<img src="img/watch-box.webp" width="200" alt="The small Watch box floating in a corner over the fight screen">
+<img src="img/lan-blocked.webp" width="200" alt="The phone saying Can't reach the game: Chrome blocked the local network, with what to do">
+</p>
+
+<sub>The watch pictures show the checks' moving test picture, not the game.</sub>
+
+## Remove the mod
+
+Close the game. In Windows open **Settings**, **Apps**, **Installed apps**, find **DD2 Couch Co-op+ (Darkest Dungeon II mod)** and choose **Uninstall**. It removes the mod and its settings. It removes the mod loader only if Setup put it there and no other mod uses it. Your save files are not touched.
+
+Installed by hand? Delete `BepInEx\plugins\Dd2CouchCoopPlus` from the game's folder. To remove the mod loader too, also delete the `BepInEx` folder, `winhttp.dll`, `doorstop_config.ini` and `.doorstop_version`.
+
+## Troubleshooting
+
+| What happens | What to do |
+|---|---|
+| F8 does nothing | Check that `winhttp.dll` is beside `Darkest Dungeon II.exe`, and that `BepInEx\plugins\Dd2CouchCoopPlus` is there. |
+| The phone cannot open the link | Online links work from any network. A Local QR code with remote play off is the same-Wi-Fi link: the phone must be on this PC's Wi-Fi, and Chrome must be allowed to find devices on the local network (see *What guests do*). Or turn on remote play: the QR code then uses the remote play link. |
+| Windows Firewall asks about the game | Allow it for private networks if you want to use the same-Wi-Fi link. |
+| The panel says remote play is not working | Press **Fix** on that line, then try again. Some work, school and hotel networks block it. |
+| A red line under screen share | *Not the game window*: only the game can be shared; press **Restart**. *Could not pick the game window by itself*: press **Restart**; if it keeps happening, use Discord or a call for now. |
+| A watcher sees no picture | Switch the game to borderless or windowed. If their network blocks direct video, they see a message saying so: use Discord or a call. |
+| A guest lost connection | They reopen the same link and get their seat back. Meanwhile press **Play for Them** under Players & Settings. |
+| The game updated and the mod stopped working | Game updates can break mods. Remove it until there is a new version. |
+
+## Safety
+
+- A new device needs the private link, the PIN, and the host's Accept.
+- Internet play is off until the host presses **Turn On Remote Play**. Far-away friends then reach the game through a small relay we run at `play.ashmatonia.dev` on Cloudflare. The game calls out to it, so nothing on the router changes. Playing on the same Wi-Fi does not need it.
+- Screen share sends only the game window and its sound. The video goes peer to peer, straight from the host's PC to each watcher; the relay only passes the locked set-up messages and never sees the picture.
+- Messages between phone and PC are encrypted with a key that is only in the link and never reaches the relay. That code is new and has had no outside review.
+
+### What the relay can and cannot see
+
+- **Cannot see:** game messages, the PIN or player names. It passes them on locked, without the key.
+- **Can see:** the internet address of every device (the host's too), when and how much is sent, and which hero and item pictures are loaded (game art, sent unlocked). It keeps no records of its own; Cloudflare's normal logs apply.
+- **Guest addresses reach the host.** The panel shows only the first half; the full address goes into the host's log file.
+- **You trust whoever runs it.** The relay hands out the phone page. Whoever controls its Cloudflare account could change that page.
+- "Drive and use the mouse" for guests is **off** by default. When on, guests can move and click the host's mouse, in the game window only. Use it with people you trust.
+
+## Support the mod
+
+The mod is free and stays free. Nothing is locked behind a donation, now or later.
+
+## Bugs
+
+Open an [issue](https://github.com/Ashmata/dd2-couch-coop-plus/issues). Please do not report problems with this mod to Red Hook Studios.
+`BepInEx/LogOutput.log` helps a lot, but it can contain player names and internet addresses: look through it before posting.
+
+## Build it yourself
+
+You need the .NET SDK, the game, and BepInEx 5 in the game folder. No game files are in this repository.
+
+1. Copy `local.props.example` to `local.props` and set your game folder.
+2. `dotnet build src/Plugin/Dd2CouchCoopPlus.Plugin.csproj -c Release` (from WSL: `tools/build.sh`)
+3. Copy the two `Dd2CouchCoopPlus` DLLs to `BepInEx/plugins/Dd2CouchCoopPlus` (from WSL: `tools/deploy.sh`)
+
+Tests: `dotnet test tests/Core`, `dotnet test tests/Bridge`. How it works: [docs](docs).
+
+## Credits and licence
+
+Made by Ashmatonia Studios, owned and operated by Ashmata. The code is free under the MIT licence; the names and logos of DD2 Couch Co-op+ and Ashmatonia Studios are not part of that licence. The code was written with AI tools (Claude), directed and play-tested by Ashmata.
+Code: [MIT](LICENSE). Other people's work: [third-party notices](THIRD-PARTY-NOTICES.md).
+
+DD2 Couch Co-op+ is not an official Red Hook Studios product or product modification, and Red Hook Studios Inc. is not responsible in any way for changes or damages that may result from using the mod. Furthermore, “Darkest Dungeon” and the Darkest Dungeon logo are trademarks of Red Hook Studios Inc. All content in the game is Copyright Red Hook Studios Inc. All rights reserved.

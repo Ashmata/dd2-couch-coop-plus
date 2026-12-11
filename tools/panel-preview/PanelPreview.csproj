@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Draws the real F8 panel to PNG files, without the game. FakeUnity.cs stands in for Unity's IMGUI. See docs/host-panel.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <NoWarn>CS0649;CS0169;CS0414;CS0067</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="WindowsBase" />
+    <ProjectReference Include="..\..\src\Core\Dd2CouchCoopPlus.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs;FakeUnity.cs" />
+    <!-- The SAME source files the plugin compiles. -->
+    <Compile Include="..\..\src\Plugin\Coop\Panel\PanelTokens.cs;..\..\src\Plugin\Coop\Panel\PanelPixels.cs;..\..\src\Plugin\Coop\Panel\PanelTheme.cs;..\..\src\Plugin\Coop\Panel\PanelDraw.cs;..\..\src\Plugin\Coop\Panel\PanelBrush.cs;..\..\src\Plugin\Coop\Panel\PanelHighlight.cs;..\..\src\Plugin\Coop\Panel\PanelDrawer*.cs;..\..\src\Plugin\Coop\Panel\HostFlow.cs;..\..\src\Plugin\Coop\Panel\HostPanelModel.cs;..\..\src\Plugin\Coop\Panel\RemotePanelPresenter.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\Contracts.cs;..\..\src\Plugin\Coop\JsonOut.cs;..\..\src\Plugin\Coop\TurnTracker.cs;..\..\src\Plugin\Coop\CombatLook.cs;..\..\src\Plugin\Coop\CampFeed.cs;..\..\src\Plugin\Coop\InnFeed.cs;..\..\src\Plugin\Coop\LootFeed.cs;..\..\src\Plugin\Coop\HitLog.cs;..\..\src\Plugin\Coop\Pointers.cs;..\..\src\Plugin\Coop\PcRemote.cs;..\..\src\Plugin\Coop\CoopView.cs;..\..\src\Plugin\Coop\CoopHub.cs;..\..\src\Plugin\Coop\Hub\*.cs;..\..\src\Plugin\Coop\Screens\*.cs;..\..\src\Plugin\Coop\Decisions\*.cs" />
+    <Compile Include="..\..\src\Plugin\Adapter\CombatDetail\CombatDetailModels.cs;..\..\src\Plugin\Adapter\Journey\JourneySnapshot.cs;..\..\src\Plugin\Adapter\CombatSnapshot.cs;..\..\src\Plugin\Adapter\Party\PartySnapshot.cs" />
+    <Compile Include="..\..\src\Plugin\Web\MiniJson.cs;..\..\src\Plugin\Web\MiniServer.cs;..\..\src\Plugin\Web\WebSocketConnection.cs;..\..\src\Plugin\Icons\IconStore.cs;..\..\src\Plugin\Crypto\*.cs;..\..\src\Plugin\Remote\**\*.cs;..\..\src\Plugin\Qr\*.cs" />
+  </ItemGroup>
+</Project>
