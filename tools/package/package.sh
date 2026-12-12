@@ -2,6 +2,7 @@
 # Builds the package for new users into dist/ (not in Git): a Setup program for Windows, and a zip to copy by hand (Steam Deck, Linux).
 # Usage: tools/package/package.sh <download folder>
 # The folder holds bep.zip (BepInEx win x64 5.4.23.6) and BepInEx-LICENSE.txt, from the official GitHub release.
+# GitHub makes the same package with release/github/.github/workflows/build.yml: keep the two in step.
 # The Setup program needs Inno Setup 6 on this PC (winget install JRSoftware.InnoSetup); without it only the zip is made.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

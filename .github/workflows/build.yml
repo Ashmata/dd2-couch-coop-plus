@@ -1,0 +1,119 @@
+# Builds the mod, runs its tests and makes the download (Setup program and zip) on GitHub's own machine.
+# Runs when started by hand (Actions, Build, Run workflow): the files are kept with the run for 14 days.
+# Runs when a version tag (v1.2.3) is pushed: the files also go into a DRAFT release, which a person publishes.
+# The game's own files are not here. Reference copies with every method body removed live in the private
+# repository "<this repository>-refs", read with the deploy key in the secret REFS_DEPLOY_KEY.
+name: Build
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      BEP_URL: https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.6/BepInEx_win_x64_5.4.23.6.zip
+      BEP_SHA256: 6c57a714a892efb4e9e1fef63d608a3391f30ec984031c465404e4ee381a0755
+      BEP_LICENCE_URL: https://raw.githubusercontent.com/BepInEx/BepInEx/v5.4.23.6/LICENSE
+      BEP_LICENCE_SHA256: e6e534ef6f4347b6449407ee046a3d09cb0174c6f688c996ad0bed94b74b3933
+    steps:
+      # The phone page's fingerprint is taken from its bytes: line endings must stay exactly as committed.
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Reference copies of the game's files
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository }}-refs
+          ssh-key: ${{ secrets.REFS_DEPLOY_KEY }}
+          path: refs
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 7.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Version
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path src/Plugin/Plugin.cs -Pattern 'Version = "([0-9.]+)"').Matches[0].Groups[1].Value
+          if (-not $ver) { throw "no version found in src/Plugin/Plugin.cs" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$ver") { throw "the tag is $env:GITHUB_REF_NAME but the mod says $ver" }
+          "VER=$ver" >> $env:GITHUB_ENV
+          "NAME=DD2-Couch-Co-op-Plus-$ver" >> $env:GITHUB_ENV
+      - name: The mod loader (BepInEx), from its official release, checked
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dl | Out-Null
+          Invoke-WebRequest $env:BEP_URL -OutFile dl/bep.zip
+          Invoke-WebRequest $env:BEP_LICENCE_URL -OutFile dl/BepInEx-LICENSE.txt
+          if ((Get-FileHash dl/bep.zip -Algorithm SHA256).Hash -ne $env:BEP_SHA256) { throw "bep.zip is not the expected file" }
+          if ((Get-FileHash dl/BepInEx-LICENSE.txt -Algorithm SHA256).Hash -ne $env:BEP_LICENCE_SHA256) { throw "the BepInEx licence is not the expected file" }
+          Expand-Archive dl/bep.zip -DestinationPath dl/bep
+          New-Item -ItemType Directory -Force refs/BepInEx | Out-Null
+          Copy-Item dl/bep/BepInEx/core refs/BepInEx/core -Recurse
+      - name: The phone page is the one its parts make, and the relay has it
+        shell: pwsh
+        run: |
+          python tools/controller-mock/build_page.py
+          if ($LASTEXITCODE) { throw "src/Plugin/Web/page/index.html is not what page-parts make" }
+          $page = (Get-FileHash src/Plugin/Web/page/index.html -Algorithm SHA256).Hash.ToLower().Substring(0, 16)
+          $known = Get-Content relay/pages/index.json -Raw | ConvertFrom-Json
+          if (-not $known.$page -or -not (Test-Path "relay/pages/$page.html") -or (Get-FileHash "relay/pages/$page.html" -Algorithm SHA256).Hash -ne (Get-FileHash src/Plugin/Web/page/index.html -Algorithm SHA256).Hash) { throw "the relay does not have this page ($page): run relay/build.py, commit, and put the relay online first" }
+          "phone page $page"
+      - name: Tests
+        shell: pwsh
+        run: |
+          foreach ($t in 'Core','Bridge','Remote','Crypto','Qr') {
+            dotnet test "tests/$t" -c Release --nologo
+            if ($LASTEXITCODE) { throw "tests failed: $t" }
+          }
+      - name: Build the mod (no debug info, so no build paths inside)
+        shell: pwsh
+        run: |
+          dotnet build src/Plugin/Dd2CouchCoopPlus.Plugin.csproj -c Release -nologo -t:Rebuild -p:DebugType=none -p:DebugSymbols=false "-p:GameDir=$env:GITHUB_WORKSPACE\refs"
+          if ($LASTEXITCODE) { throw "build failed" }
+      - name: Package (zip and Setup)
+        shell: pwsh
+        run: |
+          $out = "dist/$env:NAME"; $game = "$out/COPY CONTENTS INTO GAME FOLDER"; $mod = "$game/BepInEx/plugins/Dd2CouchCoopPlus"
+          New-Item -ItemType Directory -Force $mod, "$out/licences" | Out-Null
+          Expand-Archive dl/bep.zip -DestinationPath $game
+          Move-Item "$game/changelog.txt" "$out/licences/BepInEx-changelog.txt"
+          Copy-Item src/Plugin/bin/Release/Dd2CouchCoopPlus.Plugin.dll, src/Plugin/bin/Release/Dd2CouchCoopPlus.Core.dll $mod
+          Copy-Item dl/BepInEx-LICENSE.txt "$out/licences/"
+          Copy-Item LICENSE "$out/licences/Dd2CouchCoopPlus-LICENSE.txt"
+          Copy-Item THIRD-PARTY-NOTICES.md "$out/licences/Dd2CouchCoopPlus-third-party-notices.txt"
+          $readme = [IO.File]::ReadAllText("tools/package/README.txt") -replace "`r?`n", "`r`n"
+          [IO.File]::WriteAllText("$PWD/$out/README.txt", $readme, (New-Object Text.UTF8Encoding $false))
+          Push-Location dist
+          python -c "import shutil, sys; shutil.make_archive(sys.argv[1], 'zip', '.', sys.argv[1])" $env:NAME
+          Pop-Location
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { throw "could not install Inno Setup" } }
+          & $iscc /Q "/DAppVer=$env:VER" "/DSrc=$PWD\dist\$env:NAME\COPY CONTENTS INTO GAME FOLDER" "/DDocs=$PWD\dist\$env:NAME" "/DOut=$PWD\dist" tools\package\installer.iss
+          if ($LASTEXITCODE) { throw "Inno Setup failed" }
+          $sums = Get-FileHash "dist/$env:NAME-Setup.exe", "dist/$env:NAME.zip" -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" }
+          $sums
+          "### $env:NAME (SHA-256)" >> $env:GITHUB_STEP_SUMMARY
+          $sums | ForEach-Object { "- $_" } >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: |
+            dist/${{ env.NAME }}-Setup.exe
+            dist/${{ env.NAME }}.zip
+          retention-days: 14
+          if-no-files-found: error
+      - name: Draft release (version tags only)
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = "release/notes/$env:VER.md"
+          $how = if (Test-Path $notes) { @('--notes-file', $notes) } else { @('--generate-notes') }
+          gh release create $env:GITHUB_REF_NAME "dist/$env:NAME-Setup.exe" "dist/$env:NAME.zip" --draft --verify-tag --title "DD2 Couch Co-op+ $env:VER" @how
+          if ($LASTEXITCODE) { throw "could not make the draft release" }
