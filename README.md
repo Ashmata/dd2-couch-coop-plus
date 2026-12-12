@@ -172,6 +172,18 @@ Installed by hand? Delete `BepInEx\plugins\Dd2CouchCoopPlus` from the game's fol
 - **You trust whoever runs it.** The relay hands out the phone page. Whoever controls our server, or the Cloudflare account in front of it, could change that page.
 - "Drive and use the mouse" for guests is **off** by default. When on, guests can move and click the host's mouse, in the game window only. Use it with people you trust.
 
+## Code signing policy
+
+Setup is not signed yet, so Windows shows "unknown publisher". We have prepared the project for free signing for open-source software, and this section is the policy that signing will follow once it is approved:
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- **What gets signed:** only the Setup program and the mod's own files, built by GitHub from the code in this repository ([the build workflow](.github/workflows/build.yml)). The mod loader (BepInEx) inside the package is another project's work and is included as its authors published it.
+- **Committers and reviewers:** [Ashmata](https://github.com/Ashmata), the repository's owner. Changes from anyone else come in as pull requests and are reviewed by the owner before they are merged.
+- **Approvers:** [Ashmata](https://github.com/Ashmata). Every release is approved by hand before it is signed.
+- **Privacy policy:** the mod sends nothing anywhere until you ask it to, with one exception that you can switch off: once when the game starts, it asks GitHub whether a newer version is out (see [Updates](#updates)). Remote play connects to our relay only after you turn it on; [Safety](#safety) and [What the relay can and cannot see](#what-the-relay-can-and-cannot-see) say exactly what that involves. BepInEx is covered by [its own project](https://github.com/BepInEx/BepInEx).
+- **Changes to your PC:** Setup says what it will do before it does it (the mod's files in the game folder, an optional copy of your save files, an optional Windows Firewall rule), and [Remove the mod](#remove-the-mod) takes it all out again.
+
 ## Support the mod
 
 The mod is free and stays free. Nothing is locked behind a donation, now or later.
