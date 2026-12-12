@@ -18,7 +18,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     /// </summary>
     public sealed partial class CoopHub
     {
-        public const long HostClaimMs = 120000;
+        public const long HostClaimMs = 300000;
         public const string HostClaimStale = "That host controller QR code has expired or was already used, so this phone joins like a player. Ask for a new host code on the PC (F8, Use My Phone as the Host Controller).";
         public const string HostClaimWait = "Confirm on the PC: press \"Yes, That's Me\" at the top of the F8 panel.";
 

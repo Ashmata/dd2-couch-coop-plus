@@ -17,6 +17,8 @@
   const WAKE_HOLD = 60000;
   const TABS = ['battle', 'map', 'heroes', 'bag', 'pc'], GAME_SCREENS = ['map', 'lobby', 'wait', 'turn', 'heroes', 'bag', 'decision', 'place', 'choose', 'altar', 'shop', 'pc', 'innroom', 'loot', 'screen'];
   const LINGER = 2500, DICE_LINGER = 3500, TUMBLE = 2600, TIE_PAUSE = 1500, HOLD_MS = 800;
+  // One thrown die as the host sends it; ago = how many ms ago it was thrown (0 when the host does not say).
+  const dieIn = x => ({ seat: int(obj(x).seat, 0), value: int(obj(x).value, 0), ago: Math.max(0, int(obj(x).ago, 0)) });
   const ICON_RE = /^\/icon\/(skill|hero|enemy|item|ui)\/[a-z0-9_]{1,64}\.png$/;   // the only image addresses we will ever load
   const FALLBACK = {
     stale: 'Too late: that choice is no longer open.', notYours: 'That hero is not yours to command.',
@@ -113,7 +115,7 @@
   // "8" and the game's picture of the money; until the picture has arrived, its name.
   const coinSeen = new Set();
   function coin(n, id, word, at) {
-    const url = at || AT + 'icon/item/' + String(id || '').replace(/[^A-Za-z0-9_]/g, '_') + '.png', box = h('span', { class: 'coin' }, n), name = document.createTextNode(' ' + (word || ''));
+    const url = at || AT + 'icon/item/' + String(id || '').replace(/[^A-Za-z0-9_]/g, '_') + '.png', box = h('span', { class: 'coin' }, n), name = h('span', { class: 'cw' }, ' ' + (word || ''));
     if (!id || lateIcons[url] > Date.now()) { box.appendChild(name); return box; }
     const img = document.createElement('img');
     img.alt = ' ' + word; img.title = word; img.src = url;
@@ -361,8 +363,8 @@
         picks: arr(d.picks).map(q => { q = obj(q); return { seat: int(q.seat, 0), option: str(q.option, 64) }; }).filter(q => q.seat > 0),
         yourPick: d.yourPick == null ? null : str(d.yourPick, 64), waitingOn: seatList(d.waitingOn), state: str(d.state, 20) || 'open', why: str(d.why, 200),
         result: r ? { option: r.option == null ? null : str(r.option, 64), how: str(r.how, 20), winnerSeat: idOrNull(r.winnerSeat), text: str(r.text, 200), refused: r.refused === true,
-          dice: arr(r.dice).map(q => arr(obj(q).rolls).map(x => ({ seat: int(obj(x).seat, 0), value: int(obj(x).value, 0) })).filter(x => x.seat > 0)).filter(q => q.length) } : null,
-        rolled: arr(d.dice).map(q => arr(obj(q).rolls).map(x => ({ seat: int(obj(x).seat, 0), value: int(obj(x).value, 0) })).filter(x => x.seat > 0)).filter(q => q.length).slice(0, 24),
+          dice: arr(r.dice).map(q => arr(obj(q).rolls).map(dieIn).filter(x => x.seat > 0)).filter(q => q.length) } : null,
+        rolled: arr(d.dice).map(q => arr(obj(q).rolls).map(dieIn).filter(x => x.seat > 0)).filter(q => q.length).slice(0, 24),
         tied: seatList(d.tied), held: seatList(d.held), part: d.part === true,
         ready: seatList(d.ready), canDecline: d.canDecline === true, hold: d.hold === true, button: str(d.button, 24), declinedBy: idOrNull(d.declinedBy)
       };

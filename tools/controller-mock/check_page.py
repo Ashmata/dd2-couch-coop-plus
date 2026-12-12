@@ -143,6 +143,12 @@ window.__t = {
   mineOpt: () => __t.q('#opts .opt.mine').map(b => b.getAttribute('data-opt')),
   dice: () => { const d = document.getElementById('dice'); return d ? { stage: d.getAttribute('data-stage'), round: +d.getAttribute('data-round'),
     values: __t.q('#dice .die').map(x => x.getAttribute('data-seat') + ':' + x.querySelector('b').textContent), status: document.getElementById('dstatus').textContent } : null; },
+  // every die on the page: what it shows and how it lies (data-pose appears once it is at rest or lies unthrown)
+  dies: (box) => __t.q((box || '#dice') + ' .die').map(x => { const c = x.querySelector('canvas.diec'), r = x.getBoundingClientRect(); return { seat: +x.getAttribute('data-seat'), key: x.getAttribute('data-key'),
+    value: +x.getAttribute('data-value'), cls: x.className.replace(/\bs\d\b/, '').trim().replace(/\s+/g, ' '), u: c ? +c.getAttribute('data-u') : null, pose: c ? c.getAttribute('data-pose') : null,
+    box: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)] }; }),
+  // true when the picture has something drawn at the middle of that die's canvas: [red, green, blue, alpha] there
+  dieInk: (x) => { const c = x.querySelector('canvas.diec'); return [...c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data]; },
   aboveTabs: sel => { const e = document.querySelector(sel); return !!e && e.getBoundingClientRect().bottom <= document.getElementById('dock').getBoundingClientRect().top + 0.5; },
   press: (sel, type) => document.querySelector(sel).dispatchEvent(new PointerEvent(type, { bubbles: true })),
   metrics: () => {

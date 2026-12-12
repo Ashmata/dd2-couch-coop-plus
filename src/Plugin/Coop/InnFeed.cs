@@ -322,7 +322,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             List<int> won = _seats.OrderByDescending(x => rolls[x]).Take(n).ToList();
             string text = string.Join(" and ", won.Select(x => _session.NameOf(x)).ToArray()) + (n == 1 ? " gets the odd mastery point" : " get the odd mastery points");
             var round = _seats.Select(x => new HostDice.Die { Seat = x, Name = _session.NameOf(x), Value = rolls[x] }).ToList();
-            Dice = new HostDice { Title = "The odd mastery point", StartMs = now, Waiting = true, WinnerSeat = won[0], WinnerText = text, Rounds = { round } };
+            Dice = new HostDice { Key = "inn", Title = "The odd mastery point", StartMs = now, Waiting = true, WinnerSeat = won[0], WinnerText = text, Rounds = { round } };
             _diceUntil = now + HostDice.AutoRollMs;
             _odd = won;
             return won;

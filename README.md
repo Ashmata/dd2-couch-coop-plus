@@ -81,11 +81,11 @@ When the main menu first appears after the game starts, the mod's panel opens on
 
 ### 4. Your own phone as the host controller
 
-<img src="img/panel-host-qr.webp" width="250" align="right" alt="The host controller view: HOST CONTROLLER QR (blurred), works once for 2 minutes, then press Yes, That's Me">
+<img src="img/panel-host-qr.webp" width="250" align="right" alt="The host controller view: HOST CONTROLLER QR (blurred), works once for 5 minutes, then press Yes, That's Me">
 
 The gold line **Use My Phone as the Host Controller** sits right under the panel's tabs on every tab until a phone is connected. It shows the HOST CONTROLLER QR, only for your own phone:
 
-- no name and no PIN; it works once, for 2 minutes;
+- no name and no PIN; it works once, for 5 minutes;
 - the phone says *Confirm on the PC*: press **Yes, That's Me** at the top of the panel;
 - your phone gets your seat and heroes, plus a **Drive** tab (a touchpad and driving buttons for the game window).
 

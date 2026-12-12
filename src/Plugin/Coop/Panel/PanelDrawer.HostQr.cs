@@ -7,7 +7,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
 {
     /// <summary>
     /// "Use My Phone as the Host Controller" (docs/host-panel-flow.md): the HOST CONTROLLER QR in its own view on the
-    /// Connect tab, with a one-time code that lives while this view is on screen (at most 2 minutes). The phone that scans
+    /// Connect tab, with a one-time code that lives while this view is on screen (at most 5 minutes). The phone that scans
     /// it skips the PIN and waits for one "Yes, That's Me" at the top of the panel. Covered while screen share is on.
     /// </summary>
     public sealed partial class PanelDrawer
@@ -90,8 +90,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                     if (state == HostQrState.Dead || state == HostQrState.Off)
                     {
                         top = Say(Indent, top, Wide - Indent, state == HostQrState.Dead
-                            ? "This code is no longer valid: it works once, for 2 minutes."
-                            : "Press for a code that works once, for 2 minutes.", t.PanelText) + 10f;
+                            ? "This code is no longer valid: it works once, for 5 minutes. You can ask for a new one any time, mid-run too."
+                            : "Press for a code that works once, for 5 minutes.", t.PanelText) + 10f;
                         if (B.Press(t, new Rect(Indent, top, Wide - Indent, High), "Show a New Code", true, true)) OpenHostQr(a);
                         return top + High;
                     }

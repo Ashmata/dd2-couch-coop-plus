@@ -4,6 +4,23 @@ Part of check_page.py, which runs it in this place of its order with the same br
 """
 import json, time
 
+# The same dice as tests/Bridge/DiceTrackTests.cs (Same): key, value, moment (0 thrown .. 1 at rest; -1 = lying unthrown)
+# -> x y h and the nine numbers of the turn. The page and the plugin must both give exactly these lines.
+DICE_SAME = [
+    ("d1|0|1|9", 9, 0, "-0.050 0.605 0.900 0.768 0.277 -0.577 0.283 -0.956 -0.083 -0.574 -0.099 -0.813"),
+    ("d1|0|1|9", 9, 0.37, "-0.014 0.169 0.393 0.196 0.967 0.164 0.799 -0.255 0.544 0.568 0.025 -0.823"),
+    ("d1|0|1|9", 9, 0.9, "0.000 0.000 0.000 0.001 1.000 -0.001 -0.940 0.000 -0.340 -0.340 0.001 0.940"),
+    ("d1|0|1|9", 9, 1, "0.000 0.000 0.000 0.000 1.000 0.000 -0.934 0.000 -0.357 -0.357 0.000 0.934"),
+    ("d1|0|2|17", 17, 0.5, "-0.041 0.111 0.206 0.072 -0.152 0.986 0.959 -0.260 -0.110 0.273 0.954 0.127"),
+    ("d1|0|2|17", 17, 1, "0.000 0.000 0.000 0.000 0.000 1.000 -0.357 -0.934 0.000 0.934 -0.357 0.000"),
+    ("d12|3|8|20", 20, 0.123, "-0.137 0.377 0.563 -0.665 0.133 0.735 0.359 -0.806 0.471 0.655 0.577 0.488"),
+    ("d12|3|8|1", 1, 0.123, "0.199 0.350 0.562 -0.006 0.958 -0.286 0.945 0.099 0.312 0.327 -0.268 -0.906"),
+    ("inn|0|4|6", 6, 0.66, "0.008 0.020 0.042 -0.873 0.467 -0.140 -0.364 -0.815 -0.451 -0.325 -0.343 0.882"),
+    ("d1|2", 0, -1, "0.000 0.000 0.000 -0.308 0.810 0.499 0.426 0.586 -0.689 -0.851 0.000 -0.526"),
+    ("inn|7", 0, -1, "0.000 0.000 0.000 -0.551 0.710 -0.439 0.835 0.468 -0.289 0.000 -0.526 -0.851"),
+]
+
+
 
 def run(t):
     check, cdp, csp_ok, ctl, key = t.check, t.cdp, t.csp_ok, t.ctl, t.key
@@ -92,26 +109,54 @@ def run(t):
     metrics("roll button")
     shots_dec.append(shot("decision-roll.png"))
     cdp.js("__t.one('#rolldice').click()")
-    check("picks differ -> the dice come out; only the disputed options stay", until("!!__t.dice() && __t.dice().stage === 'tumble'", 4000)
-          and cdp.js("__t.opts()") == ["0", "2"] and cdp.js("__t.q('#dice .die').map(x => x.className.match(/s\\d/)[0])") == ["s2", "s1"], cdp.js("__t.dice()"))
-    f1 = cdp.js("__t.dice().values.join()")
-    time.sleep(0.2)
-    f2 = cdp.js("__t.dice().values.join()")
-    check("dice tumble: animated, numbers flicker", cdp.js("getComputedStyle(__t.one('#dice .die')).animationName") == "tumble" and f1 != f2, [f1, f2])
-    shots_dec.append(shot("decision-dice-rolling.png"))
+    check("picks differ -> the dice come out; only the disputed options stay; the dice stand in seat order", until("!!__t.dice() && __t.dice().stage === 'tumble'", 4000)
+          and cdp.js("__t.opts()") == ["0", "2"] and cdp.js("__t.q('#dice .die').map(x => x.className.match(/s\\d/)[0])") == ["s1", "s2"], cdp.js("__t.dice()"))
+    did = cdp.js("document.getElementById('dhead').getAttribute('data-decision')")
+    a = cdp.js("__t.dies()")
+    time.sleep(0.25)
+    shots_dec.append(shot("decision-dice-rolling.png"))   # also makes this headless browser draw a frame, as a phone's screen does all the time
+    b = cdp.js("__t.dies()")
+    check("dice tumble: each die is thrown from its own key (decision, round, seat, value), is in the air, and moves on",
+          [x["key"] for x in a] == [did + "|0|1|7", did + "|0|2|7"] and all(x["cls"] == "die air" for x in a + b) and all(0 < x["u"] < y["u"] < 1 for x, y in zip(a, b))
+          and cdp.js("__t.dice().values") == ["1:?", "2:?"], [[(x["key"], x["cls"], x["u"]) for x in a + b], cdp.js("__t.dice().values")])
+    check("the dice pictures arrived, and a die in the air is drawn (never a blank)", until("dd2dice.art()", 3000)
+          and cdp.js("__t.q('#dice .die').map(x => { const c = x.querySelector('canvas.diec'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 250) n++; return n > c.width * c.height / 12; })") == [True, True])
+    same = cdp.js("(%s).map(r => r[2] < 0 ? dd2dice.lying(r[0]) : dd2dice.pose(r[0], r[1], r[2]))" % json.dumps([list(r[:3]) for r in DICE_SAME]))
+    check("the page works out the same throw as the plugin: %d poses, to the digit (tests/Bridge/DiceTrackTests.cs has the same lines)" % len(DICE_SAME),
+          same == [r[3] for r in DICE_SAME], [x for x, r in zip(same, DICE_SAME) if x != r[3]][:2])
+    check("no Math.random and no clock in the throw: asked twice, the same die gives the same line; another seat gives another",
+          cdp.js("dd2dice.pose('d9|1|3|12', 12, 0.4) === dd2dice.pose('d9|1|3|12', 12, 0.4) && dd2dice.pose('d9|1|3|12', 12, 0.4) !== dd2dice.pose('d9|1|4|12', 12, 0.4)"))
     # Play test 2026-12-10: after a tie the phones' prompt closed and the Shared Screen re-rolled by itself.
     check("first round is a tie: both show 7, and the tied players get 'Roll again' on the phone", until("__t.dice().stage === 'tie' && !!__t.one('#rolldice')", 6000)
-          and cdp.js("__t.dice().values") == ["2:7", "1:7"] and cdp.js("__t.dice().status") == "Tie! Roll again"
+          and cdp.js("__t.dice().values") == ["1:7", "2:7"] and cdp.js("__t.dice().status") == "Tie! Roll again"
           and cdp.js("__t.one('#rolldice').textContent") == "Roll again", cdp.js("[__t.dice(), (__t.one('#reroll') || {}).innerText]"))
+    rest = cdp.js("__t.dies()")
+    check("a landed die lies at rest exactly as the shared recipe says: the 7 on top, upright, in the middle of its slot",
+          [x["pose"] for x in rest] == [cdp.js("dd2dice.pose(%s, 7, 1)" % json.dumps(x["key"])) for x in rest] and all(x["u"] == 1 and x["value"] == 7 and x["cls"] == "die" for x in rest)
+          and all(x["pose"].split(" ")[:3] == ["0.000", "0.000", "0.000"] and x["pose"].split(" ")[9:] == cdp.js("dd2dice.pose('x|0|1|7', 7, 1)").split(" ")[9:] for x in rest), rest)
+    check("... and its face is drawn there: bone and ink at the middle of the die, fully solid", all(p[3] == 255 for p in cdp.js("__t.q('#dice .die').map(__t.dieInk)")), cdp.js("__t.q('#dice .die').map(__t.dieInk)"))
+    check("the number is also written under each die, and nothing glows: no radial gradient, blur filter or shadow on the dice",
+          cdp.js("__t.q('#dice .rolled').map(x => x.textContent)") == ["7", "7"]
+          and cdp.js("__t.q('#dice, #dice *').every(e => [getComputedStyle(e), getComputedStyle(e, '::before'), getComputedStyle(e, '::after')].every(c => !/radial/.test(c.backgroundImage) && (c.filter === 'none' || !c.filter) && !/blur|drop-shadow/.test(c.filter)))"),
+          cdp.js("__t.q('#dice, #dice *').filter(e => /radial/.test(getComputedStyle(e).backgroundImage + getComputedStyle(e, '::before').backgroundImage + getComputedStyle(e, '::after').backgroundImage)).map(e => e.className)"))
+    tie_boxes = [x["box"] for x in rest]
     shots_dec.append(shot("decision-dice-tie.png"))
     time.sleep(1.6)
     check("after a tie nothing rolls by itself: the dice wait for the press", cdp.js("__t.dice().stage") == "tie" and cdp.js("__t.dice().round") == 0, cdp.js("__t.dice()"))
     cdp.js("__t.one('#rolldice').click()")
+    until("__t.dice().stage === 'tumble' && __t.dice().round === 1", 4000)
+    again = cdp.js("__t.dies()")
+    check("the tie round: the same dice in the same places are thrown again, each from the new round's key; nothing jumps",
+          [x["box"] for x in again] == tie_boxes and [x["key"] for x in again] == [did + "|1|1|14", did + "|1|2|9"] and all(x["cls"] == "die air" for x in again), again)
     check("second round lands on the host's values: highest wins", until("__t.dice().stage === 'done'", 8000) and cdp.js("__t.dice().round") == 1
-          and cdp.js("__t.dice().values") == ["2:9", "1:14"] and cdp.js("__t.dice().status") == "Host wins the roll: Left road", cdp.js("__t.dice()"))
-    check("winning card lights up, the other dims; winning die is marked", cdp.js("__t.opt('0').classList.contains('win') && __t.opt('2').classList.contains('lose')")
+          and cdp.js("__t.dice().values") == ["1:14", "2:9"] and cdp.js("__t.dice().status") == "Host wins the roll: Left road", cdp.js("__t.dice()"))
+    time.sleep(0.45)   # the losing die dims over 0.3 s
+    check("winning card lights up, the other dims; the winning die gets a crisp ring and a star, the losing die dims",
+          cdp.js("__t.opt('0').classList.contains('win') && __t.opt('2').classList.contains('lose')")
           and cdp.js("__t.one('#dice .die.s1').classList.contains('win') && __t.one('#dice .die.s2').classList.contains('lose')")
-          and "★" in cdp.js("__t.q('#dice .dieslot')[1].innerText"))
+          and cdp.js("(c => c.borderTopStyle === 'solid' && parseFloat(c.borderTopWidth) >= 2 && c.boxShadow === 'none')(getComputedStyle(__t.one('#dice .die.win'), '::after'))")
+          and cdp.js("+getComputedStyle(__t.one('#dice .die.lose .diec')).opacity") < 0.6 and [x["box"] for x in cdp.js("__t.dies()")] == tie_boxes
+          and "★" in cdp.js("__t.q('#dice .dieslot')[0].innerText"), cdp.js("__t.dies()"))
     check("the roll is announced in one sentence", cdp.js("document.getElementById('live2').textContent") == "After a tie: You rolled 9, Host rolled 14. Left road wins.",
           cdp.js("document.getElementById('live2').textContent"))
     metrics("dice result")
@@ -120,9 +165,9 @@ def run(t):
     for _ in range(4):
         ctl(hostaway=0)                                    # more views of the same resolved decision
     time.sleep(0.5)
-    check("the roll plays once: later views of the same decision do not restart it", cdp.js("__t.dice().stage") == "done" and cdp.js("__t.q('#dice .die.tumble').length") == 0)
-    check("landed dice sit still and upright", cdp.js("__t.q('#dice .die').map(x => getComputedStyle(x).transform + '/' + getComputedStyle(x).animationName)") == ["none/none", "none/none"],
-          cdp.js("__t.q('#dice .die').map(x => getComputedStyle(x).transform + '/' + getComputedStyle(x).animationName)"))
+    check("the roll plays once: later views of the same decision do not restart it", cdp.js("__t.dice().stage") == "done" and cdp.js("__t.q('#dice .die.air').length") == 0)
+    landed = cdp.js("__t.dies()")
+    check("landed dice sit still: at rest, and drawn the same a moment later", all(x["u"] == 1 for x in landed) and (time.sleep(0.3) or cdp.js("__t.dies()")) == landed, landed)
     gone = back_to("lobby", 4000)
     time.sleep(1.0)
     check("the dice result stays a few seconds, then the game view returns",
@@ -222,9 +267,19 @@ def run(t):
     until("!!__t.one('#rolldice')", 4000)
     cdp.js("__t.one('#rolldice').click()")
     until("!!__t.dice() && __t.dice().stage === 'tie' && !!__t.one('#rolldice')", 6000)
+    before = cdp.js("__t.dies()")
     ctl(drop=1)
     check("... and after a reconnect the dice are rebuilt from the new view (the tie lies there, 'Roll again' works)",
           until("__t.scr() === 'decision' && !!__t.dice() && __t.dice().stage === 'tie' && !!__t.one('#rolldice')", 12000), [cdp.js("__t.scr()"), cdp.js("__t.dice()")])
+    check("... lying exactly as before: the same faces up, the same places, no new throw", cdp.js("__t.dies()") == before and all(x["u"] == 1 for x in before), [before, cdp.js("__t.dies()")])
+    # A second page instance (a fresh load: another phone, or this one waking up) long after the throw: the dice are at rest
+    # at once, in the same pose. The host says how long ago each die was thrown ("ago").
+    cdp.call("Page.reload")
+    time.sleep(1.0)
+    cdp.js(t.HELPERS)
+    first = cdp.js("(async () => { await __t.until(() => !!__t.dice(), 12000); return __t.dies(); })()")
+    check("a phone that joins late sees the dice already at rest, in the same pose as every other device: no new throw",
+          [(x["key"], x["pose"], x["u"], x["cls"]) for x in first] == [(x["key"], x["pose"], x["u"], x["cls"]) for x in before], [first, before])
     cdp.js("__t.one('#rolldice').click()")
     check("... through to the result", until("!!__t.dice() && __t.dice().stage === 'done'", 8000) and back_to("lobby", 6000), cdp.js("__t.dice()"))
     # Ashmata, 2026-12-11: an away player's die is thrown by the host only, on the first throw as after a tie. My press
@@ -241,16 +296,21 @@ def run(t):
           [cdp.js("(__t.one('#rollheld') || {}).innerText"), cdp.js(held)])
     cdp.js("__t.one('#rolldice').click()")
     check("... my press throws my die only: it lands with its number, the other die still lies there as '?', no result",
-          until("!!__t.dice() && __t.dice().stage === 'part'", 6000) and cdp.js("__t.dice().values") == ["2:7", "1:?"]
+          until("!!__t.dice() && __t.dice().stage === 'part'", 6000) and cdp.js("__t.dice().values") == ["1:?", "2:7"]
           and cdp.js("document.getElementById('dhead').getAttribute('data-state')") == "roll", cdp.js("__t.dice()"))
     check("... I am a guest: no Roll button, 'Waiting for Host (phone asleep?) to roll.' and the host-acts sentence",
           cdp.js("!__t.one('#rolldice')") and cdp.js("(t => /^Waiting for .*Host.*\\(phone asleep\\?\\).* to roll\\.$/.test(t))((__t.one('#rerollwait') || {}).textContent || '')")
           and cdp.js(held) == "The dice wait until they are back, or until the host presses Roll for them on the Shared Screen."
           and cdp.js("__t.dice().status") == "The dice wait for Host (phone asleep?)", [cdp.js("(__t.one('#reroll') || {}).innerText"), cdp.js("__t.dice()")])
+    lie = cdp.js("__t.dies()")
+    check("... the die that waits lies unthrown on a corner (no number on top), dimmed, in its own place; mine shows its 7",
+          [x["cls"] for x in lie] == ["die lying", "die"] and lie[0]["pose"] == cdp.js("dd2dice.lying(%s)" % json.dumps(d["id"] + "|1"))
+          and lie[1]["pose"] == cdp.js("dd2dice.pose(%s, 7, 1)" % json.dumps(d["id"] + "|0|2|7")) and cdp.js("__t.q('#dice .rolled').map(x => x.textContent)") == ["", "7"]
+          and lie[0]["box"][1:] == lie[1]["box"][1:], lie)
     metrics("dice waiting for an away player")
     shots_dec.append(shot("decision-dice-wait-away.png"))
     time.sleep(1.5)
-    check("... and it stays that way: nothing rolls by itself", cdp.js("__t.dice().stage") == "part" and cdp.js("__t.dice().values") == ["2:7", "1:?"], cdp.js("__t.dice()"))
+    check("... and it stays that way: nothing rolls by itself", cdp.js("__t.dice().stage") == "part" and cdp.js("__t.dice().values") == ["1:?", "2:7"], cdp.js("__t.dice()"))
     ctl(youhost=1)
     check("... the same on the host's phone: a 'Roll for Host' button, and the sentence says 'you'",
           until("!!__t.one('#rolldice') && __t.one('#rolldice').textContent === 'Roll for Host'", 4000)
@@ -260,7 +320,7 @@ def run(t):
     cdp.js("__t.one('#rolldice').click()")
     check("... pressing it throws that die: the round is complete, a tie, and the tied away player needs 'Roll for Host' again",
           until("!!__t.dice() && __t.dice().stage === 'tie' && !!__t.one('#rolldice') && __t.one('#rolldice').textContent === 'Roll for Host'", 8000)
-          and cdp.js("__t.dice().values") == ["2:7", "1:7"] and cdp.js("(t => /^Waiting for .*Host.*\\(phone asleep\\?\\).* to roll again\\.$/.test(t))((__t.one('#rerollwait') || {}).textContent || '')"),
+          and cdp.js("__t.dice().values") == ["1:7", "2:7"] and cdp.js("(t => /^Waiting for .*Host.*\\(phone asleep\\?\\).* to roll again\\.$/.test(t))((__t.one('#rerollwait') || {}).textContent || '')"),
           [cdp.js("__t.dice()"), cdp.js("(__t.one('#reroll') || {}).innerText")])
     cdp.js("__t.one('#rolldice').click()")
     check("... and that throws the next round", until("!!__t.dice() && __t.dice().stage === 'done'", 8000)
@@ -277,13 +337,13 @@ def run(t):
     until("!!__t.dice() && __t.dice().stage === 'part'", 6000)
     ctl(drop=1)
     check("dice waiting for an away player survive a reconnect: my die lies there with its number, theirs as '?'",
-          until("__t.scr() === 'decision' && !!__t.dice() && __t.dice().stage === 'part'", 12000) and cdp.js("__t.dice().values") == ["2:14", "1:?"], [cdp.js("__t.scr()"), cdp.js("__t.dice()")])
+          until("__t.scr() === 'decision' && !!__t.dice() && __t.dice().stage === 'part'", 12000) and cdp.js("__t.dice().values") == ["1:?", "2:14"], [cdp.js("__t.scr()"), cdp.js("__t.dice()")])
     ctl(hostquiet=0)
     check("the away player is back: no more 'phone asleep?' and no host-acts sentence, just 'Waiting for Host to roll.'",
           until("!document.getElementById('diceheld') && (t => /^Waiting for .*Host to roll\\.$/.test(t.replace(/\\s+/g, ' ')))((__t.one('#rerollwait') || {}).textContent || '')", 4000),
           cdp.js("(__t.one('#reroll') || {}).innerText"))
     ctl(hostroll=1)
-    check("... they throw their own die and the roll settles", until("!!__t.dice() && __t.dice().stage === 'done'", 8000) and cdp.js("__t.dice().values") == ["2:14", "1:3"], cdp.js("__t.dice()"))
+    check("... they throw their own die and the roll settles", until("!!__t.dice() && __t.dice().stage === 'done'", 8000) and cdp.js("__t.dice().values") == ["1:3", "2:14"], cdp.js("__t.dice()"))
     ctl(youhost=0, hostquiet=0, tiedonly="off")
     back_to("lobby", 6000)
     ctl(dice="")
@@ -463,6 +523,86 @@ def run(t):
           and until("!!__t.one('#plate') && __t.one('#plate').innerText.toLowerCase().includes('you said no')", 4000), v)
     back_to("turn", 4500)
 
+    # ---------- the dice in step with the host, and in a straight row ----------
+    def row(n, box="#dice"):
+        """-> '' when n dice stand in one row at 360 px: one size, one line, evenly spaced, number and name centred under each."""
+        r = cdp.js("__t.q('%s .dieslot').map(s => { const d = s.querySelector('.die').getBoundingClientRect(), c = s.querySelector('.rolled').getBoundingClientRect(), p = s.querySelector('.sb').getBoundingClientRect();"
+                   " return [d.left + d.width / 2, d.top, d.width, d.height, c.left + c.width / 2, p.left + p.width / 2, c.top, p.top, p.left, p.right]; })" % box)
+        if len(r) != n: return "%d dice, not %d" % (len(r), n)
+        gaps = [b[0] - a[0] for a, b in zip(r, r[1:])]
+        bad = []
+        if any(abs(x[1] - r[0][1]) > 0.5 or abs(x[2] - r[0][2]) > 0.5 or abs(x[3] - x[2]) > 0.5 for x in r): bad.append("not one size on one line")
+        if any(abs(g - gaps[0]) > 0.5 for g in gaps): bad.append("uneven spacing %s" % gaps)
+        if any(abs(x[4] - x[0]) > 0.75 or abs(x[5] - x[0]) > 0.75 for x in r): bad.append("number or name not centred under its die")
+        if any(abs(x[6] - r[0][6]) > 0.5 or abs(x[7] - r[0][7]) > 0.5 for x in r): bad.append("numbers or names not on one line")
+        if any(x[8] < 0 or x[9] > 360 for x in r) or abs((r[0][0] + r[-1][0]) / 2 - 180) > 1: bad.append("not centred on, or off, a 360 px phone")
+        return "; ".join(bad) + (" " + json.dumps(r) if bad else "")
+
+    def split(dice, others, **more):
+        ctl(clear=1, **more)
+        d = open_decision("fork2", dice=dice, rollms=500)
+        for k, v in others:
+            ctl(**{k: v})
+        cdp.js("__t.opt('1').click()")
+        until("!!__t.one('#rolldice')", 4000)
+        return d
+
+    d = split("9:17", [("hostpick", "0")], diceago=1300)
+    lay2 = row(2, "#rollcard")
+    cdp.js("__t.one('#rolldice').click()")
+    until("!!__t.dice() && __t.q('#dice .die.air').length === 2", 4000)
+    mid = cdp.js("__t.dies()")
+    check("in step with the host: a die the host threw 1.3 s ago is shown 1.3 s into the same tumble, not thrown anew",
+          len(mid) == 2 and all(0.5 <= x["u"] <= 0.75 for x in mid), mid)
+    check("... and it lands that much sooner, on its value", until("__t.dice().stage === 'done'", 1900) and cdp.js("__t.dice().values") == ["1:9", "2:17"], cdp.js("__t.dice()"))
+    check("two dice: one row, one size, evenly spaced, number and name centred (before the roll and after)", lay2 == "" and row(2) == "", [lay2, row(2)])
+    ctl(diceago=0)
+    back_to("lobby", 9000)
+    d = split("15:15:4,3:11", [("hostpick", "0"), ("seat3pick", "0")], seat3=1)
+    cdp.js("__t.one('#rolldice').click()")
+    until("__t.dice().stage === 'tie' && !!__t.one('#rolldice')", 6000)
+    three = cdp.js("__t.dies()")
+    check("three dice, two tied: all three keep their places; the die that is out of the tie stays where it landed, dimmed",
+          row(3) == "" and [x["cls"] for x in three] == ["die", "die", "die out"] and cdp.js("__t.dice().values") == ["1:15", "2:15", "3:4"], [row(3), three])
+    cdp.js("__t.one('#rolldice').click()")
+    until("__t.dice().stage === 'tumble' && __t.dice().round === 1", 4000)
+    again = cdp.js("__t.dies()")
+    check("... only the tied dice are thrown again; the third still shows its 4 in the same place",
+          [x["cls"] for x in again] == ["die air", "die air", "die out"] and [x["box"] for x in again] == [x["box"] for x in three] and again[2]["pose"] == three[2]["pose"], again)
+    check("... to the result: the winner ringed, the others dimmed, nothing moved", until("__t.dice().stage === 'done'", 6000) and row(3) == ""
+          and [x["cls"] for x in cdp.js("__t.dies()")] == ["die lose", "die win", "die lose"] and [x["box"] for x in cdp.js("__t.dies()")] == [x["box"] for x in three]
+          and cdp.js("__t.dice().values") == ["1:3", "2:11", "3:4"], [row(3), cdp.js("__t.dies()")])
+    back_to("lobby", 9000)
+    d = split("6:20:9:13", [("hostpick", "0"), ("seat3pick", "0"), ("seat4pick", "1")], seat3=1, seat4=1)
+    lay4 = row(4, "#rollcard")
+    cdp.js("__t.one('#rolldice').click()")
+    check("four dice: one row on a 360 px phone, one size, evenly spaced, number and name centred (before the roll and after)",
+          until("!!__t.dice() && __t.dice().stage === 'done'", 6000) and lay4 == "" and row(4) == "" and cdp.js("__t.dice().values") == ["1:6", "2:20", "3:9", "4:13"], [lay4, row(4)])
+    metrics("four dice")
+    shots_dec.append(shot("decision-dice-four.png"))
+    ctl(seat3=0, seat4=0)
+    back_to("lobby", 9000)
+    # The face pictures do not arrive (a slow relay): the same die is drawn plainly, with its numbers, in the same pose.
+    ctl(diceart=0)
+    cdp.call("Page.reload")
+    time.sleep(1.0)
+    cdp.js(t.HELPERS)
+    until("__t.scr() === 'lobby'", 12000)
+    d = split("12:5", [("hostpick", "0")])
+    cdp.js("__t.one('#rolldice').click()")
+    until("!!__t.dice() && __t.dice().stage === 'done'", 6000)
+    plain = cdp.js("__t.dies()")
+    check("without the face pictures the die is still a numbered d20 in the same pose (drawn plainly), never blank",
+          cdp.js("!dd2dice.art()") and [x["pose"] for x in plain] == [cdp.js("dd2dice.pose(%s, %d, 1)" % (json.dumps(x["key"]), x["value"])) for x in plain]
+          and all(p[3] == 255 for p in cdp.js("__t.q('#dice .die').map(__t.dieInk)")), [plain, cdp.js("__t.q('#dice .die').map(__t.dieInk)")])
+    shots_dec.append(shot("decision-dice-plain.png"))
+    ctl(diceart=1)
+    back_to("lobby", 9000)
+    cdp.call("Page.reload")
+    time.sleep(1.0)
+    cdp.js(t.HELPERS)
+    until("__t.scr() === 'lobby'", 12000)
+
     # reduced motion
     ctl(goto="lobby", place="off")
     cdp.call("Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "reduce"}])
@@ -470,14 +610,17 @@ def run(t):
     ctl(hostpick="0")
     cdp.js("__t.opt('1').click()")
     until("!!__t.one('#rolldice')", 4000)
+    cdp.js("window.__air = 0; window.__airWatch = setInterval(() => { if (document.querySelector('#dice .die.air')) window.__air++; }, 15)")
     cdp.js("__t.one('#rolldice').click()")
-    calm = until("!!__t.dice()", 4000) and cdp.js("getComputedStyle(__t.one('#dice .die')).animationName") == "none"
-    check("reduced motion: no tumble, the values are simply revealed and announced", calm and until("__t.dice().stage === 'done'", 4000)
-          and cdp.js("__t.dice().values") == ["2:18", "1:3"] and cdp.js("__t.dice().status") == "You win the roll: Right road"
+    done = until("!!__t.dice() && __t.dice().stage === 'done'", 4000)
+    calm = cdp.js("window.__air") == 0 and all(x["u"] == 1 and x["pose"] == cdp.js("dd2dice.pose(%s, %d, 1)" % (json.dumps(x["key"]), x["value"])) for x in cdp.js("__t.dies()"))
+    check("reduced motion: no tumble, the dice lie at rest on their values at once, and the roll is announced", done and calm
+          and cdp.js("__t.dice().values") == ["1:3", "2:18"] and cdp.js("__t.dice().status") == "You win the roll: Right road"
           and cdp.js("document.getElementById('live2').textContent") == "You rolled 18, Host rolled 3. Right road wins.", cdp.js("__t.dice()"))
+    cdp.js("clearInterval(window.__airWatch)")
     cdp.call("Emulation.setEmulatedMedia", features=[])
     back_to("lobby", 4500)
-    ctl(decide="off", place="off", dice="", hostaway=0, seat3=0)
+    ctl(decide="off", place="off", dice="", hostaway=0, seat3=0, seat4=0, diceago=0, diceart=1)
     errors = [l for l in cdp.js("__t.log()") if "error" in l.lower()]
     check("group decisions: no script errors", not errors, errors)
     csp_ok("group decisions")

@@ -4,11 +4,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
 {
     /// <summary>
     /// A tie-break roll on the Shared Screen. The clock here is the same one the controller page uses (TUMBLE and
-    /// TIE_PAUSE in index.html), so both screens land together. The game acts only after <see cref="TotalMs"/>.
+    /// TIE_PAUSE in index.html), and each die's throw is worked out from the same key (<see cref="DiceTrack"/>), so
+    /// both screens show the same tumble and land together. The game acts only after <see cref="TotalMs"/>.
     /// </summary>
     public sealed class HostDice
     {
-        /// <summary>One round: the die rolls, teeters and tips onto its number at <see cref="TumbleMs"/>.</summary>
+        /// <summary>One round: the die is thrown, tumbles and lies still on its number at <see cref="TumbleMs"/>.</summary>
         public const int TumbleMs = 2600, TiePauseMs = 1500, ReadMs = 3500;
 
         /// <summary>Nobody pressed Roll for this long: the dice roll by themselves, so the game never gets stuck.</summary>
@@ -17,13 +18,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         /// <summary>The dice lie ready: any one player presses Roll. Until then <see cref="StartMs"/> is when they came out.</summary>
         public bool Waiting;
 
-        public const int Frames = 40;
-
-        /// <summary>Which picture to show. Evenly spaced: the slowing down is in the pictures (art/dice/render_dice.py).</summary>
-        public static int Frame(float tumble)
-        {
-            return System.Math.Max(0, System.Math.Min(Frames - 1, (int)(tumble * Frames)));
-        }
+        /// <summary>
+        /// What this roll is called in every die's key (<see cref="DiceTrack.Key"/>): the decision's id as the phones
+        /// know it ("d12"), so the Shared Screen and the phones work out the same throw for the same die.
+        /// </summary>
+        public string Key = "";
 
         public sealed class Die
         {

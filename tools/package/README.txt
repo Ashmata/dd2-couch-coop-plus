@@ -95,7 +95,7 @@ ONLINE (ONLINE CO-OP): players in another place
 
 The QR codes are labelled: SCREEN SHARE QR (watch link) opens your screen
 share; CONTROLLER QR (player link) turns a phone into a controller; HOST
-CONTROLLER QR (your phone) is only for you: no PIN, works once, 2 minutes,
+CONTROLLER QR (your phone) is only for you: no PIN, works once, 5 minutes,
 and you confirm it on the PC with one click. While you share your screen it
 is covered (press Show Anyway).
 

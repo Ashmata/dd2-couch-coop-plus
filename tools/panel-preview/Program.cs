@@ -95,6 +95,7 @@ namespace PanelPreview
             Panel("update-08-settings-switch", PanelTab.Players, null, false, m => { Upd(m, UpdatePhase.Idle); m.Update.Version = null; }, scroll: 1600f);
             Highlights("highlight-01-heroes");
             Highlights("highlight-02-ctrl-legend", legend: true);
+            DiceScenes();
             foreach (string s in Problems) Console.WriteLine("DOES NOT FIT: " + s);
             return Problems.Count == 0 ? 0 : 1;
         }
@@ -300,6 +301,56 @@ namespace PanelPreview
             using (var f = File.Create(Path.Combine(_dir, name + ".png"))) png.Save(f);
         }
 
+        /// <summary>
+        /// The dice plate of the Shared Screen (DiceOverlay), 1920x1080, in each of its states. The keys and values are the
+        /// ones tools/controller-mock/dice_shots.py uses for the phone, so the pictures can be laid side by side: the same
+        /// die must lie the same way on both.
+        /// </summary>
+        private static void DiceScenes()
+        {
+            const long now = 1000000;
+            Func<int, string, int, long, HostDice.Die> die = (seat, name, value, cast) => new HostDice.Die { Seat = seat, Name = name, Value = value, CastMs = cast };
+            long old = now - 60000, air = now - 1100, done = now - HostDice.TumbleMs - 1500;
+            Dice("dice-01-waiting-to-roll", now, new HostDice { Key = "d1", Title = "Which road?", Stepwise = true, Waiting = true, StartMs = old, HostPress = "Roll the dice",
+                Rounds = { new List<HostDice.Die> { die(1, "Ash", 9, 0), die(2, "Quinn", 17, 0) } } });
+            Dice("dice-02-two-tumbling", now, new HostDice { Key = "d1", Title = "Which road?", Stepwise = true, Thrown = 1, StartMs = air,
+                Rounds = { new List<HostDice.Die> { die(1, "Ash", 9, air), die(2, "Quinn", 17, air) } } });
+            Dice("dice-03-two-landed-winner", now, new HostDice { Key = "d1", Title = "Which road?", Stepwise = true, Thrown = 1, StartMs = done, WinnerSeat = 2, WinnerText = "Quinn wins the roll: Right road",
+                Rounds = { new List<HostDice.Die> { die(1, "Ash", 9, done), die(2, "Quinn", 17, done) } } });
+            Dice("dice-04-four-tumbling", now, new HostDice { Key = "d2", Title = "Which road?", Stepwise = true, Thrown = 1, StartMs = air,
+                Rounds = { new List<HostDice.Die> { die(1, "Ash", 6, air), die(2, "Quinn", 20, air), die(3, "Dana", 9, air), die(4, "Bram", 13, air) } } });
+            Dice("dice-05-four-landed-winner", now, new HostDice { Key = "d2", Title = "Which road?", Stepwise = true, Thrown = 1, StartMs = done, WinnerSeat = 2, WinnerText = "Quinn wins the roll: Right road",
+                Rounds = { new List<HostDice.Die> { die(1, "Ash", 6, done), die(2, "Quinn", 20, done), die(3, "Dana", 9, done), die(4, "Bram", 13, done) } } });
+            Dice("dice-06-tie-waiting", now, new HostDice { Key = "d3", Title = "Which road?", Stepwise = true, Waiting = true, Thrown = 1, StartMs = old, HostPress = "Roll again",
+                Rounds = { new List<HostDice.Die> { die(1, "Ash", 15, old), die(2, "Quinn", 15, old), die(3, "Dana", 4, old) }, new List<HostDice.Die> { die(1, "Ash", 3, 0), die(2, "Quinn", 11, 0) } } });
+            Dice("dice-07-tie-thrown-again", now, new HostDice { Key = "d3", Title = "Which road?", Stepwise = true, Thrown = 2, StartMs = air,
+                Rounds = { new List<HostDice.Die> { die(1, "Ash", 15, old), die(2, "Quinn", 15, old), die(3, "Dana", 4, old) }, new List<HostDice.Die> { die(1, "Ash", 3, air), die(2, "Quinn", 11, air) } } });
+            Dice("dice-08-away-die-waiting", now, new HostDice { Key = "d4", Title = "Which road?", Stepwise = true, Waiting = true, StartMs = old, HostPress = "Roll for Quinn",
+                Rounds = { new List<HostDice.Die> { die(1, "Ash", 12, old), die(2, "Quinn", 7, 0) } } });
+        }
+
+        private static void Dice(string name, long now, HostDice dice)
+        {
+            const int W = 1920, H = 1080;
+            var theme = new PanelTheme(null);
+            if (!theme.EnsureBuilt()) throw new InvalidOperationException("theme");
+            var v = new DrawingVisual();
+            RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
+            Event.current.type = EventType.Repaint;
+            using (GUI.To = v.RenderOpen())
+            {
+                GUI.To.DrawRectangle(new LinearGradientBrush(System.Windows.Media.Color.FromRgb(0x4A, 0x40, 0x3A), System.Windows.Media.Color.FromRgb(0x1A, 0x16, 0x14), 90), null, new System.Windows.Rect(0, 0, W, H));
+                using (var overlay = new DiceOverlay()) overlay.Draw(theme, dice, now, new Vector2(W, H));
+            }
+            foreach (string s in GUI.Clipped) Problems.Add(name + ": " + s);
+            GUI.Clipped.Clear();
+            var bmp = new RenderTargetBitmap(W, H, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(v);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(bmp));
+            using (var f = File.Create(Path.Combine(_dir, name + ".png"))) png.Save(f);
+        }
+
         /// <summary>A stand-in hero: a dark figure with a lighter head, so the light and the bracket can be judged against something.</summary>
         private static Rect Figure(float x, float y, float w, float h)
         {
@@ -310,5 +361,16 @@ namespace PanelPreview
         }
 
         private static readonly List<string> Problems = new List<string>();
+    }
+}
+
+namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
+{
+    /// <summary>The preview makes no sound.</summary>
+    internal static class DiceSound
+    {
+        public static void Roll() { }
+        public static void Reveal(bool tie) { }
+        public static void Stop() { }
     }
 }

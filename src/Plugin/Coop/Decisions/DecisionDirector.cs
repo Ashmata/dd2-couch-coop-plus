@@ -724,7 +724,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                 CarryOut(ins, now);
                 return;
             }
-            var dice = new HostDice { Title = a.Title, StartMs = now, Waiting = true, WinnerSeat = ins.Party.WinningSeat, Stepwise = true };
+            var dice = new HostDice { Key = "d" + a.CoreId.ToString(CultureInfo.InvariantCulture), Title = a.Title, StartMs = now, Waiting = true, WinnerSeat = ins.Party.WinningSeat, Stepwise = true };
             dice.WinnerText = _session.NameOf(ins.Party.WinningSeat) + " wins the roll: " + LabelOf(a, ins.Party.OptionId);
             foreach (DiceRound round in ins.Party.Rounds)
             {
@@ -1507,6 +1507,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             }
         }
 
+        /// <summary>
+        /// How many ms ago this die was thrown, sent with every thrown die: the phone starts the same tumble that far in,
+        /// so it is in step with the Shared Screen, and a phone that joins or wakes late finds the die at rest.
+        /// </summary>
+        private long Ago(HostDice.Die die) { return Math.Max(0, Math.Min(600000, _clock.NowMs - die.CastMs)); }
+
         private void WriteDecision(JsonOut j, Active a, PartyView pv, IIconIndex icons)
         {
             bool toRoll = a.Rolling != null && a.Dice.Waiting;   // nobody sees the numbers before someone rolls
@@ -1526,7 +1532,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                 for (int i = 0; i < a.Dice.Thrown + (part ? 1 : 0) && i < a.Dice.Rounds.Count; i++)
                 {
                     j.Obj().Key("rolls").Arr();
-                    foreach (HostDice.Die die in a.Dice.Rounds[i]) if (die.CastMs != 0) j.Obj().Num("seat", die.Seat).Num("value", die.Value).EndObj();
+                    foreach (HostDice.Die die in a.Dice.Rounds[i]) if (die.CastMs != 0) j.Obj().Num("seat", die.Seat).Num("value", die.Value).Num("ago", Ago(die)).EndObj();
                     j.EndArr().EndObj();
                 }
                 j.EndArr();
@@ -1567,10 +1573,16 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                     j.Key("winnerSeat");
                     if (res.WinningSeat == 0) j.Null(); else j.Val((long)res.WinningSeat);
                     j.Key("dice").Arr();
-                    foreach (DiceRound round in res.Rounds)
+                    for (int i = 0; i < res.Rounds.Count; i++)
                     {
                         j.Obj().Key("rolls").Arr();
-                        foreach (DiceRoll roll in round.Rolls) j.Obj().Num("seat", roll.Seat).Num("value", roll.Value).EndObj();
+                        foreach (DiceRoll roll in res.Rounds[i].Rolls)
+                        {
+                            j.Obj().Num("seat", roll.Seat).Num("value", roll.Value);
+                            HostDice.Die die = a.Dice != null && i < a.Dice.Rounds.Count ? a.Dice.Rounds[i].Find(d => d.Seat == roll.Seat) : null;
+                            if (die != null && die.CastMs != 0) j.Num("ago", Ago(die));
+                            j.EndObj();
+                        }
                         j.EndArr().EndObj();
                     }
                     j.EndArr();

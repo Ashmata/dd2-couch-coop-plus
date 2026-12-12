@@ -265,7 +265,7 @@ The F8 panel's **Use My Phone as the Host Controller** shows the HOST CONTROLLER
 else the remote play link) with a one-time code after the key, `…/#k=<key>&h=<code>`. Server code:
 `src/Plugin/Coop/Hub/HostClaim.cs`; flow and screens: `docs/host-panel-flow.md`.
 
-- The code: 22 base64url characters (128 random bits). One at a time, single use, dead after 2 minutes or when the
+- The code: 22 base64url characters (128 random bits). One at a time, single use, dead after 5 minutes or when the
   panel stops showing it. It is in the fragment, so no server and not the relay sees the link's code; the page keeps
   it in memory only (never stored or logged) and removes it from the address bar with the key.
 - `hello` (sealed only) gets `claim` (the code) and `device` (the page's guess: "Pixel 7", "iPhone", "Android phone",

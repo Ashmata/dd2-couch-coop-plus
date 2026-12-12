@@ -180,6 +180,9 @@ class Game:
         self.log["hostseats"] = []
         self.dmode, self.ddelay_ms = "ok", 0
         self.dice_script, self.roll_ms, self.linger_ms = None, 700, 6000
+        self.seat4 = False                                  # seat4=1: a fourth player, Bram (four dice)
+        self.dice_art = True                                # diceart=0: the dice pictures do not arrive (the page draws the die plainly)
+        self.dice_ago = 0                                   # diceago=<ms>: every thrown die claims to be this much older (a phone that wakes late)
         self.dpartner, self.dpartner_ms = a.partner, 1500        # none | agree | disagree | decline: what the pretend host does by itself
         # version 3: sealed channel, PIN
         self.wire = a.wire                                   # "v3" (sealed, ?kid=) or "legacy" (plain, ?t=)
@@ -409,6 +412,8 @@ class Game:
                  {"seat": 2, "name": your_name, "state": "connected", "takeover": self.me_taken}]
         if self.seat3:
             seats.append(dict({"seat": 3, "name": "Dana"}, **self.s3))
+        if self.seat4:
+            seats.append({"seat": 4, "name": "Bram", "state": "connected", "takeover": False})
         return seats
 
     def on_host_seat(self, c, m):
@@ -457,6 +462,12 @@ class Game:
             return None
         here = self.present(d["shape"])
         out = {k: d[k] for k in ("id", "v", "shape", "moment", "title", "subtitle", "state", "result")}
+        # Every thrown die says how long ago it was thrown ("ago", ms), as DecisionDirector does: the page shows the same
+        # moment of the same tumble as every other device, and a die thrown long ago at rest.
+        now = time.time()
+        ago = lambda rounds: [{"rolls": [{"seat": r["seat"], "value": r["value"], "ago": int((now - r.get("at", now)) * 1000) + self.dice_ago} for r in q["rolls"]]} for q in rounds]
+        if out["result"] and out["result"].get("dice"):
+            out["result"] = dict(out["result"], dice=ago(out["result"]["dice"]))
         if d["state"] == "cancelled" and d.get("why"):
             out["why"] = d["why"]                                # DecisionDirector.WriteDecision: why it was called off
         if d["shape"] == "ready":
@@ -468,7 +479,7 @@ class Game:
             out.update(options=d["options"], picks=[{"seat": s, "option": o} for s, o in sorted(d["picks"].items())], yourPick=d["picks"].get(2),
                        waitingOn=[s for s in here if s not in d["picks"]] if d["state"] == "open" else [])
             if d["state"] in ("roll", "rolling") and d.get("dice"):
-                out.update(dice=d["dice"], tied=d.get("tied", []))      # DecisionDirector.WriteDecision: rounds so far, who rolls again
+                out.update(dice=ago(d["dice"]), tied=d.get("tied", []))      # DecisionDirector.WriteDecision: rounds so far, who rolls again
                 if d.get("part") and d["state"] == "roll":
                     out["part"] = True                                   # the last of those rounds still has dice lying
             if d["state"] == "roll":
@@ -533,6 +544,9 @@ class Game:
                 cast.update(held)
             else:
                 return
+            for r in rounds[shown[0]]["rolls"]:
+                if r["seat"] in cast:
+                    r.setdefault("at", time.time())                  # when this die was thrown
             if lying():                                              # some dice still lie there: the round waits for them
                 d.update(dice=rounds[:shown[0]] + [{"rolls": [r for r in rounds[shown[0]]["rolls"] if r["seat"] in cast]}], part=True, tied=lying() if shown[0] > 0 else [])
                 return
@@ -1071,6 +1085,10 @@ decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|
                 elif k == "decide": self.open_decision(v)             # fork, fork2, node, region, confession, shrine, empty, rest, embark, retreat, done, off
                 elif k == "hostpick": self.host_pick(self.decision, 1, v)
                 elif k == "seat3pick": self.host_pick(self.decision, 3, v)
+                elif k == "seat4pick": self.host_pick(self.decision, 4, v)
+                elif k == "seat4":
+                    self.seat4 = v == "1"
+                    if self.decision: self.settle(self.decision)
                 elif k == "hostready": self.set_ready(self.decision, 1, v == "1")
                 elif k == "seat3ready": self.set_ready(self.decision, 3, v == "1")
                 elif k == "hostdecline": self.host_decline(self.decision)
@@ -1105,6 +1123,8 @@ decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|
                     if self.decision: self.settle(self.decision)
                 elif k == "dice": self.dice_script = [[int(x) for x in r.split(":")] for r in v.split(",")] if v else None   # "7:7,14:9" = a tie, then 14 against 9
                 elif k == "rollms": self.roll_ms = int(v)
+                elif k == "diceago": self.dice_ago = int(v)
+                elif k == "diceart": self.dice_art = v != "0"
                 elif k == "hostroll" and self.decision and self.decision["state"] == "roll": self.go(1)   # the host presses Roll (seat 1)
                 elif k == "linger": self.linger_ms = int(v)
                 elif k == "place": self.place = PLACES.get(v)
@@ -1205,7 +1225,7 @@ decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|
                         c.close()
                 elif k == "drop":
                     for c in list(self.conns): c.close()
-            if any(k in q for k in ("decide", "hostpick", "seat3pick", "hostready", "seat3ready", "hostdecline", "hostdecide", "calloff", "gamerefused", "hostaway", "hostquiet", "hostplayed", "hostroll", "seat3", "place", "youhost", "tiedonly", "metaken")):
+            if any(k in q for k in ("decide", "hostpick", "seat3pick", "hostready", "seat3ready", "hostdecline", "hostdecide", "calloff", "gamerefused", "hostaway", "hostquiet", "hostplayed", "hostroll", "seat3", "seat4", "seat4pick", "place", "youhost", "tiedonly", "metaken")):
                 self.broadcast()
             return {"mode": self.mode, "hold": self.hold, "turn": self.turn, "conns": len(self.conns), "v": self.v, "manage": self.manage_state(),
                     "decision": self.decision_out(), "key": sealed.key_text(self.key), "kid": sealed.key_id(self.key), "wire": self.wire, "pin": self.pin,
@@ -1322,6 +1342,11 @@ class Handler(socketserver.BaseRequestHandler):
                         if os.path.exists(f):
                             with open(f, "rb") as fh:
                                 return self.reply("200 OK", fh.read(), kind, "public, max-age=3600")
+                if re.match(r"^/icon/dice/[a-z]+\.png$", url.path) and g.dice_art:   # the real face pictures (WebP, as the plugin serves them)
+                    f = os.path.join(os.path.dirname(self.server.page), "assets", "dice-" + url.path[11:-4] + ".webp")
+                    if os.path.exists(f):
+                        with open(f, "rb") as fh:
+                            return self.reply("200 OK", fh.read(), "image/webp", "no-store")
                 spec = ICON_FILES.get(url.path) if ICON_PATH.match(url.path) else None
                 if not spec:
                     return self.reply("404 Not Found", "no such icon")

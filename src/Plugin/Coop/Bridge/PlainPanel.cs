@@ -179,7 +179,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 case HostQrState.Waiting: GUILayout.Label("Your phone is waiting at the top: press " + HostFlow.ClaimYes + ".", _label); break;
                 case HostQrState.Done: GUILayout.Label(HostFlow.HostOnPhoneLine + ".", _label); break;
                 default:
-                    GUILayout.Label(plan != null && plan.Problem != null ? plan.Problem : "This code is no longer valid: it works once, for 2 minutes.", _small);
+                    GUILayout.Label(plan != null && plan.Problem != null ? plan.Problem : "This code is no longer valid: it works once, for 5 minutes.", _small);
                     if (plan != null && plan.Problem == null && GUILayout.Button("Show a new code", _button)) _uiActions.Add(() => { _plainHostAnyway = false; hub.IssueHostClaim(); });
                     break;
             }

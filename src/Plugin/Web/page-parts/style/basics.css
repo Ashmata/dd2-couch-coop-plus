@@ -145,7 +145,6 @@
   .faceb.no { border-color: #d8402f; box-shadow: 0 0 14px rgba(216,64,47,.75); background: #34110d; }
   .faceb small { font-weight: 700; min-height: 1.1em; } .faceb.yes small, .opt .yes { color: #e0b55a; } .faceb.no small, .opt .no { color: #ff7a69; }
   .opt .feel { display: grid; font-size: .84rem; }
-  .rolled { font: 800 1.7rem/1 var(--serif); min-height: 1em; }
   .bar { display: block; height: 7px; border-radius: 4px; background: #3a2c26; overflow: hidden; }
   .bar i { display: block; height: 100%; background: var(--blood); }
   .hero .bar i, .card .bar i { background: var(--teal); }

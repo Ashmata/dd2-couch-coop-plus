@@ -14,7 +14,7 @@
   const seatPill = (n, mark, extra) => h('span', { class: 'sb ' + seatCls(n) + (extra || '') }, h('b', null, n), (mark ? mark + ' ' : '') + seatName(n));
   const reducedMotion = () => calm();   // the phone's setting, or "Less motion" in Settings (comfort settings)
   const decDone = [];          // ids already shown to the end: never shown (or rolled) again
-  let decTimer = 0, flickTimer = 0, holdTimer = 0, holdActive = false, renderLater = false, retreatAt = 0, retreatTimer = 0;
+  let decTimer = 0, holdTimer = 0, holdActive = false, renderLater = false, retreatAt = 0, retreatTimer = 0;
 
   const SVG = 'http://www.w3.org/2000/svg';
   const GLYPHS = {
@@ -45,34 +45,6 @@
     s.appendChild(svgEl('path', { d: GLYPHS[name] || GLYPHS.generic, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.7, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
     return s;
   }
-  // A d20 seen from the front: a hexagon outline around one upright face.
-  // The dice pictures are fetched once, ahead of the first roll. Until both are in the drawn die is used.
-  let diceArt = 0;
-  function loadDice() {
-    if (loadDice.asked) return;
-    let frames = '';   // 40 pictures, 8 x 5, evenly spaced: the slowing down is in the pictures
-    for (let f = 0; f < 40; f++) frames += (f * 2.5) + '%{background-position:' + ((f % 8) * 100 / 7).toFixed(3) + '% ' + Math.floor(f / 8) * 25 + '%}';
-    document.head.appendChild(h('style', null, '@keyframes diceroll{' + frames + '}'));
-    loadDice.asked = ['a', 'b'].map(n => { const i = new Image(); i.onload = () => { diceArt++; }; i.src = AT + 'icon/dice/' + n + '.png'; return i; });
-  }
-  const diceUrl = (seat, n) => AT + 'icon/dice/' + (seat % 2 ? 'a' : 'b') + '_' + n + '.png';
-  function dieEl(seat, value, cls, delayMs, land) {
-    if (diceArt === 2) {
-      const roll = h('i', { class: 'diebody' }), n = Number(land);
-      const num = n >= 1 && n <= 20 ? h('i', { class: 'num' }) : null;   // the same pictures with that number on the face that ends on top
-      if (num) num.style.backgroundImage = 'url(' + diceUrl(seat, n) + ')';
-      if (delayMs) [roll, num].forEach(x => { if (x) x.style.animationDelay = '-' + Math.round(delayMs) + 'ms'; });   // a redraw must not restart the tumble
-      return h('div', { class: 'die art ' + (seat % 2 ? '' : 'vb ') + seatCls(seat) + ' ' + cls, 'data-seat': seat }, roll, num, h('b', null, value));
-    }
-    const s = svgEl('svg', { viewBox: '0 0 78 78', 'aria-hidden': 'true' });
-    s.appendChild(svgEl('polygon', { points: '39,3 72,21 72,57 39,75 6,57 6,21', fill: '#17110d', stroke: 'currentColor', 'stroke-width': 3, 'stroke-linejoin': 'round' }));
-    s.appendChild(svgEl('path', { d: 'M39 19L63 55H15zM39 19V3M39 19L6 21M39 19L72 21M63 55L72 21M63 55L72 57M63 55L39 75M15 55L6 21M15 55L6 57M15 55L39 75',
-      fill: 'none', stroke: 'currentColor', 'stroke-width': 1.3, 'stroke-linejoin': 'round', opacity: .55 }));
-    const d = h('div', { class: 'die ' + seatCls(seat) + ' ' + cls, 'data-seat': seat }, s, h('b', null, value));
-    if (delayMs) d.style.animationDelay = '-' + Math.round(delayMs) + 'ms';   // a redraw must not restart the tumble
-    return d;
-  }
-
   // ---- one request at a time for vote / ready / decline / propose, with the usual resend-once rule ----
   function clearD() { if (ui.dpend) { clearTimeout(ui.dpend.timer); ui.dpend = null; } }
   function dropWishes() {
@@ -165,7 +137,7 @@
     if (!unfinished && decDone.indexOf(id) < 0) { decDone.push(id); if (decDone.length > 24) decDone.shift(); }
     if (!ui.dec || ui.dec.id !== id) return;
     if (ui.dec.roll) clearTimeout(ui.dec.roll.timer);
-    clearTimeout(decTimer); clearInterval(flickTimer); flickTimer = 0;
+    clearTimeout(decTimer);
     if (holdActive && hold.fire) { holdActive = false; hold.fire = null; clearTimeout(holdTimer); }
     ui.dec = null;
   }
@@ -247,16 +219,21 @@
   }
 
   // ---- the dice: play once per decision, whatever views arrive meanwhile ----
+  // r.cast: when each die was thrown, on this phone's clock, by 'round:seat'. The host says how long ago that was (ago), so
+  // every phone is at the same point of the same tumble, and a phone that joins or wakes late finds the die at rest.
   function startRoll(s, landed) {
-    s.roll = { rounds: null, round: 0, stage: 'tumble', t0: performance.now(), timer: 0, landed: !!landed };
-    flick();
+    s.roll = { rounds: null, round: 0, stage: 'tumble', t0: performance.now(), timer: 0, landed: !!landed, cast: {} };
   }
-  function flick() {
-    if (!flickTimer && !reducedMotion()) flickTimer = setInterval(() => {
-      const r = ui.dec && ui.dec.roll;
-      if (!r || r.stage !== 'tumble') return;
-      el.screen.querySelectorAll('.die.tumble b').forEach(b => { b.textContent = 1 + Math.floor(Math.random() * 20); });
-    }, 75);
+  // Notes when the dice of a round were thrown; -> how long the youngest of them still tumbles (0 = all at rest).
+  function castRound(r, rounds, i, lie) {
+    const now = performance.now();
+    let left = 0;
+    rounds[i].forEach(x => {
+      const k = i + ':' + x.seat;
+      if (!(k in r.cast)) r.cast[k] = lie || reducedMotion() ? now - TUMBLE : now - Math.min(TUMBLE, x.ago);
+      left = Math.max(left, TUMBLE - (now - r.cast[k]));
+    });
+    return Math.max(0, left);
   }
   function feedRoll(s, rounds) {
     const r = s.roll, n = rounds.length;
@@ -265,28 +242,30 @@
     if (r.rounds && n <= r.rounds.length && !grown) return;
     const more = !!r.rounds;
     if (grown) {
-      const had = r.rounds[n - 1].map(x => x.seat), fresh = rounds[n - 1].map(x => x.seat).filter(q => had.indexOf(q) < 0);
       r.rounds = rounds;
-      fresh.forEach(q => { const x = rounds[n - 1].find(y => y.seat === q); new Image().src = diceUrl(x.seat, x.value); });
       if (r.round !== n - 1) return;                                       // an earlier round is still playing: it will get here
-      r.fresh = r.stage === 'tumble' ? (r.fresh ? r.fresh.concat(fresh) : null) : fresh;   // dice still in the air keep tumbling
       clearTimeout(r.timer);
       r.waiting = false; r.stage = 'tumble'; r.t0 = performance.now();
-      flick();
-      r.timer = setTimeout(() => landRoll(s), reducedMotion() ? 0 : TUMBLE);
+      r.timer = setTimeout(() => landRoll(s), castRound(r, rounds, n - 1));
       return;
     }
     r.rounds = rounds;
-    rounds.forEach(q => q.forEach(x => { new Image().src = diceUrl(x.seat, x.value); }));
-    if (!more && r.landed) { r.round = rounds.length - 1; r.landed = false; landRoll(s); return; }   // a tie already lying there
-    if (!more) { r.timer = setTimeout(() => landRoll(s), reducedMotion() ? 0 : Math.max(250, TUMBLE - (performance.now() - r.t0))); return; }
+    if (!more) {
+      // First sight of this roll: the round being thrown now is the one to show. Earlier rounds are over (one round per press).
+      r.round = n - 1;
+      for (let i = 0; i < n - 1; i++) castRound(r, rounds, i, true);
+      const left = castRound(r, rounds, n - 1, r.landed);
+      r.landed = false;
+      if (left <= 0) { landRoll(s); return; }                              // a late joiner, a tie already lying there, or less motion
+      r.timer = setTimeout(() => landRoll(s), left);
+      return;
+    }
     if ((r.stage === 'tie' || r.stage === 'part') && r.waiting) nextRound(s);                       // someone rolled again
   }
   function nextRound(s) {
     const r = s.roll;
-    r.waiting = false; r.fresh = null; r.round++; r.stage = 'tumble'; r.t0 = performance.now();
-    flick();
-    r.timer = setTimeout(() => landRoll(s), reducedMotion() ? 0 : TUMBLE);
+    r.waiting = false; r.round++; r.stage = 'tumble'; r.t0 = performance.now();
+    r.timer = setTimeout(() => landRoll(s), castRound(r, r.rounds, r.round));
     render();
   }
   function rollWinner(s) {
@@ -298,7 +277,6 @@
     const r = s.roll;
     if (ui.dec !== s) return;
     const known = r.round >= r.rounds.length - 1, last = known && s.d.state === 'resolved';
-    r.fresh = null;
     r.stage = last ? 'done' : known && s.d.part ? 'part' : 'tie';
     if (known && !last) {
       // A tie, and the next round is not thrown yet: it waits for a press from one of the tied players. Or ("part") some
@@ -311,7 +289,6 @@
     }
     buzz(last ? [60, 60, 140] : 20);
     if (last) {
-      clearInterval(flickTimer); flickTimer = 0;
       const me = view ? view.you.seat : 0, rolls = r.rounds[r.round].slice().sort((a, b) => (b.seat === me) - (a.seat === me));
       const label = s.d.result ? optLabel(s.d, s.d.result.option) : '';
       say((r.rounds.length > 1 ? 'After a tie: ' : '') + rolls.map(x => seatName(x.seat) + ' rolled ' + x.value).join(', ') + '. ' + (label ? label + ' wins.' : '') + (refusal(s.d.result) ? ' The game refused this choice. ' + refusal(s.d.result) : ''));
@@ -510,34 +487,51 @@
       mine || !others.length ? null : h('p', { class: 'dim', id: 'rerollwait' }, 'Waiting for ', others.map(waitPill), first ? ' to roll.' : ' to roll again.'),   // no names yet while the tie is landing
       others.some(q => d.held.indexOf(q) >= 0) ? h('p', { class: 'dim waitaway', id: 'diceheld' }, DICE_HELD()) : null);
   }
+  // The dice sit in one row, in seat order, the same on every phone and on the Shared Screen; more than four wrap.
+  // Each die has a fixed slot: nothing moves when a die lands, when a tie round starts, or when a caption appears.
+  const dieRadius = n => n > 3 ? 33 : 44;
+  function diceRow(seats, slot) {
+    const n = seats.length, cols = Math.min(4, Math.max(1, n));
+    const row = h('div', { class: 'dicerow', 'data-n': n }, seats.map(q => slot(q, dieRadius(n))));
+    row.style.gridTemplateColumns = 'repeat(' + cols + ', ' + (n > 3 ? 74 : 96) + 'px)';
+    return row;
+  }
+  const bySeat = list => list.slice().sort((a, b) => a - b);
   // One press by any player who is here throws their dice; the Shared Screen has the same button.
   function rollCard(seats, why, key, m, held) {
     held = held || [];
-    return h('div', { class: 'dicebox rollcard', id: 'rollcard' }, h('div', { class: 'dicerow' }, seats.map(n => h('div', { class: 'dieslot' }, dieEl(n, '?', '', 0, 0), seatPill(n)))),
+    const id = key.split(':')[0];
+    return h('div', { class: 'dicebox rollcard', id: 'rollcard' },
+      diceRow(bySeat(seats), (n, rad) => h('div', { class: 'dieslot' }, dieEl(n, '?', 'lying', { lying: id + '|' + n }, rad), h('span', { class: 'rolled' }), seatPill(n))),
       h('p', { class: 'dstatus' }, why), rollBtn(key, m, 'Roll the dice'), h('p', { class: 'dim' }, 'Anyone can roll. One press is enough.'),
       held.length ? [h('p', { class: 'dim', id: 'rollheld' }, 'The dice also wait for ', held.map(waitPill), '.'), h('p', { class: 'dim waitaway', id: 'diceheld' }, DICE_HELD())] : null);
   }
   function diceBox(s, picks) {
-    const d = s.d, r = s.roll, me = view.you.seat, cur = r.rounds ? r.rounds[Math.min(r.round, r.rounds.length - 1)] : null;
-    let seats = cur ? cur.map(x => x.seat) : picks.map(q => q.seat).filter((n, i, a) => a.indexOf(n) === i);
-    // Dice of this round that still lie there (an away player's, until the host throws it) keep their place, as "?".
-    const lying = d.state === 'roll' && d.part && r.rounds && r.round === r.rounds.length - 1 ? toThrow(d, picks).filter(n => seats.indexOf(n) < 0) : [];
-    seats = seats.concat(lying).sort((a, b) => (b === me) - (a === me));
-    const done = r.stage === 'done', winner = done ? rollWinner(s) : null, tumbling = r.stage === 'tumble';
-    const popKey = r.stage + r.round, pop = !tumbling && s.popped !== popKey;
-    if (!tumbling) s.popped = popKey;
+    const d = s.d, r = s.roll, me = view.you.seat, at = r.rounds ? Math.min(r.round, r.rounds.length - 1) : -1, cur = at >= 0 ? r.rounds[at] : null;
+    // Everyone who rolls keeps their place for the whole roll: the first round's dice, and those that still lie there.
+    const seats = bySeat((r.rounds ? r.rounds[0].map(x => x.seat) : []).concat(picks.map(q => q.seat)).filter((n, i, a) => a.indexOf(n) === i));
+    // Dice of this round that still lie there (an away player's, until the host throws it).
+    const lying = d.state === 'roll' && d.part && r.rounds && r.round === r.rounds.length - 1 ? toThrow(d, picks).filter(n => !cur.some(x => x.seat === n)) : [];
+    const done = r.stage === 'done', winner = done ? rollWinner(s) : null, tumbling = r.stage === 'tumble', now = performance.now();
     const label = done && d.result ? optLabel(d, d.result.option) : '';
+    // After a tie only the tied players roll on: the others' dice stay where they landed, dimmed.
+    const tiedNow = r.stage === 'tie' && r.waiting && d.tied.length ? d.tied : null;
     return h('div', { class: 'dicebox', id: 'dice', 'data-stage': r.stage, 'data-round': r.round },
       h('h2', null, r.round > 0 ? 'Dice roll · again' : 'Dice roll'),
-      h('div', { class: 'dicerow' }, seats.map(n => {
-        const roll = cur ? cur.find(x => x.seat === n) : null;
-        const air = tumbling && !!roll && (!r.fresh || r.fresh.indexOf(n) >= 0);   // only the dice just thrown tumble
+      diceRow(seats, (n, rad) => {
+        // The die this seat shows: its throw of this round, else its last one (a tie lies there until it is thrown again).
+        let i = at, roll = null;
+        for (; i >= 0 && !roll; i--) roll = r.rounds[i].find(x => x.seat === n) || null;
+        i++;
+        const inRound = roll && i === at, t0 = roll ? r.cast[i + ':' + n] : null;
+        const air = !!roll && t0 !== undefined && !reducedMotion() && now - t0 < TUMBLE;
+        const out = !!roll && !done && (at > 0 && !inRound && lying.indexOf(n) < 0 && d.tied.indexOf(n) < 0 || !!tiedNow && tiedNow.indexOf(n) < 0);
+        const cls = (air ? 'air' : !roll ? 'lying' : out ? 'out' : '') + (done ? (n === winner ? ' win' : ' lose') : '');
         return h('div', { class: 'dieslot' },
-          dieEl(n, air || !roll ? '?' : roll.value, (air ? 'tumble' : pop && roll ? 'pop' : '') + (done ? (n === winner ? ' win' : ' lose') : ''),
-            air ? (diceArt === 2 ? performance.now() - r.t0 : (performance.now() - r.t0) % TUMBLE) : 0, roll ? roll.value : 0),
+          dieEl(n, air || !roll ? '?' : roll.value, cls, roll ? { key: diceKey(d.id, i, n, roll.value), value: roll.value, t0: air ? t0 : null } : { lying: d.id + '|' + n }, rad),
           h('span', { class: 'rolled' }, air || !roll ? '' : roll.value),
           seatPill(n, done && n === winner ? '★' : ''));
-      })),
+      }),
       h('p', { class: 'dstatus', id: 'dstatus' },
         tumbling ? 'The picks differ. Highest roll wins…' : r.stage === 'part' ? (lying.length ? 'The dice wait for ' + lying.map(n => waitName(n, 'you')).join(' and ') : 'The picks differ. Highest roll wins…') : r.stage === 'tie' ? (!r.waiting ? 'Tie! Rolling again' : !s.d.tied.length ? 'Tie!' : s.d.tied.indexOf(me) >= 0 ? 'Tie! Roll again' : 'Tie! ' + s.d.tied.filter(n => n !== me).map(n => waitName(n)).join(' and ') + ' roll again') : (winner === me ? 'You win' : seatName(winner) + ' wins') + ' the roll' + (label ? ': ' + label : '')),
       done && refusal(d.result) ? h('p', { class: 'why', id: 'platewhy', role: 'status' }, 'The game refused this choice. ' + refusal(d.result)) : null);

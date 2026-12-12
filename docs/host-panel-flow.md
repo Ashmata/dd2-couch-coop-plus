@@ -70,7 +70,7 @@ The same screen share block is on Players & Settings while the share window is o
 There is no "share in my own browser" any more (2026-12-11): only the game window, only through the mod's own
 share window, which stays off screen (docs/screen-share.md).
 
-All done: "All done. For another player, reopen step 3."
+All done: "All done. For another player, send them the invite in step 3." Step 3 (the invite with its PIN) stays open once remote play is on, so the PIN stays in view for every player still to join.
 **More options:** Copy Player Link Only (opens the phone controller without the watch page) · Code to Type (typed
 code) · New PIN · Stop Remote Play · which way the link uses.
 
@@ -98,7 +98,7 @@ player? Its request at the top has "This is my own phone"" (the old way stays as
 (`HostFlow.Room` with wantHome; the swap link switches). The code rides after the key: `…/#k=KEY&h=CODE`.
 
 **The code** (`Coop/Hub/HostClaim.cs`, tested in `tests/Bridge/HostClaimTests.cs`): 128 random bits, one at a time, a
-new one each time the view opens or **Show a New Code** is pressed. It dies when it is used, after 2 minutes, or as
+new one each time the view opens or **Show a New Code** is pressed. It dies when it is used, after 5 minutes, or as
 soon as the view is not on screen (Back, another tab, F8 or Esc closes the panel): the bridge checks every frame.
 It is in the link's `#` part, which no server sees, and the phone sends it only inside the sealed channel. Never
 logged, never copied (there is no Copy for it).

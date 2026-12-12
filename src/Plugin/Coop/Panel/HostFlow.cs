@@ -22,6 +22,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public StepKind Kind;
         public string Title, DoneTitle;
         public bool Done, Current, Optional;
+        /// <summary>Stays open after it is done (the invite: its PIN stays in view for the next player).</summary>
+        public bool KeepOpen;
     }
 
     /// <summary>Which link the one code on screen is made from.</summary>
@@ -217,7 +219,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             {
                 new GuideStep { Kind = StepKind.TurnOn, Title = "Turn on remote play (internet play)", DoneTitle = "Remote play is on", Done = on },
                 new GuideStep { Kind = StepKind.Share, Title = "Start screen share of the game window", DoneTitle = sharing ? "Screen share is on" : "Screen share skipped", Done = sharing || shareSkipped },
-                new GuideStep { Kind = StepKind.Invite, Title = "Send each player the watch link and PIN", DoneTitle = "Invite copied", Done = on && (inviteSent || waiting || joined) },
+                new GuideStep { Kind = StepKind.Invite, Title = "Send each player the watch link and PIN", DoneTitle = "Invite copied", Done = on && (inviteSent || waiting || joined), KeepOpen = on },
                 new GuideStep { Kind = StepKind.LetIn, Title = LetInTitle, DoneTitle = "Player let in", Done = on && joined && !waiting },
             };
             return Mark(g);

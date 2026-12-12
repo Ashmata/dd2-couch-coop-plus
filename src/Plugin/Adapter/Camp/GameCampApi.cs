@@ -466,7 +466,16 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
             if (track == null || track.Unlocks == null || track.Unlocks.Count == 0) return;
             ProfileValues spent = profile.GetProfileValuesForUnlockTrack(id);
             var e = new AltarEntry { Id = "track:" + id, Name = name, Hero = hero, Total = track.Unlocks.Count };
-            if (hero == null) e.Pic = Picture("track_" + id, () => { ResourceUnlockTrack r = Singleton<ResourceDatabaseUnlockTrack>.Instance.GetResource(id); return r == null ? null : r.m_trackIcon; });
+            // A track the game gives no picture of its own (Memories) shows its area's picture instead of an empty box.
+            string areaPic = a.Pic;
+            if (hero == null) e.Pic = Picture("track_" + id, () =>
+            {
+                ResourceUnlockTrack r = Singleton<ResourceDatabaseUnlockTrack>.Instance.GetResource(id);
+                UnityEngine.Sprite own = r == null ? null : r.m_trackIcon;
+                if (own != null) return own;
+                Func<UnityEngine.Sprite> area;
+                return areaPic != null && s_pictures.TryGetValue(areaPic, out area) ? area() : null;
+            });
             float paid = spent == null ? 0f : spent.GetValue(ProfileValueType.CANDLES);
             UnlockDefinition next = null;
             foreach (UnlockDefinition u in track.Unlocks)

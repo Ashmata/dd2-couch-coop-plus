@@ -32,9 +32,9 @@
   @supports (background: color-mix(in srgb, red 10%, blue)) {
     .opt.mine { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 16%, var(--panel2)), var(--panel)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 24%, transparent); }
   }
-  .opts.rolling .opt.mine { padding-top: 6px; padding-bottom: 6px; }
   .opt.win { border: 2px solid var(--ember); padding: 9px 11px; background: linear-gradient(180deg, #3a2412, var(--panel)); box-shadow: 0 0 0 4px rgba(240,138,46,.28); animation: pulse .7s ease-out 1; }
   .opt.lose { opacity: .4; }
+  .opts.rolling .opt.mine, .opts.rolling .opt.win { padding-top: 6px; padding-bottom: 6px; }   /* the thicker border must not make the card taller: the dice below would jump */
   @keyframes pulse { 0% { transform: scale(1); } 35% { transform: scale(1.025); } 100% { transform: scale(1); } }
   .asleep { font-size: .85rem; font-style: italic; color: var(--dim); } .waitaway { margin: 0; text-align: center; font-size: .85rem; } .plate .pnote { font-size: .92rem; color: var(--dim); overflow-wrap: anywhere; }
   .waitline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; color: var(--dim); min-height: 34px; text-align: center; }
@@ -44,29 +44,20 @@
   .plate.in { animation: rise .3s ease-out; }
   .plate b { font: 700 1.3rem/1.2 var(--serif); overflow-wrap: anywhere; } .plate .dim { font-size: .9rem; }
   .plate.calm { border-color: var(--line); background: var(--panel); }
-  .dicebox { display: grid; gap: 8px; justify-items: center; border: 1px solid var(--line); border-radius: var(--r); padding: 10px 10px 12px;
-    background: radial-gradient(ellipse at 50% 0, #2c1d10, var(--panel) 72%); }
-  .dicerow { display: flex; flex-wrap: wrap; gap: 14px 18px; justify-content: center; align-items: flex-end; min-height: 118px; padding-top: 22px; }
-  .dieslot { display: grid; justify-items: center; gap: 7px; min-width: 84px; }
-  .die { position: relative; width: 78px; height: 78px; color: var(--c); transition: opacity .3s, filter .3s; }
-  .die svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  .die b { position: absolute; left: 0; right: 0; top: 27px; text-align: center; font: 800 1.55rem/1 var(--serif); color: var(--text); text-shadow: 0 1px 0 #000, 0 0 6px #000;
-    font-variant-numeric: tabular-nums; }
-  .die.tumble { animation: tumble .9s cubic-bezier(.35,.1,.45,1) infinite; }
-  .die.pop { animation: land .32s ease-out 1; }
-  .die.win { filter: drop-shadow(0 0 9px var(--c)); } .die.lose { opacity: .4; }
-  /* Pre-rendered dice (art/dice): 40 frames in an 8 x 5 sheet, and over it the same sheet with the rolled number on the face that ends on top. */
-  .die.art { width: 84px; height: 84px; animation: none; } .die.art b { opacity: 0; }
-  .die.art i { position: absolute; width: 164px; height: 164px; left: -14px; top: -57px; pointer-events: none; }
-  .die.art .diebody { background: url(icon/dice/a.png) 100% 100% / 800% 500%; } .die.art.vb .diebody { background-image: url(icon/dice/b.png); }
-  .die.art .num { background: 100% 100% / 800% 500%; }
-  .die.art.tumble .diebody, .die.art.tumble .num { animation: diceroll 2.6s step-end 1; }   /* keyframes made in loadDice */
-  .die.art.pop::after { content: ''; position: absolute; inset: -50px; border-radius: 50%; background: radial-gradient(circle, #fff2cc, transparent 65%); animation: flash .5s ease-out both; pointer-events: none; }
-  .pop + .rolled { animation: slam .4s cubic-bezier(.2, 1.6, .4, 1) 1; }
-  @keyframes flash { from { opacity: 1; transform: scale(.3); } to { opacity: 0; transform: scale(1.5); } }
-  @keyframes slam { from { transform: scale(3); opacity: 0; } }
-  .die.art.win { filter: none; }
-  .die.art.win::before { content: ''; position: absolute; inset: -20px; border-radius: 50%; background: radial-gradient(circle, var(--c), transparent 68%); opacity: .55; }
+  .dicebox { display: grid; gap: 8px; justify-items: center; border: 1px solid var(--line); border-radius: var(--r); padding: 10px 10px 12px; background: var(--panel); }
+  /* The dice (script/dice.js): a row of equal slots, at most four across, every die on one line with its number and its
+     player's name centred under it. All sizes are fixed, so nothing moves when a die lands or a tie round starts. */
+  .dicerow { display: grid; gap: 14px 4px; justify-content: center; padding-top: 34px; }
+  .dieslot { display: grid; justify-items: center; align-content: start; gap: 5px; min-width: 0; }
+  .dieslot .sb { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .die { position: relative; border-radius: 50%; color: var(--c); }
+  .die b { display: none; }   /* the number as text, for the checks; the die's own face shows it */
+  .die .diec { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; transition: opacity .3s; }
+  .die.lying .diec { opacity: .6; } .die.out .diec, .die.lose .diec { opacity: .45; }
+  /* The winner: one crisp ring in the player's colour. No glow. */
+  .die.win::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid var(--c); pointer-events: none; }
+  .rolled { height: 1.5rem; font: 800 1.3rem/1.5rem var(--serif); font-variant-numeric: tabular-nums; color: var(--text); }
+  .win + .rolled { color: var(--c); } .lose + .rolled, .out + .rolled { opacity: .5; }
   img.fx { height: 1.35em; width: auto; vertical-align: -.3em; margin: 0 1px; }
   .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .seg button { padding: 8px 4px; min-width: 0; } .seg .on { outline: 2px solid var(--text); }
   .wallet { display: flex; flex-wrap: wrap; gap: 6px 14px; }
@@ -91,6 +82,9 @@
   .agrid b { font: 700 1rem var(--serif); color: #e6d3ad; } .agrid .can { border-color: #c9a45c; } .agrid .can .ic { filter: drop-shadow(0 0 6px #e8b95a); } .agrid .lock .ic { filter: grayscale(1) brightness(.6); } .agrid .dim { font-size: .85rem; }
   .embark { text-align: center; margin: 4px 0 12px; } .embark p { margin: 8px 0 0; } .embark b { color: var(--warn); font: 700 1.1rem var(--serif); }
   #candles::before { border-color: #57504a #c9a45c #c9a45c #57504a; }
+  /* like the game's: the candles' picture above, the count under it, both inside the diamond; the word is for screen readers only */
+  #candles { width: 76px; height: 76px; } #candles .coin { display: flex; flex-direction: column-reverse; align-items: center; gap: 1px; font: 700 1rem/1 var(--serif); color: #c9a45c; }
+  #candles .coin img { height: 26px; margin: 0; vertical-align: 0; } #candles .cw { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .atabs { position: sticky; top: calc(var(--tab-h) + 6px); z-index: 10; display: flex; gap: 2px; margin: 0 -10px; padding: 4px 6px; background: var(--bg); border-bottom: 1px solid #3a2f26; }
   .atabs button { flex: 1 1 0; min-width: 0; min-height: 50px; padding: 0; background: transparent; border: 0; border-bottom: 3px solid transparent; border-radius: 0; opacity: .55; display: grid; place-items: center; }
   .atabs button.on { opacity: 1; border-color: #e8b95a; } .atabs .ic { width: 38px; height: 38px; border: 0; background: transparent; } .atabs .can .ic { filter: drop-shadow(0 0 5px #e8b95a); }
@@ -131,9 +125,6 @@
   .places button.small { font-size: .76rem; } .places .on { outline: 2px solid var(--text); }
   .offer { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; margin-bottom: 8px; } .offer > span { flex: 1; min-width: 0; display: grid; } .offer > b { white-space: nowrap; } .offer > .ic { flex: 0 0 44px; width: 44px; height: 44px; }
   .sk1 { display: grid; gap: 2px; width: 100%; text-align: left; margin-bottom: 6px; } .sk1.on { outline: 1px solid var(--text); }
-  @keyframes tumble { 0% { transform: translateY(0) rotate(0); } 28% { transform: translateY(-24px) rotate(150deg); } 52% { transform: translateY(0) rotate(235deg); }
-    74% { transform: translateY(-9px) rotate(315deg); } 100% { transform: translateY(0) rotate(360deg); } }
-  @keyframes land { 0% { transform: scale(1.22) rotate(-9deg); } 60% { transform: scale(.96) rotate(2deg); } 100% { transform: none; } }
   .dstatus { font: 700 1.1rem/1.25 var(--serif); text-align: center; min-height: 1.4em; overflow-wrap: anywhere; }
   .readybtn { min-height: 72px; font: 700 1.4rem var(--serif); }
   .holdwrap { display: grid; justify-items: center; gap: 10px; padding: 22px 0 2px; } #setout h2 { margin: 18px 0 8px; }

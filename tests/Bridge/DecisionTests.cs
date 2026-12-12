@@ -186,9 +186,13 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal("rolling", d.GetProperty("state").GetString());   // round one in the air: a tie, nothing decided yet
             Assert.Equal(System.Text.Json.JsonValueKind.Null, d.GetProperty("result").ValueKind);
             Assert.Equal(new[] { "1:7", "2:7" }, d.GetProperty("dice")[0].GetProperty("rolls").EnumerateArray().Select(x => x.GetProperty("seat").GetInt32() + ":" + x.GetProperty("value").GetInt32()));
+            // Every thrown die says how long ago it was thrown, so each phone shows the same moment of the same tumble.
+            Assert.All(d.GetProperty("dice")[0].GetProperty("rolls").EnumerateArray(), x => Assert.Equal(0, x.GetProperty("ago").GetInt64()));
+            Assert.Equal(d.GetProperty("id").GetString(), r.Hub.RollingDice().Key);   // the Shared Screen throws from the same key as the phones
             for (int i = 0; i < 25; i++) r.Step(200);              // 5 s: it landed and paused; the dice wait for the tied players
             d = D(r);
             Assert.Equal("roll", d.GetProperty("state").GetString());
+            Assert.All(d.GetProperty("dice")[0].GetProperty("rolls").EnumerateArray(), x => Assert.True(x.GetProperty("ago").GetInt64() >= HostDice.TumbleMs));   // a phone that wakes now finds them at rest
             Assert.Equal(new[] { 1, 2 }, d.GetProperty("tied").EnumerateArray().Select(x => x.GetInt32()));
             for (int i = 0; i < 50; i++) r.Step(200);              // 10 s more: nothing re-rolls by itself
             Assert.Equal("roll", State(r));
@@ -203,6 +207,8 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal("0", res.GetProperty("option").GetString());
             var rounds = res.GetProperty("dice").EnumerateArray().ToList();
             Assert.Equal(2, rounds.Count);
+            Assert.All(rounds[0].GetProperty("rolls").EnumerateArray(), x => Assert.True(x.GetProperty("ago").GetInt64() >= HostDice.TumbleMs));
+            Assert.All(rounds[1].GetProperty("rolls").EnumerateArray(), x => Assert.Equal(0, x.GetProperty("ago").GetInt64()));
             Assert.Equal(new[] { "1:7", "2:7" }, rounds[0].GetProperty("rolls").EnumerateArray().Select(x => x.GetProperty("seat").GetInt32() + ":" + x.GetProperty("value").GetInt32()));
             Assert.Equal(new[] { "1:14", "2:9" }, rounds[1].GetProperty("rolls").EnumerateArray().Select(x => x.GetProperty("seat").GetInt32() + ":" + x.GetProperty("value").GetInt32()));
 

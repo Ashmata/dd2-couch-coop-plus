@@ -210,10 +210,11 @@ def run(t):
     ctl(tell=json.dumps(inn_roll))
     check("inn dice: the Roll card shows on the Inn's first page, where everyone arrives", until("__t.scr() === 'place' && !!document.getElementById('rolldice')", 4000),
           cdp.js("[__t.scr(), !!document.getElementById('rolldice')]"))
-    # Four players: the dice wrap onto a second row instead of running off a 360 px phone (review 2026-12-11).
+    # Four players: four dice stand in one row on a 360 px phone, a little smaller than two or three do.
     t.viewport(360, 640, True)
     dice = cdp.js("__t.q('#rollcard .dieslot').map(x => { const r = x.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top)]; })")
-    check("inn dice: four dice fit a 360 px phone, wrapped onto two rows", len(dice) == 4 and all(l >= 0 and r <= 360 for l, r, _ in dice) and len({top for _, _, top in dice}) == 2, dice)
+    check("inn dice: four dice fit a 360 px phone in one row, each a numbered die lying unthrown", len(dice) == 4 and all(l >= 0 and r <= 360 for l, r, _ in dice) and len({top for _, _, top in dice}) == 1
+          and [x["cls"] for x in cdp.js("__t.dies('#rollcard')")] == ["die lying"] * 4 and [x["pose"] for x in cdp.js("__t.dies('#rollcard')")] == [cdp.js("dd2dice.lying('inn|%d')" % n) for n in (1, 2, 3, 4)], dice)
     metrics("inn roll card with four dice")
     t.shot("controller-phone-four-dice.png")
     before = len(log()["other"])

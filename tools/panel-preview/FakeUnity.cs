@@ -10,6 +10,34 @@ using Wpf = System.Windows.Media;
 namespace UnityEngine
 {
     public struct Vector2 { public float x, y; public Vector2(float a, float b) { x = a; y = b; } public static Vector2 zero { get { return new Vector2(); } } }
+    public struct Vector3 { public float x, y, z; public Vector3(float a, float b, float c) { x = a; y = b; z = c; } }
+    /// <summary>Only the 2D part the panel uses: x' = m00 x + m01 y + m03, y' = m10 x + m11 y + m13.</summary>
+    public struct Matrix4x4
+    {
+        public float m00, m01, m03, m10, m11, m13;
+        public static Matrix4x4 identity { get { return new Matrix4x4 { m00 = 1f, m11 = 1f }; } }
+        public static Matrix4x4 Scale(Vector3 v) { return new Matrix4x4 { m00 = v.x, m11 = v.y }; }
+        public static Matrix4x4 operator *(Matrix4x4 a, Matrix4x4 b)
+        {
+            return new Matrix4x4 { m00 = a.m00 * b.m00 + a.m01 * b.m10, m01 = a.m00 * b.m01 + a.m01 * b.m11, m03 = a.m00 * b.m03 + a.m01 * b.m13 + a.m03,
+                                   m10 = a.m10 * b.m00 + a.m11 * b.m10, m11 = a.m10 * b.m01 + a.m11 * b.m11, m13 = a.m10 * b.m03 + a.m11 * b.m13 + a.m13 };
+        }
+    }
+    public static class ImageConversion
+    {
+        public static bool LoadImage(Texture2D t, byte[] data, bool markNonReadable)
+        {
+            var b = new FormatConvertedBitmap(BitmapFrame.Create(new System.IO.MemoryStream(data), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad), PixelFormats.Bgra32, null, 0);
+            int w = b.PixelWidth, h = b.PixelHeight;
+            var raw = new byte[w * h * 4];
+            b.CopyPixels(raw, w * 4, 0);
+            var px = new Color32[w * h];
+            for (int i = 0; i < px.Length; i++) px[(h - 1 - i / w) * w + i % w] = new Color32(raw[i * 4 + 2], raw[i * 4 + 1], raw[i * 4], raw[i * 4 + 3]);
+            t.width = w; t.height = h;
+            t.SetPixels32(px);
+            return true;
+        }
+    }
     public struct Rect
     {
         public float x, y, width, height;
@@ -52,7 +80,7 @@ namespace UnityEngine
     public sealed class Event { public static Event current = new Event(); public EventType type; public Vector2 mousePosition = new Vector2(-999f, -999f); public void Use() { } }
     public sealed class ExitGUIException : Exception { }
     public enum HideFlags { HideAndDontSave }
-    public enum FilterMode { Point, Bilinear }
+    public enum FilterMode { Point, Bilinear, Trilinear }
     public enum TextureWrapMode { Repeat, Clamp }
     public enum TextureFormat { RGBA32 }
     public enum ScaleMode { ScaleToFit }
@@ -86,6 +114,24 @@ namespace UnityEngine
         public Texture2D(int w, int h, TextureFormat f, bool mip) { width = w; height = h; }
         public void SetPixels32(Color32[] px) { Px = px; }
         public void Apply(bool a, bool b) { }
+        private readonly Dictionary<string, BitmapSource> _parts = new Dictionary<string, BitmapSource>();
+        public BitmapSource Part(Rect uv, Color c)
+        {
+            int x0 = Mathf.RoundToInt(uv.x * width), w = Mathf.RoundToInt(uv.width * width), h = Mathf.RoundToInt(uv.height * height), y0 = height - Mathf.RoundToInt(uv.y * height) - h;
+            byte r = (byte)(255 * Mathf.Clamp01(c.r)), g = (byte)(255 * Mathf.Clamp01(c.g)), b = (byte)(255 * Mathf.Clamp01(c.b)), a = (byte)(255 * Mathf.Clamp01(c.a));
+            string key = x0 + "," + y0 + "," + w + "," + h + "," + r + "," + g + "," + b + "," + a;
+            BitmapSource s;
+            if (_parts.TryGetValue(key, out s)) return s;
+            var raw = new byte[w * h * 4];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    Color32 p = Px[(height - 1 - (y0 + y)) * width + x0 + x];
+                    int i = (y * w + x) * 4;
+                    raw[i] = (byte)(p.b * b / 255); raw[i + 1] = (byte)(p.g * g / 255); raw[i + 2] = (byte)(p.r * r / 255); raw[i + 3] = (byte)(p.a * a / 255);
+                }
+            return _parts[key] = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, raw, w * 4);
+        }
         public BitmapSource Tinted(Color c)
         {
             byte r = (byte)(255 * Mathf.Clamp01(c.r)), g = (byte)(255 * Mathf.Clamp01(c.g)), b = (byte)(255 * Mathf.Clamp01(c.b)), a = (byte)(255 * Mathf.Clamp01(c.a));
@@ -138,7 +184,21 @@ namespace UnityEngine
 
         private static System.Windows.Rect R(Rect r) { return new System.Windows.Rect(r.x, r.y, Math.Max(0f, r.width), Math.Max(0f, r.height)); }
         private static bool Painting { get { return Event.current.type == EventType.Repaint; } }
-        public static void DrawTexture(Rect r, Texture2D t) { if (Painting && t != null) To.DrawImage(t.Tinted(color), R(r)); }
+        /// <summary>As Unity's: every rectangle drawn goes through it. Only the texture calls below honour it here.</summary>
+        public static Matrix4x4 matrix = Matrix4x4.identity;
+        private static void Turned(Action draw)
+        {
+            To.PushTransform(new MatrixTransform(matrix.m00, matrix.m10, matrix.m01, matrix.m11, matrix.m03, matrix.m13));
+            draw();
+            To.Pop();
+        }
+        public static void DrawTexture(Rect r, Texture2D t) { if (Painting && t != null) Turned(() => To.DrawImage(t.Tinted(color), R(r))); }
+        /// <summary>A part of the picture (uv: 0..1, from the bottom left as in Unity), tinted by GUI.color.</summary>
+        public static void DrawTextureWithTexCoords(Rect r, Texture2D t, Rect uv)
+        {
+            if (!Painting || t == null) return;
+            Turned(() => To.DrawImage(t.Part(uv, color), R(r)));
+        }
         public static void DrawTexture(Rect r, Texture2D t, ScaleMode m, bool blend)
         {
             float k = Math.Min(r.width / t.width, r.height / t.height);
@@ -174,6 +234,7 @@ namespace UnityEngine
             To.Pop();
         }
         public static bool Button(Rect r, GUIContent c, GUIStyle s) { return false; }
+        public static bool Button(Rect r, string text, GUIStyle s) { Label(r, text, s); return false; }
         public static string TextField(Rect r, string text, int max, GUIStyle s) { Box(r, null, s); Label(r, text, s); return text; }
         public static void SetNextControlName(string n) { }
         public static string GetNameOfFocusedControl() { return ""; }

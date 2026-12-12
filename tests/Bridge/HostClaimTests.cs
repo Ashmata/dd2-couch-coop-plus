@@ -206,7 +206,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.NotEqual(HostFlow.QrTitle(QrLink.Watch), HostFlow.QrTitle(QrLink.Host));
             // "Works once" is said once, by the countdown under the code, not twice.
             Assert.DoesNotContain("Works once", HostFlow.QrAbout(QrLink.Host));
-            Assert.StartsWith("Works once, for 2:00 more.", HostFlow.HostLeft(120000));
+            Assert.StartsWith("Works once, for 5:00 more.", HostFlow.HostLeft(CoopHub.HostClaimMs));
             Assert.Contains("never send it", HostFlow.QrAbout(QrLink.Host));
         }
 

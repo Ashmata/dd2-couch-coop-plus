@@ -107,7 +107,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             string link = m.WatchUrl ?? m.RemoteUrl, plain = r == null || r.Pin == null ? null : r.Pin.Replace(" ", "");
             string invite = HostFlow.InviteText(link, plain);
             List<GuideStep> steps = HostFlow.AwayGuide(on, _inviteShown || HostFlow.InviteCopied(_inviteCopied, invite), waiting, joined, sharing, _skipShare);
-            if (!steps.Exists(x => x.Current)) y = Say(0f, y, Wide, "All done. For another player, reopen step 3.", t.PanelGood) + 10f;
+            if (!steps.Exists(x => x.Current)) y = Say(0f, y, Wide, "All done. For another player, send them the invite in step 3.", t.PanelGood) + 10f;
             for (int i = 0; i < steps.Count; i++)
             {
                 GuideStep s = steps[i];
@@ -178,7 +178,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         /// </summary>
         private float Step(PanelTheme t, float y, int n, GuideStep s, string pin, System.Func<float, float> body)
         {
-            bool open = s.Current || s.Done && _open == s.Kind;
+            bool open = s.Current || s.KeepOpen || s.Done && _open == s.Kind;
             if (s.Done && !open)
             {
                 D.Tex(new Rect(10f, y + 4f, 22f, 22f), t.Tex(PanelPixels.CheckOn), Color.white);

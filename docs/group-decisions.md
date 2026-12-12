@@ -47,7 +47,8 @@ Status: design, from Ashmata's feedback after the fourth test session (2026-12-0
 - When everyone agrees, the card pulses once and the screen says "Agreed" and returns to the game.
 
 **Dice roll** (only when picks differ):
-- The two options in dispute stay on screen. Each player gets a die in their colour; they tumble for about a second and land. Highest wins; the winning card lights up; after a tie the tied players press "Roll again" on their phones (or the host on the Shared Screen when tied). The die of a player who is away is thrown by the host only: "Roll for Quinn" on the Shared Screen and on the host's phone.
+- The two options in dispute stay on screen. Each player gets one real twenty-sided die: every face carries its number, it is thrown, tumbles for 2.6 s and comes to rest with the rolled value's own face on top, upright, with the number also written under it. The dice stand in one row in seat order and keep their places for the whole roll. Highest wins: the winning die gets a crisp ring in the player's colour, the winning card lights up, the others dim. After a tie the tied players press "Roll again" on their phones (or the host on the Shared Screen when tied), and only the tied dice are thrown again. The die of a player who is away is thrown by the host only: "Roll for Quinn" on the Shared Screen and on the host's phone; until then it lies unthrown on a corner, dimmed.
+- Every phone and the Shared Screen show the same throw of the same die: the same tumble, the same moment as far as the network allows, the same resting die (see "How the dice are drawn").
 - Text for screen readers and reduced-motion: "You rolled 14, Quinn rolled 9. Your road wins."
 - The same roll shows in a banner on the Shared Screen.
 
@@ -90,7 +91,7 @@ A banner at the top centre: the question, a badge per player with a tick or ring
 }
 ```
 - `shape`: `vote` or `ready`. `state`: `open`, `rolling`, `resolved`, `cancelled`.
-- `result` when resolved: `{ "option": "0", "how": "agreed" | "dice" | "single" | "host", "winnerSeat": 1, "dice": [ { "rolls": [ { "seat": 1, "value": 14 }, { "seat": 2, "value": 9 } ] } ] }`.
+- `result` when resolved: `{ "option": "0", "how": "agreed" | "dice" | "single" | "host", "winnerSeat": 1, "dice": [ { "rolls": [ { "seat": 1, "value": 14, "ago": 300 }, { "seat": 2, "value": 9, "ago": 300 } ] } ] }`. `ago` is how many ms ago that die was thrown when the view was made (also on the dice of `decision.dice` while the state is `roll` or `rolling`): the phone starts the tumble that far in, and shows the die at rest when it is 2600 or more.
 - For `ready`: `"ready": [1]`, `"canDecline": true|false`, `"hold": true|false`, `"button": "Rest"`, and on cancel `"declinedBy": 2`.
 - Controller to server: `vote { id, v, decision, option }`, `ready { id, v, decision, ready: true|false }`, `decline { id, v, decision }`, and `propose { id, kind: "retreat" | "rest" | "done" }` to start a ready check from the phone.
 
@@ -163,7 +164,20 @@ Differences from the design text and open ends:
 
 ## Dice on the Shared Screen (Ashmata, 2026-12-06)
 
-When picks differ, the dice roll on the game screen and the phones together, and **the game acts only after they have landed**: drum roll while they tumble (2 s, slowing down), 0.6 s of suspense, the game's critical-hit sound and a flash as the numbers appear, then 3.5 s on the result (1.5 s between tied rounds). Until then the coach hold is refreshed and native clicks are swallowed. If the moment disappears meanwhile (the coach passed the fork), nothing is done and a notice says why. If the guest leaves mid-roll, the result still counts. Code: `HostDice`, `DiceOverlay`, `DecisionDirector.Handle` / `CarryOut`, `Session.KeepParty`.
+When picks differ, the dice roll on the game screen and the phones together, and **the game acts only after they have landed**: drum roll while they tumble (2.6 s, slowing down), the game's critical-hit sound as they land (no flash), 0.6 s of suspense before the winner is ringed and named, then 3.5 s on the result (1.5 s between tied rounds). Until then the coach hold is refreshed and native clicks are swallowed. If the moment disappears meanwhile (the coach passed the fork), nothing is done and a notice says why. If the guest leaves mid-roll, the result still counts. Code: `HostDice`, `DiceTrack`, `DiceOverlay`, `DecisionDirector.Handle` / `CarryOut`, `Session.KeepParty`.
+
+### How the dice are drawn (2026-12-11)
+
+One real d20 per player, drawn live on both screens from the same recipe; nothing is pre-recorded and no number is laid over a blank face afterwards.
+
+- **The die.** A regular icosahedron numbered like common twenty-sided dice: opposite faces add up to 21, 20 is surrounded by 2, 8 and 14, 6 and 9 are underlined. One table says which number is on which face and which way its numeral points (`art/dice/d20_layout.py`); the bake, the page (`D20_FACES` in `script/dice.js`) and the plugin (`DiceTrack.FaceCorners`) all carry it.
+- **The art.** `art/dice/bake_dice.py` (Blender) builds the die in aged bone with ink in the edges and each numeral cut and inked into its face, photographs every face straight on, and packs the twenty pictures into one sheet: `Web/page/assets/dice-faces.webp` for the page (40 KB) and `Coop/Panel/dice/faces.png` for the Shared Screen (681 KB; Unity cannot read WebP). Original art, nothing from the game.
+- **Drawing.** Each face that looks at the viewer is its picture sheared onto its triangle (the view is straight down onto the table, so this is exact), darkened by how far the face is turned from the candle at the upper left. The page does this on a canvas (`drawDie`), the Shared Screen with `GUI.matrix` and `GUI.DrawTextureWithTexCoords` (`DiceOverlay.DrawDie`). Under the die lies a plain dark shadow. No glow, flash or halo anywhere: the winner gets one crisp ring in the player's colour, the others dim.
+- **The throw.** Everything about a die's throw comes from its key, `decision id | round | seat | value` ("d12|0|2|17"; the Inn's roll uses "inn"): where it comes from, how far, how it spins and bounces. `DiceTrack.Make` / `At` and `diceThrow` / `dicePose` are the same sums line for line, with the same small random-number routine seeded from the key, and never use the clock or the device's own randomness. The die ends squarely on the rolled value: that face toward the viewer, numeral upright, in the middle of its slot. `tests/Bridge/DiceTrackTests.cs` and `tools/controller-mock/page_checks_decisions.py` hold the same list of poses, and both must give exactly those lines.
+- **In step.** The Shared Screen plays a die from the moment it was thrown (`HostDice.Die.CastMs`); the host sends `ago` with every thrown die and each phone starts the same tumble that far in. A phone that joins or wakes after the tumble shows the die at rest.
+- **Places.** One row in seat order on both screens; every die keeps its slot for the whole roll. A die not thrown yet lies on a corner (five faces round a point, no number on top), dimmed. After a tie only the tied dice are thrown again; the others stay where they landed, dimmed.
+- **Less motion** (the phone's setting or the page's switch; `PanelSettings.ReducedMotion` on the Shared Screen): no tumble, the die lies at rest on its value at once.
+- **Preview pictures:** `docs/design/reference/dice-2026-12-11/` (phone: `tools/controller-mock/dice_shots.py`; Shared Screen: `dice-01` to `dice-08` in `tools/panel-preview`).
 
 ## No dead ends (review of 2026-12-08)
 
