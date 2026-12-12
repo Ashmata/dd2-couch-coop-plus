@@ -26,12 +26,15 @@
     <Compile Include="..\..\src\Plugin\Coop\PcRemote.cs" Link="Linked\PcRemote.cs" />
     <Compile Include="..\..\src\Plugin\Coop\CodeDoor.cs" Link="Linked\CodeDoor.cs" />
     <Compile Include="..\..\src\Plugin\Coop\ShareBrowser.cs" Link="Linked\ShareBrowser.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\ShareTitle.cs" Link="Linked\ShareTitle.cs" />
     <Compile Include="..\..\src\Plugin\Adapter\CombatDetail\CombatDetailModels.cs" Link="Linked\CombatDetailModels.cs" />
     <Compile Include="..\..\src\Plugin\Coop\CoopView.cs" Link="Linked\CoopView.cs" />
     <Compile Include="..\..\src\Plugin\Coop\CoopHub.cs" Link="Linked\CoopHub.cs" />
     <Compile Include="..\..\src\Plugin\Coop\Hub\*.cs" Link="Linked\Hub\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Plugin\Coop\Screens\*.cs" Link="Linked\Screens\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Plugin\Coop\Decisions\*.cs" Link="Linked\Decisions\%(Filename)%(Extension)" />
+    <!-- The plain words for group-vote controls the guard could not hook (the guard itself needs game DLLs). -->
+    <Compile Include="..\..\src\Plugin\InputGuard\VoteGaps.cs" Link="Linked\VoteGaps.cs" />
     <Compile Include="..\..\src\Plugin\Adapter\Journey\JourneySnapshot.cs" Link="Linked\JourneySnapshot.cs" />
     <Compile Include="..\..\src\Plugin\Adapter\CombatSnapshot.cs" Link="Linked\CombatSnapshot.cs" />
     <Compile Include="..\..\src\Plugin\Adapter\Party\PartySnapshot.cs" Link="Linked\PartySnapshot.cs" />
@@ -45,9 +48,13 @@
     <!-- The host panel's "Remote play" section: the Unity-free presenter, the remote library's status types it reads, and the QR encoder for the link-length check. -->
     <Compile Include="..\..\src\Plugin\Coop\Panel\RemotePanelPresenter.cs" Link="Linked\RemotePanelPresenter.cs" />
     <Compile Include="..\..\src\Plugin\Coop\Panel\HostFlow.cs" Link="Linked\HostFlow.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\Panel\HomeAddresses.cs" Link="Linked\HomeAddresses.cs" />
     <!-- The ping line under the shared-screen banner: when it shows and how it fades (the drawing itself needs Unity). -->
     <Compile Include="..\..\src\Plugin\Coop\Panel\PingFade.cs" Link="Linked\PingFade.cs" />
     <Compile Include="..\..\src\Plugin\Remote\**\*.cs" Link="Linked\Remote\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Plugin\Qr\*.cs" Link="Linked\Qr\%(Filename)%(Extension)" />
+    <!-- Updates: the game-free check, download and install rules. -->
+    <Compile Include="..\..\src\Plugin\Coop\Update\Updater.cs" Link="Linked\Update\Updater.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\Update\UpdateText.cs" Link="Linked\Update\UpdateText.cs" />
   </ItemGroup>
 </Project>

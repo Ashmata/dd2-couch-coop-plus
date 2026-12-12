@@ -2,7 +2,15 @@
   const seatCls = n => 's' + ((((n - 1) % 8) + 8) % 8 + 1);
   const seatInfo = n => view.seats.find(x => x.seat === n) || null;
   const seatName = n => { if (n === view.you.seat) return 'You'; const x = seatInfo(n); return (x && x.name) || 'Seat ' + n; };
-  const seatHere = n => { const x = seatInfo(n); return !x || x.state === 'connected'; };
+  const seatHere = n => { const x = seatInfo(n); return n === view.you.seat || !x || x.state === 'connected'; };
+  // Who is being waited for, always by name. The host waits for a phone that has gone quiet (in a pocket, behind
+  // another app), so it is named too, with a hint at why nothing is coming from it.
+  const ASLEEP = '(phone asleep?)';
+  // A vote waits for an away player until they are back or the host acts. Said under the names, so nobody wonders.
+  const AWAY_HOLDS = () => view.you.isHost ? 'The vote waits until they are back, or until you press Play for Them or Remove.'
+    : 'The vote waits until they are back, or until the host presses Play for Them or Remove in the F8 panel.';
+  const waitName = (n, you) => (you && n === view.you.seat ? you : seatName(n)) + (seatHere(n) ? '' : ' ' + ASLEEP);
+  const waitPill = n => seatHere(n) ? seatPill(n) : [seatPill(n, '', ' off'), h('span', { class: 'asleep' }, ASLEEP)];
   const seatPill = (n, mark, extra) => h('span', { class: 'sb ' + seatCls(n) + (extra || '') }, h('b', null, n), (mark ? mark + ' ' : '') + seatName(n));
   const reducedMotion = () => calm();   // the phone's setting, or "Less motion" in Settings (comfort settings)
   const decDone = [];          // ids already shown to the end: never shown (or rolled) again
@@ -172,21 +180,34 @@
     if (d && decDone.indexOf(d.id) >= 0) d = null;
     let s = ui.dec;
     if (!d) {
-      // Gone from the view. A result plate ends with it; dice that are rolling or have just landed are allowed to finish.
-      if (s && !(s.roll && (s.roll.rounds || s.endAt))) endDecision(s.id, !s.endAt);   // withdrawn while open: it may come back
+      // Gone from the view. A result plate ends with it; dice in the air or just landed are allowed to finish. Dice that
+      // wait for a press are over: the phone missed the few seconds in which the settled decision was still sent.
+      if (!s) return;
+      const r = s.roll;
+      if (r && (s.endAt || r.rounds && !r.waiting)) s.gone = true;
+      else endDecision(s.id, !s.endAt);   // withdrawn while open: it may come back
       return;
     }
-    if (!s || s.id !== d.id) {
+    const isNew = !s || s.id !== d.id;
+    if (isNew) {
       if (s) endDecision(s.id);
       s = ui.dec = { id: d.id, d, want: null, queue: null, readyWant: null, roll: null, endAt: 0, armed: 0, hint: false, popped: '' };
-      ui.dbanner = '';
+      ui.dbanner = ''; hold.hint = false; hold.armed = 0;
       if (d.state === 'open') {
         say((d.shape === 'ready' ? 'Ready check: ' : 'Decision: ') + (d.title || 'the party has to choose'));
         buzz(30);
       }
     }
-    if (d.state === 'roll' && s.d.state !== 'roll' || d.state === 'roll' && !s.told) { s.told = true; say('The picks differ. Anyone can roll the dice.'); buzz(30); }
-    s.d = d;
+    // A player was removed mid-roll and the dice came out again, or the others now agree: what was thrown is void.
+    if (s.roll && (d.state === 'roll' && !d.rolled.length || d.state === 'resolved' && !(d.result && d.result.how === 'dice'))) { clearTimeout(s.roll.timer); s.roll = null; s.told = null; }
+    const toldKey = d.rolled.length + (d.part ? 'p' : '') + ':' + d.held.join(',');
+    if (d.state === 'roll' && s.told !== toldKey) {
+      s.told = toldKey;
+      const me = view.you.seat, others = d.tied.filter(n => n !== me), wait = d.held.length ? ' The dice wait for ' + d.held.map(seatName).join(' and ') + '.' : '';
+      say((!d.rolled.length ? 'The picks differ. Anyone can roll the dice.' : d.part ? '' : d.tied.indexOf(me) >= 0 ? 'Tie! Roll again.' : 'Tie! ' + others.map(seatName).join(' and ') + ' roll again.') + wait);
+      buzz(30);
+    }
+    s.d = d; s.gone = false;
     loadDice();
     const me = view.you.seat;
     if (s.want !== null && d.yourPick === s.want && !s.queue) s.want = null;
@@ -194,24 +215,31 @@
     if (d.state !== 'open') { s.want = null; s.queue = null; s.readyWant = null; }
     const res = d.result, dice = res && res.how === 'dice' && res.dice.length ? res.dice : null;
     if (d.state === 'rolling' && !s.roll) startRoll(s);
+    // A tie round thrown or waiting (one round per press, play test 2026-12-10): the rounds so far, landed in place after a reload.
+    // Seen for the first time while it waits for a press (a reload): the dice lie there. Otherwise they are thrown before our eyes.
+    if ((d.state === 'rolling' || d.state === 'roll') && d.rolled.length) { if (!s.roll) startRoll(s, d.state === 'roll' && isNew); feedRoll(s, d.rolled); }
     if (d.state === 'resolved' || d.state === 'cancelled') {
       if (dice) { if (!s.roll) startRoll(s); feedRoll(s, dice); }
       else if (!s.endAt) {
         lingerThenEnd(s);
         const t = plateText(s);
-        say(t[0] + (t[1] ? ': ' + t[1] : '') + '.');
+        say(t[0] + (t[1] ? ': ' + t[1] : '') + '.' + (t[2] ? ' ' + t[2] : ''));
       }
     }
   }
+  // The party settled it, but the game would not do it: the host's words say why ("The game refused: ... The host decides
+  // on the Shared Screen."). A host that marks it (refused: true) is believed as well.
+  const refusal = r => r && (r.refused || /^The game refused/i.test(r.text)) ? r.text.replace(/^The game refused:\s*/i, '') || 'The host decides on the Shared Screen.' : '';
   function optLabel(d, id) { const o = d.options.find(x => x.id === id); return o ? o.label : ''; }
   function plateText(s) {
     const d = s.d, r = d.result, me = view.you.seat;
     if (d.shape === 'ready') {
-      if (d.state === 'cancelled') return [(d.declinedBy === me ? 'You' : d.declinedBy !== null ? seatName(d.declinedBy) : 'Someone') + ' said no', 'Carrying on'];
+      if (d.state === 'cancelled') return d.declinedBy !== null ? [(d.declinedBy === me ? 'You' : seatName(d.declinedBy)) + ' said no', 'Carrying on'] : ['Called off', 'Carrying on', d.why];
       return ['Everyone is ready', d.button || ''];
     }
-    if (d.state === 'cancelled' || !r) return ['Decision called off', ''];
-    const label = optLabel(d, r.option);
+    if (d.state === 'cancelled' || !r) return ['Decision called off', '', d.why];
+    const label = optLabel(d, r.option), no = refusal(r);
+    if (no) return ['The game refused this choice', label, no];
     if (r.how === 'agreed') return ['Agreed', label];
     if (r.how === 'host') return ['Host decided', label];
     if (r.how === 'single') return [(r.winnerSeat === me || r.winnerSeat === null ? 'You' : seatName(r.winnerSeat)) + ' chose', label];
@@ -219,8 +247,11 @@
   }
 
   // ---- the dice: play once per decision, whatever views arrive meanwhile ----
-  function startRoll(s) {
-    s.roll = { rounds: null, round: 0, stage: 'tumble', t0: performance.now(), timer: 0 };
+  function startRoll(s, landed) {
+    s.roll = { rounds: null, round: 0, stage: 'tumble', t0: performance.now(), timer: 0, landed: !!landed };
+    flick();
+  }
+  function flick() {
     if (!flickTimer && !reducedMotion()) flickTimer = setInterval(() => {
       const r = ui.dec && ui.dec.roll;
       if (!r || r.stage !== 'tumble') return;
@@ -228,11 +259,35 @@
     }, 75);
   }
   function feedRoll(s, rounds) {
-    const r = s.roll;
-    if (r.rounds) return;
+    const r = s.roll, n = rounds.length;
+    // More dice of the round already showing: an away player's die, thrown by the host after the others (d.part).
+    const grown = r.rounds && n === r.rounds.length && rounds[n - 1].length > r.rounds[n - 1].length;
+    if (r.rounds && n <= r.rounds.length && !grown) return;
+    const more = !!r.rounds;
+    if (grown) {
+      const had = r.rounds[n - 1].map(x => x.seat), fresh = rounds[n - 1].map(x => x.seat).filter(q => had.indexOf(q) < 0);
+      r.rounds = rounds;
+      fresh.forEach(q => { const x = rounds[n - 1].find(y => y.seat === q); new Image().src = diceUrl(x.seat, x.value); });
+      if (r.round !== n - 1) return;                                       // an earlier round is still playing: it will get here
+      r.fresh = r.stage === 'tumble' ? (r.fresh ? r.fresh.concat(fresh) : null) : fresh;   // dice still in the air keep tumbling
+      clearTimeout(r.timer);
+      r.waiting = false; r.stage = 'tumble'; r.t0 = performance.now();
+      flick();
+      r.timer = setTimeout(() => landRoll(s), reducedMotion() ? 0 : TUMBLE);
+      return;
+    }
     r.rounds = rounds;
     rounds.forEach(q => q.forEach(x => { new Image().src = diceUrl(x.seat, x.value); }));
-    r.timer = setTimeout(() => landRoll(s), reducedMotion() ? 0 : Math.max(250, TUMBLE - (performance.now() - r.t0)));
+    if (!more && r.landed) { r.round = rounds.length - 1; r.landed = false; landRoll(s); return; }   // a tie already lying there
+    if (!more) { r.timer = setTimeout(() => landRoll(s), reducedMotion() ? 0 : Math.max(250, TUMBLE - (performance.now() - r.t0))); return; }
+    if ((r.stage === 'tie' || r.stage === 'part') && r.waiting) nextRound(s);                       // someone rolled again
+  }
+  function nextRound(s) {
+    const r = s.roll;
+    r.waiting = false; r.fresh = null; r.round++; r.stage = 'tumble'; r.t0 = performance.now();
+    flick();
+    r.timer = setTimeout(() => landRoll(s), reducedMotion() ? 0 : TUMBLE);
+    render();
   }
   function rollWinner(s) {
     const r = s.roll, res = s.d.result, last = r.rounds[r.rounds.length - 1];
@@ -242,22 +297,27 @@
   function landRoll(s) {
     const r = s.roll;
     if (ui.dec !== s) return;
-    const last = r.round >= r.rounds.length - 1;
-    r.stage = last ? 'done' : 'tie';
+    const known = r.round >= r.rounds.length - 1, last = known && s.d.state === 'resolved';
+    r.fresh = null;
+    r.stage = last ? 'done' : known && s.d.part ? 'part' : 'tie';
+    if (known && !last) {
+      // A tie, and the next round is not thrown yet: it waits for a press from one of the tied players. Or ("part") some
+      // dice of this round still lie there: an away player's, which the host throws.
+      if (s.gone) { endDecision(s.id, true); render(); return; }   // the decision left the view meanwhile: nothing to press for
+      r.waiting = true;
+      buzz(20);
+      render();
+      return;
+    }
     buzz(last ? [60, 60, 140] : 20);
     if (last) {
       clearInterval(flickTimer); flickTimer = 0;
       const me = view ? view.you.seat : 0, rolls = r.rounds[r.round].slice().sort((a, b) => (b.seat === me) - (a.seat === me));
       const label = s.d.result ? optLabel(s.d, s.d.result.option) : '';
-      say((r.rounds.length > 1 ? 'After a tie: ' : '') + rolls.map(x => seatName(x.seat) + ' rolled ' + x.value).join(', ') + '. ' + (label ? label + ' wins.' : ''));
+      say((r.rounds.length > 1 ? 'After a tie: ' : '') + rolls.map(x => seatName(x.seat) + ' rolled ' + x.value).join(', ') + '. ' + (label ? label + ' wins.' : '') + (refusal(s.d.result) ? ' The game refused this choice. ' + refusal(s.d.result) : ''));
       lingerThenEnd(s);
     } else {
-      r.timer = setTimeout(() => {
-        if (ui.dec !== s) return;
-        r.round++; r.stage = 'tumble'; r.t0 = performance.now();
-        r.timer = setTimeout(() => landRoll(s), reducedMotion() ? 0 : TUMBLE);
-        if (!reducedMotion()) render();
-      }, TIE_PAUSE);
+      r.timer = setTimeout(() => { if (ui.dec === s) nextRound(s); }, TIE_PAUSE);
     }
     render();
   }
@@ -356,10 +416,26 @@
   }
 
   // ---- screens ----
-  function plate(top, main, id, calm) {
+  function plate(top, main, id, calm, note) {
     const s = ui.dec, fresh = s && s.popped !== id;
     if (s) s.popped = id;
-    return h('div', { class: 'plate' + (calm ? ' calm' : '') + (fresh ? ' in' : ''), id, role: 'status' }, h('span', { class: 'eyebrow' }, top), main ? h('b', null, main) : null);
+    return h('div', { class: 'plate' + (calm ? ' calm' : '') + (fresh ? ' in' : ''), id, role: 'status' }, h('span', { class: 'eyebrow' }, top), main ? h('b', null, main) : null, note ? h('span', { class: 'pnote', id: 'platewhy' }, note) : null);
+  }
+  // The marks on an option's tags: never colour alone.
+  const optTags = o => o.tags.length ? h('span', { class: 'tags' }, o.tags.map(t => h('span', { class: 'tag t-' + (t.tone === 'good' || t.tone === 'bad' ? t.tone : 'neutral') },
+    (t.tone === 'good' ? '+ ' : t.tone === 'bad' ? '! ' : '· ') + t.text))) : null;
+  // "Roll the dice" / "Roll again": says "Rolling…" and takes no second press until the dice come out (or 3 s pass).
+  const rollAsk = { key: '', at: 0, fail: false, timer: 0 };
+  function askRoll(key, m) {
+    rollAsk.key = key; rollAsk.at = Date.now(); rollAsk.fail = !send(m);
+    clearTimeout(rollAsk.timer);
+    rollAsk.timer = setTimeout(() => { if (rollAsk.key === key) { rollAsk.key = ''; render(); } }, rollAsk.fail ? 5000 : 3000);
+    render();
+  }
+  function rollBtn(key, m, label) {
+    const mine = rollAsk.key === key, busy = mine && !rollAsk.fail && Date.now() - rollAsk.at < 3000;
+    return [btn({ class: 'primary wide', id: 'rolldice', 'data-k': 'rolldice', disabled: busy, click: () => askRoll(key, m) }, busy ? 'Rolling…' : label),
+      mine && rollAsk.fail ? h('p', { class: 'why', id: 'rollfail', role: 'alert' }, 'Not connected. Try again in a moment.') : null];
   }
   function voteBody(s) {
     const d = s.d, me = view.you.seat, open = d.state === 'open', res = d.result, roll = s.roll;
@@ -392,32 +468,61 @@
           h('span', { class: 'lab' }, o.label),
           o.desc ? h('span', { class: 'odesc' }, o.desc) : null,
           feel && (o.yes.length || o.no.length) ? h('span', { class: 'feel' }, o.yes.length ? h('span', { class: 'yes' }, '▲ ' + names(o.yes)) : null, o.no.length ? h('span', { class: 'no' }, '▼ ' + names(o.no)) : null) : null,
-          o.tags.length ? h('span', { class: 'tags' }, o.tags.map(t => h('span', { class: 'tag t-' + (t.tone === 'good' || t.tone === 'bad' ? t.tone : 'neutral') },
-            (t.tone === 'good' ? '+ ' : t.tone === 'bad' ? '! ' : '· ') + t.text))) : null,
+          optTags(o),
           who.length ? h('span', { class: 'picks' }, who.map(q => seatPill(q.seat, q.seat === me ? '✓' : ''))) : null),
         open && i < 9 ? h('span', { class: 'kh', 'aria-hidden': 'true' }, i + 1) : null), () => lookOption(o.id), () => { s.peek = o.id; pick(o.id); }, () => s.peek === o.id);
     }))];
-    if (toRoll) out.push(rollCard(picks.map(q => q.seat), 'The picks differ. Highest roll wins.', () => { s.asked = send({ type: 'roll', decision: d.id }); render(); }));
+    if (toRoll && roll && roll.rounds) out.push(diceBox(s, picks), pressBox(s, picks));
+    else if (toRoll) out.push(rollCard(picks.map(q => q.seat), 'The picks differ. Highest roll wins.', d.id + ':0', { type: 'roll', decision: d.id }, d.held));
     else if (roll) out.push(diceBox(s, picks));
-    else if (settled || d.state === 'cancelled') { const t = plateText(s); out.push(plate(t[0], t[1], 'plate')); }
+    else if (settled || d.state === 'cancelled') { const t = plateText(s); out.push(plate(t[0], t[1], 'plate', false, t[2])); }
     else {
-      const waiting = d.waitingOn.filter(n => seatHere(n) && !(n === me && myPick !== null)), others = waiting.filter(n => n !== me), meToo = waiting.indexOf(me) >= 0;
+      // Everyone the vote waits for is named, an away player too: the vote does not go on without them until the host
+      // presses Play for Them or Remove (docs/group-decisions.md), and the line under the names says so.
+      const waiting = d.waitingOn.filter(n => !(n === me && myPick !== null)), others = waiting.filter(n => n !== me), meToo = waiting.indexOf(me) >= 0;
       out.push(h('div', { class: 'waitline', id: 'waitline', role: 'status' },
         !waiting.length ? 'Settling…'
           : meToo && !others.length ? (picks.length ? 'Everyone else has picked. Tap to look, hold to choose.' : 'Tap to look, hold to choose.')
-          : [h('span', { class: 'ring', 'aria-hidden': 'true' }), h('span', null, meToo ? 'Tap to look, hold to choose. Also waiting for' : 'Waiting for'), others.map(n => seatPill(n))]));
+          : [h('span', { class: 'ring', 'aria-hidden': 'true' }), h('span', null, meToo ? 'Tap to look, hold to choose. Also waiting for' : 'Waiting for'), others.map(waitPill)]));
+      if (others.some(n => !seatHere(n))) out.push(h('p', { class: 'dim waitaway', id: 'waitaway' }, AWAY_HOLDS()));
     }
     return out;
   }
-  // One press by any player is enough; the Shared Screen has the same button.
-  function rollCard(seats, why, go) {
+  // Whose dice still lie there. First throw: everyone with a pick whose die is not thrown yet; after a tie: the tied players.
+  function toThrow(d, picks) {
+    if (!d.part && d.rolled.length) return d.tied;
+    if (d.rolled.length > 1) return d.tied;
+    const cast = d.part ? d.rolled[0].map(x => x.seat) : [];
+    return picks.map(q => q.seat).filter((n, i, a) => a.indexOf(n) === i && cast.indexOf(n) < 0);
+  }
+  // An away player's die is thrown by the host only (docs/group-decisions.md): said under the names, like for a vote.
+  const DICE_HELD = () => view.you.isHost ? 'The dice wait until they are back, or until you press Roll for them.'
+    : 'The dice wait until they are back, or until the host presses Roll for them on the Shared Screen.';
+  // Under the dice while they wait for a press: my own Roll button if my die still lies there; on the host's phone "Roll for
+  // <name>" for players who are away or played for (d.held); for everyone, who is being waited for.
+  function pressBox(s, picks) {
+    const d = s.d, me = view.you.seat, first = d.rolled.length < 2 && (d.part || !d.rolled.length);
+    const left = toThrow(d, picks), mine = left.indexOf(me) >= 0 && d.held.indexOf(me) < 0, others = left.filter(n => n !== me);
+    const cant = view.you.isHost ? d.held.filter(n => n !== me) : [], n = d.rolled.length ? d.rolled[d.rolled.length - 1].length : 0;
+    return h('div', { class: 'reroll', id: 'reroll' }, mine || cant.length
+      ? rollBtn(d.id + ':' + d.rolled.length + ':' + (d.part ? n : 0), { type: 'roll', decision: d.id }, mine ? (first ? 'Roll the dice' : 'Roll again') : 'Roll for ' + cant.map(seatName).join(' and '))
+      : null,
+      mine || !others.length ? null : h('p', { class: 'dim', id: 'rerollwait' }, 'Waiting for ', others.map(waitPill), first ? ' to roll.' : ' to roll again.'),   // no names yet while the tie is landing
+      others.some(q => d.held.indexOf(q) >= 0) ? h('p', { class: 'dim waitaway', id: 'diceheld' }, DICE_HELD()) : null);
+  }
+  // One press by any player who is here throws their dice; the Shared Screen has the same button.
+  function rollCard(seats, why, key, m, held) {
+    held = held || [];
     return h('div', { class: 'dicebox rollcard', id: 'rollcard' }, h('div', { class: 'dicerow' }, seats.map(n => h('div', { class: 'dieslot' }, dieEl(n, '?', '', 0, 0), seatPill(n)))),
-      h('p', { class: 'dstatus' }, why), btn({ class: 'primary wide', id: 'rolldice', 'data-k': 'rolldice', click: go }, 'Roll the dice'), h('p', { class: 'dim' }, 'Anyone can roll. One press is enough.'));
+      h('p', { class: 'dstatus' }, why), rollBtn(key, m, 'Roll the dice'), h('p', { class: 'dim' }, 'Anyone can roll. One press is enough.'),
+      held.length ? [h('p', { class: 'dim', id: 'rollheld' }, 'The dice also wait for ', held.map(waitPill), '.'), h('p', { class: 'dim waitaway', id: 'diceheld' }, DICE_HELD())] : null);
   }
   function diceBox(s, picks) {
     const d = s.d, r = s.roll, me = view.you.seat, cur = r.rounds ? r.rounds[Math.min(r.round, r.rounds.length - 1)] : null;
     let seats = cur ? cur.map(x => x.seat) : picks.map(q => q.seat).filter((n, i, a) => a.indexOf(n) === i);
-    seats = seats.slice().sort((a, b) => (b === me) - (a === me));
+    // Dice of this round that still lie there (an away player's, until the host throws it) keep their place, as "?".
+    const lying = d.state === 'roll' && d.part && r.rounds && r.round === r.rounds.length - 1 ? toThrow(d, picks).filter(n => seats.indexOf(n) < 0) : [];
+    seats = seats.concat(lying).sort((a, b) => (b === me) - (a === me));
     const done = r.stage === 'done', winner = done ? rollWinner(s) : null, tumbling = r.stage === 'tumble';
     const popKey = r.stage + r.round, pop = !tumbling && s.popped !== popKey;
     if (!tumbling) s.popped = popKey;
@@ -426,29 +531,33 @@
       h('h2', null, r.round > 0 ? 'Dice roll · again' : 'Dice roll'),
       h('div', { class: 'dicerow' }, seats.map(n => {
         const roll = cur ? cur.find(x => x.seat === n) : null;
+        const air = tumbling && !!roll && (!r.fresh || r.fresh.indexOf(n) >= 0);   // only the dice just thrown tumble
         return h('div', { class: 'dieslot' },
-          dieEl(n, tumbling || !roll ? '?' : roll.value, (tumbling ? 'tumble' : pop ? 'pop' : '') + (done ? (n === winner ? ' win' : ' lose') : ''),
-            tumbling ? (diceArt === 2 ? performance.now() - r.t0 : (performance.now() - r.t0) % TUMBLE) : 0, roll ? roll.value : 0),
-          h('span', { class: 'rolled' }, tumbling || !roll ? '' : roll.value),
+          dieEl(n, air || !roll ? '?' : roll.value, (air ? 'tumble' : pop && roll ? 'pop' : '') + (done ? (n === winner ? ' win' : ' lose') : ''),
+            air ? (diceArt === 2 ? performance.now() - r.t0 : (performance.now() - r.t0) % TUMBLE) : 0, roll ? roll.value : 0),
+          h('span', { class: 'rolled' }, air || !roll ? '' : roll.value),
           seatPill(n, done && n === winner ? '★' : ''));
       })),
       h('p', { class: 'dstatus', id: 'dstatus' },
-        tumbling ? 'The picks differ. Highest roll wins…' : r.stage === 'tie' ? 'Tie! Rolling again' : (winner === me ? 'You win' : seatName(winner) + ' wins') + ' the roll' + (label ? ': ' + label : '')));
+        tumbling ? 'The picks differ. Highest roll wins…' : r.stage === 'part' ? (lying.length ? 'The dice wait for ' + lying.map(n => waitName(n, 'you')).join(' and ') : 'The picks differ. Highest roll wins…') : r.stage === 'tie' ? (!r.waiting ? 'Tie! Rolling again' : !s.d.tied.length ? 'Tie!' : s.d.tied.indexOf(me) >= 0 ? 'Tie! Roll again' : 'Tie! ' + s.d.tied.filter(n => n !== me).map(n => waitName(n)).join(' and ') + ' roll again') : (winner === me ? 'You win' : seatName(winner) + ' wins') + ' the roll' + (label ? ': ' + label : '')),
+      done && refusal(d.result) ? h('p', { class: 'why', id: 'platewhy', role: 'status' }, 'The game refused this choice. ' + refusal(d.result)) : null);
   }
   function readyBody(s) {
     const d = s.d, me = view.you.seat, open = d.state === 'open', busy = !!ui.dpend;
     const amReady = open && s.readyWant !== null ? s.readyWant : d.ready.indexOf(me) >= 0;
     const label = d.button || 'Ready', out = [];
-    if (!open) { const t = plateText(s); out.push(plate(t[0], t[1], 'plate', d.state === 'cancelled')); }
+    if (!open) { const t = plateText(s); out.push(plate(t[0], t[1], 'plate', d.state === 'cancelled', t[2])); }
     else {
-      out.push(readyCircle(label, amReady, busy, () => setReady(true), () => setReady(false), amReady ? h('span', { id: 'imready' }, "You're ready. Waiting for the others.") : 'Hold the circle until the ring is full.'));
+      const rest = d.waitingOn.filter(n => n !== me);
+      out.push(readyCircle(label, amReady, busy, () => setReady(true), () => setReady(false), amReady ? h('span', { id: 'imready' }, "You're ready. Waiting for " + (rest.length ? rest.map(n => waitName(n)).join(', ') : 'the others') + '.') : 'Hold the circle until the ring is full.'));
       if (d.canDecline) out.push(btn({ class: 'wide', id: 'decline', 'data-k': 'decline', disabled: busy, click: decline }, 'No, keep going'));
     }
     if (view.seats.length) {
       out.push(h('ul', { class: 'srows', id: 'srows' }, view.seats.map(x => {
-        const here = x.state === 'connected', ok = x.seat === me ? amReady : d.ready.indexOf(x.seat) >= 0;
-        return h('li', { class: here || ok ? '' : 'away', 'data-seat': x.seat }, seatPill(x.seat, '', here || ok ? '' : ' off'),
+        const here = seatHere(x.seat), ok = x.seat === me ? amReady : d.ready.indexOf(x.seat) >= 0, waited = open && d.waitingOn.indexOf(x.seat) >= 0;
+        return h('li', { class: here || ok || waited ? '' : 'away', 'data-seat': x.seat }, seatPill(x.seat, '', here || ok ? '' : ' off'),
           ok ? h('span', { class: 'st ok' }, '✓ ready')
+            : !here && waited ? h('span', { class: 'st' }, h('span', { class: 'ring', 'aria-hidden': 'true' }), 'waiting ' + ASLEEP)
             : !here ? h('span', { class: 'st' }, 'away (not waited for)')
             : d.declinedBy === x.seat ? h('span', { class: 'st' }, 'said no')
             : h('span', { class: 'st' }, open ? h('span', { class: 'ring', 'aria-hidden': 'true' }) : null, 'waiting'));
@@ -469,13 +578,13 @@
   const PROPOSE = { go: 'Continue', done: "I'm done here" };
   // The end of an Inn visit, on the Inn's own page: where next, what is still open, and one circle for everyone.
   function setOutBox(p, busy) {
-    const me = view.you.seat, on = p.resting.indexOf(me) >= 0, wait = p.awake.filter(x => x !== me).map(seatName), ready = p.resting.filter(x => x !== me).map(seatName);
+    const me = view.you.seat, on = p.resting.indexOf(me) >= 0, wait = p.awake.filter(x => x !== me).map(n => waitName(n)), ready = p.resting.filter(x => x !== me).map(seatName);
     const mineIs = (p.wishes.find(q => q.seat === me) || { option: null }).option, pick = p.where.length > 0 && !p.wishes.length, unpaid = inn.d ? inn.d.offers.reduce((a, o) => a + o.n, 0) : 0;
     const open = (unpaid ? [unpaid + (unpaid === 1 ? ' thing in the cart is' : ' things in the cart are') + ' not paid for.'] : []).concat(inn.d ? p.lines : []);
     return h('div', { id: 'setout' },
       p.where.length ? [h('h2', null, 'Where to next?'), h('div', { class: 'opts', id: 'where' }, p.where.map((o, i) => btn({ class: 'opt' + (o.id === mineIs ? ' mine ' + seatCls(me) : ''), 'data-where': o.id, 'data-k': 'wh' + o.id, 'aria-pressed': o.id === mineIs ? 'true' : 'false', disabled: busy, click: () => { if (o.id !== mineIs) propose('where:' + o.id); } },
         icon('wh' + o.id, o.icon, o.icon ? 'it' : 'it num', String(i + 1)), h('span', { class: 'otext' }, h('span', { class: 'lab' }, o.label), o.desc ? h('span', { class: 'odesc' }, o.desc) : null,
-          o.tags.length ? h('span', { class: 'tags' }, o.tags.map(t => h('span', { class: 'tag t-' + (t.tone === 'good' || t.tone === 'bad' ? t.tone : 'neutral') }, t.text))) : null,
+          optTags(o),
           h('span', { class: 'picks' }, p.wishes.filter(q => q.option === o.id).map(q => seatPill(q.seat, q.seat === me ? '✓' : ''))))))),
         new Set(p.wishes.map(q => q.option)).size > 1 ? h('p', { class: 'dim', id: 'wheredice' }, 'You want different regions. The dice decide once everyone is ready.') : null] : null,
       open.length ? [h('h2', null, 'Before you go'), h('ul', { class: 'plines', id: 'beforego' }, open.map(x => h('li', null, x)))] : null,

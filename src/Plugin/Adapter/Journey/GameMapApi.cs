@@ -460,7 +460,20 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Journey
             {
                 if (f.FieldType != typeof(T)) continue;
                 var v = f.GetValue(null) as T;
-                if (v != null) d[f.Name.ToLowerInvariant()] = v;
+                if (v == null) continue;
+                string key = f.Name.ToLowerInvariant();
+                d[key] = v;
+                // The map names a type by its own name ("storyassist", "creatureden"), which for two-word types is
+                // not the field's name ("story_assist"): every such stop had no picture on the phone's map (play-test
+                // log, 2026-12-10: "ui/node_storyassist ... no such node type"). Both spellings find it.
+                string bare = key.Replace("_", "");
+                if (!d.ContainsKey(bare)) d[bare] = v;
+                if (v is NodeType node)
+                {
+                    string own = null;
+                    try { own = node.GetName(); } catch { }
+                    if (!string.IsNullOrEmpty(own) && !d.ContainsKey(own.ToLowerInvariant())) d[own.ToLowerInvariant()] = v;
+                }
             }
             return d;
         }

@@ -118,7 +118,7 @@ Skills and equipment outside a fight. The core checks **who** may change a hero 
 - Poll `NextManageRequest()`: returns one `ManageRequest` (`Seat`, `HeroId`, `Verb`, `SkillId`, `ItemKey`, `Slot`, `SlotKind`, `ActionId`; fields the verb does not use are null), then `null` until `CompleteManage(ok, message)`.
   - `CompleteManage(true, "Quinn equipped Sharpening Stone")`: `message` is published as the notice, word for word (none if empty).
   - `CompleteManage(false, "The bag is full")`: no public notice; the sender gets `Failed` + that sentence when it repeats its `ActionId`. Both bump the version.
-- The host may manage a seat's heroes while takeover is on for it (`CanManage(seat, heroId)`, same rule as `CanAct`); takeover clears when that seat returns, as for actions. A seat going Away keeps its queued requests. `Seat` on the request is who asked (the host, under takeover).
+- The host may manage a seat's heroes while Play for Them is on for it (`CanManage(seat, heroId)`, same rule as `CanAct`); it clears when that seat returns, as for actions. A seat going Away keeps its queued requests. `Seat` on the request is who asked (the host, under takeover).
 - View: `SessionView.Manage` = `Open`, `Version`, `Why` (null while open), `InFlight` (`Seat`, `HeroId`, `Verb`, or null), `QueuedCount`, `YouMayManage` (assigned hero ids this seat may change; not filtered by `Open`; for unassigned heroes ask `CanManage`).
 
 ## Table extras (added 2026-12-09)
@@ -141,7 +141,7 @@ Signals, dibs and wishlists. None of them ever acts in the game by itself. Plan 
 
 ## Reading views
 
-`SessionView v = session.GetViewFor(seat)` returns a fresh plain-object snapshot: `Version`, `Seats`, `Ownership`, `HeroAction` (with `YouMayAct`), `Party` (who has picked but not what until resolved, then `Result` with picks and dice rounds; `WaitingOnSeats`; `YourPick`), `Purse` (in-flight + queue, `YouMayBuy`), `Manage` (see management), `Suggestions` (host only), `Notices` (last 20, each with the version it appeared at). Serialize it yourself.
+`SessionView v = session.GetViewFor(seat)` returns a fresh plain-object snapshot: `Version`, `Seats`, `Ownership`, `HeroAction` (with `YouMayAct`), `Party` (who has picked but not what until resolved, then `Result` with picks and dice rounds; `WaitingOnSeats`; `YourPick`), `Purse` (in-flight + queue, `YouMayBuy`), `Manage` (see management), `Suggestions` (host only), `Notices` (last 20, each with the version it appeared at). Serialise it yourself.
 
 Send a new view to every seat whenever `session.Version` changed since the last send, and on every reconnect. `AddNotice(text)` is public for adapter-side messages ("Quinn's hero was moved").
 

@@ -195,11 +195,14 @@
   } catch (e) { mode = 'none'; }
   // A new link opened in this same tab only changes the fragment; start over so it is read like a first visit.
   window.addEventListener('hashchange', () => { if (/(^#|&)[kc]=/.test(location.hash)) location.reload(); });
-  function joinByCode(text) {
+  // quiet: asking again by itself after "the game is full" (the relay turns a full room away before the game hears
+  // of it, so asking again costs none of the code's tries). The code screen stays as it is meanwhile.
+  function joinByCode(text, quiet) {
     if (tc.busy) return;
+    clearTimeout(tc.again);
     const code = Dd2Code.normalise(text);
     if (code === null) { tc.err = Dd2Code.messages.format; render(); return; }
-    tc.busy = true; tc.err = ''; tc.draft = Dd2Code.display(code);
+    tc.busy = true; tc.quiet = !!quiet; if (!quiet) { tc.err = ''; tc.fullTries = 0; } tc.draft = Dd2Code.display(code);
     dbg('checking a typed code');                       // never the code itself
     render();
     const done = (err, key) => {
@@ -207,6 +210,7 @@
       if (err || !key) {
         tc.err = Dd2Code.messages[err] || Dd2Code.messages.network;
         dbg('typed code: ' + (err || 'no key'));
+        if (err === 'full' && ++tc.fullTries <= 60) tc.again = setTimeout(() => { if (mode === 'none' && !tc.busy && Dd2Code.normalise(tc.draft) === code) joinByCode(tc.draft, true); }, 5000);
         render(); return;
       }
       tc.draft = '';
@@ -225,11 +229,16 @@
   // refused (the browser reports the permission, or the socket to the PC never opens twice in a row), say what to do.
   // The relay link (https) needs no such permission; the F8 panel shows it whenever remote play is on.
   const LAN_PAGE = location.protocol === 'http:' && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)|\.local$/.test(location.hostname);
+  // Only Chrome asks, and only a phone that has never been in can be held up by it: every other browser, and a phone
+  // that was connected before, is told the plain thing (is the game running, same Wi-Fi?).
+  const CHROME = (ua => /\b(Chrome|CriOS)\//.test(ua) && !/\b(Edg|EdgA|EdgiOS|OPR|SamsungBrowser)\//.test(ua))(navigator.userAgent || '');
   const LNA_TIP = 'Chrome may ask to find devices on your local network: tap Allow.';
-  const LNA_BLOCKED = 'Chrome blocked the local network: tap the lock/settings and allow Local network access, or ask the host to turn on remote play.';
+  const LNA_BLOCKED = 'Chrome blocked the local network: tap the lock or settings icon next to the address and allow Local network access, or ask the host to turn on remote play.';
+  const LAN_ASK = 'Is it running, and are you on the same Wi-Fi?', LAN_LOST = 'Can\'t reach the game. ' + LAN_ASK;
   let lnaDenied = false, lanFails = 0;
-  function netNote() { return LAN_PAGE && (lnaDenied || lanFails >= 2) ? LNA_BLOCKED : connNote; }
-  if (LAN_PAGE) {
+  const lnaMay = () => LAN_PAGE && CHROME && !everLive;
+  function netNote() { return LAN_PAGE && (lnaDenied && lnaMay() || lanFails >= 2) ? (lnaMay() ? LNA_BLOCKED : LAN_LOST) : connNote; }
+  if (LAN_PAGE && CHROME) {
     for (const n of ['local-network-access', 'local-network']) {
       try {
         navigator.permissions.query({ name: n }).then(p => {
@@ -350,9 +359,11 @@
         id, v: idOrNull(d.v), shape: str(d.shape, 20), moment: str(d.moment, 20), title: str(d.title, 80), subtitle: str(d.subtitle, 160),
         options: options(d.options),
         picks: arr(d.picks).map(q => { q = obj(q); return { seat: int(q.seat, 0), option: str(q.option, 64) }; }).filter(q => q.seat > 0),
-        yourPick: d.yourPick == null ? null : str(d.yourPick, 64), waitingOn: seatList(d.waitingOn), state: str(d.state, 20) || 'open',
-        result: r ? { option: r.option == null ? null : str(r.option, 64), how: str(r.how, 20), winnerSeat: idOrNull(r.winnerSeat),
+        yourPick: d.yourPick == null ? null : str(d.yourPick, 64), waitingOn: seatList(d.waitingOn), state: str(d.state, 20) || 'open', why: str(d.why, 200),
+        result: r ? { option: r.option == null ? null : str(r.option, 64), how: str(r.how, 20), winnerSeat: idOrNull(r.winnerSeat), text: str(r.text, 200), refused: r.refused === true,
           dice: arr(r.dice).map(q => arr(obj(q).rolls).map(x => ({ seat: int(obj(x).seat, 0), value: int(obj(x).value, 0) })).filter(x => x.seat > 0)).filter(q => q.length) } : null,
+        rolled: arr(d.dice).map(q => arr(obj(q).rolls).map(x => ({ seat: int(obj(x).seat, 0), value: int(obj(x).value, 0) })).filter(x => x.seat > 0)).filter(q => q.length).slice(0, 24),
+        tied: seatList(d.tied), held: seatList(d.held), part: d.part === true,
         ready: seatList(d.ready), canDecline: d.canDecline === true, hold: d.hold === true, button: str(d.button, 24), declinedBy: idOrNull(d.declinedBy)
       };
     };
@@ -385,7 +396,7 @@
         itemsOpen: mg.open === true && mg.itemsOpen !== false, itemsWhy: str(mg.itemsWhy, 120) } : null,
       bag: isObj(bg) ? {
         slots: Math.max(0, int(bg.slots, 0)), used: Math.max(0, int(bg.used, 0)),
-        currencies: arr(bg.currencies).map(c => { c = obj(c); return { name: str(c.name, 40) || str(c.id, 40), amount: int(c.amount, 0), icon: iconUrl(c.icon) }; }).filter(c => c.name),
+        currencies: arr(bg.currencies).map(c => { c = obj(c); return { id: str(c.id, 80), name: str(c.name, 40) || str(c.id, 40), amount: int(c.amount, 0), icon: iconUrl(c.icon) }; }).filter(c => c.name),
         items: arr(bg.items).map(x => {
           const it = item(x);
           if (!it || !it.key) return null;

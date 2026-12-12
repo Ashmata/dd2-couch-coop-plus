@@ -24,8 +24,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             if (r != null && r.Available) y = Connection(t, r, a, Group(t, 0f, y + 14f, "Remote Play: How It Connects"));
 
             y = Group(t, 0f, y + 24f, "Same Wi-Fi");
-            y = Say(0f, y, Wide, m.HomeOff ? "Switched off (\"Same Wi-Fi\" in the settings file): phones join through remote play only."
-                : string.IsNullOrEmpty(m.Url) ? "No network found yet. " + (m.ServerStatus ?? "") : "On: phones on this PC's Wi-Fi can join from the room.", t.PanelText) + 8f;
+            y = Say(0f, y, Wide, m.HomeOff ? HostFlow.HomeOffLine
+                : string.IsNullOrEmpty(m.Url) ? HostFlow.NoHomeNetwork : "On: phones on " + HostFlow.SameNetwork + " can join from the room.", t.PanelText) + 8f;
             if (!m.HomeOff && !string.IsNullOrEmpty(m.UrlNote)) y = Say(0f, y, Wide, "Network in use: " + m.UrlNote, t.PanelSmall) + 8f;
             if (!m.HomeOff && m.UrlCount > 1)
             {
@@ -34,7 +34,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             }
 
             y = Group(t, 0f, y + 24f, "About");
-            y = Say(0f, y, Wide, "DD2 Couch Co-op+, an Ashmatonian Mod by Ashmatonia Studios.", t.PanelText) + 8f;
+            y = Say(0f, y, Wide, HostFlow.VersionLine(m.Version) + ", an Ashmatonian Mod by Ashmatonia Studios.", t.PanelText) + 8f;
+            y = UpdateSwitch(t, m, a, y + 6f);
             return Say(0f, y, Wide, HostPanelModel.Legal, t.PanelSmall);
         }
 
@@ -48,8 +49,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             if (!string.IsNullOrEmpty(r.RouteState)) y = Say(0f, y, Wide, r.RouteState, r.RouteState.StartsWith("Not connected", StringComparison.Ordinal) ? t.PanelBad : t.PanelText) + 8f;
             if (B.Press(t, new Rect(0f, y, Wide, High), r.RouteOn ? "Turn This Way Off" : "Turn This Way On", true, false) && a.RemoteToggleRoute != null)
             {
-                if (r.ModeManual && !r.RouteOn && a.RemoteSetAddress != null) a.RemoteSetAddress(_manual);
-                a.RemoteToggleRoute();
+                // Switching the own-port way on takes the address in the field. A bad one is said in red (the bridge) and
+                // the switch stays off, instead of quietly going on with the old address.
+                bool taking = r.ModeManual && !r.RouteOn;
+                if (taking && a.RemoteSetAddress != null) a.RemoteSetAddress(_manual);
+                if (!taking || AddressOk()) a.RemoteToggleRoute();
             }
             y += High + 14f;
             y = Say(0f, y, Wide, r.ModeHint ?? "", t.PanelText);
@@ -69,12 +73,21 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             }
             if (!r.ModeManual) return y;
             y = Say(0f, y + 14f, Wide, "Your public address. Leave it empty to find it automatically.", t.PanelText) + 4f;
-            Address(t, new Rect(0f, y, Wide - 122f, 36f));
-            if (B.Press(t, new Rect(Wide - 110f, y - 2f, 110f, High), "Paste", true, false))
+            const float bw = 96f;
+            Address(t, new Rect(0f, y, Wide - 2f * bw - 20f, 36f));
+            if (B.Press(t, new Rect(Wide - 2f * bw - 8f, y - 2f, bw, High), "Paste", true, false))
             {
                 try { _pasted = CleanPaste(GUIUtility.systemCopyBuffer); } // read now, shown from the next frame
                 catch (Exception) { _pasted = null; }
             }
+            // Apply: saves the address and, when this way is already on, starts it again with the new one.
+            bool applied = Time.unscaledTime - _appliedAt < 2f;
+            if (B.Press(t, new Rect(Wide - bw, y - 2f, bw, High), applied ? "Applied" : "Apply", true, false) && a.RemoteApplyAddress != null)
+            {
+                if (AddressOk()) _appliedAt = Time.unscaledTime;
+                a.RemoteApplyAddress(_manual);
+            }
+            y = Say(0f, y + 46f, Wide, "Apply saves the address" + (r.RouteOn ? " and starts this way again with it." : "; it is used when you turn this way on."), t.PanelSmall) - 52f + 8f;
             y += 52f;
             if (B.Fold(t, new Rect(0f, y, Wide, 32f), "Router Steps", _steps)) _next = () => _steps = !_steps;
             y += 38f;
@@ -98,6 +111,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 _typeDead = true;
                 if (_log != null) _log("[Dd2CouchCoopPlus][panel] the address field cannot take typing here (" + e.GetType().Name + "); use Paste");
             }
+        }
+
+        /// <summary>The field holds a usable address (empty counts: the mod then finds it by itself).</summary>
+        private bool AddressOk()
+        {
+            string host;
+            int port;
+            return RemotePanelPresenter.TryParseAddress(_manual, out host, out port);
         }
 
         private void NoteTextFocus()

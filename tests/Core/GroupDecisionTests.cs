@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Xunit;
 
@@ -17,6 +18,61 @@ namespace Dd2CouchCoopPlus.Core.Tests
             Assert.Null(view.YourPick);
             t.Pick(1, "right");                                   // changing your mind shows too
             Assert.Equal(new[] { "1:right" }, t.S.GetViewFor(2).Party.Picks.Select(p => p.Seat + ":" + p.OptionId));
+        }
+
+        // Review 2026-12-11: a seat the host plays for kept the pick it made before, so the host rolled dice against an absent player.
+        [Fact]
+        public void A_played_for_seat_loses_its_pick_and_its_ready()
+        {
+            var t = new Table();
+            t.Join("Dana");
+            t.S.OpenVote("Fork", Table.Roads());
+            t.Pick(3, "right");
+            Assert.True(t.S.SetTakeover(1, 3, true).Ok);
+            Assert.Empty(t.S.GetViewFor(1).Party.Picks);
+            t.Pick(1, "left");
+            var r = t.Pick(2, "left");
+            Assert.NotNull(r.Instruction);
+            Assert.Equal(PartyOutcome.Unanimous, r.Instruction.Party.Outcome);   // no dice against the absent player
+            Assert.Equal(0, t.Random.RollCount);
+
+            var c = new Table();
+            c.Join("Dana");
+            c.S.OpenConfirm("Retreat?", true);
+            c.S.Submit(c.Req(3, ActionKind.ConfirmReady));
+            c.S.SetTakeover(1, 3, true);
+            Assert.Empty(c.S.GetViewFor(1).Party.ReadySeats);
+        }
+
+        // A player removed while the dice are still being thrown drops out: the vote is settled again from the other picks.
+        [Fact]
+        public void A_dice_vote_is_settled_again_without_a_removed_seat()
+        {
+            var t = new Table();
+            t.Join("Dana");
+            int id = t.S.OpenVote("Fork", Table.Roads());
+            t.Random.Script(4, 9, 15);
+            t.Pick(1, "left"); t.Pick(2, "right");
+            var first = t.Pick(3, "right").Instruction;
+            Assert.Equal(3, first.Party.WinningSeat);
+            Assert.Null(t.S.RerollWithout(4));                      // no such pick
+            t.S.FreeSeat(1, 3);
+            t.Random.Script(11, 2);
+            var again = t.S.RerollWithout(3);
+            Assert.Equal(id, again.DecisionId);
+            Assert.Equal(PartyOutcome.Dice, again.Party.Outcome);
+            Assert.Equal(new[] { 1, 2 }, again.Party.Rounds[0].Rolls.Select(x => x.Seat).ToArray());
+            Assert.Equal("left", again.Party.OptionId);
+            Assert.Equal(new[] { 1, 2 }, t.S.GetViewFor(1).Party.Result.Picks.Select(x => x.Seat).ToArray());
+
+            var one = new Table();
+            one.Join("Dana");
+            one.S.OpenVote("Fork", Table.Roads());
+            one.Random.Script(4, 9, 15);
+            one.Pick(1, "left"); one.Pick(2, "left"); one.Pick(3, "right");
+            one.S.FreeSeat(1, 3);
+            Assert.Equal(PartyOutcome.Unanimous, one.S.RerollWithout(3).Party.Outcome);
+            Assert.Null(one.S.RerollWithout(3));                    // settled without dice now
         }
 
         [Fact]
@@ -127,6 +183,7 @@ namespace Dd2CouchCoopPlus.Core.Tests
         {
             var t = new Table();
             t.S.MarkAway(2);
+            t.Clock.NowMs += 10000;                               // past the ten seconds a dropped connection is waited for
             var ask = t.Req(1, ActionKind.ConfirmPropose);
             ask.Title = "Leave the Inn?";
             Assert.Equal(InstructionKind.ConfirmCompleted, t.S.Submit(ask).Instruction.Kind);
@@ -210,11 +267,18 @@ namespace Dd2CouchCoopPlus.Core.Tests
         }
 
         [Fact]
-        public void Only_the_host_present_the_hosts_pick_or_ready_settles_it()
+        public void A_host_with_no_other_seat_or_only_played_for_seats_settles_it_alone()
         {
+            var alone = new Table(withGuest: false);
+            Assert.False(alone.S.AnyGuestCounted);
+            alone.S.OpenVote("Fork", Table.Roads());
+            Assert.Equal(PartyOutcome.SinglePick, alone.Pick(1, "right").Instruction.Party.Outcome);
+
             var t = new Table();
             t.S.MarkAway(2);
             Assert.False(t.S.AnyGuestPresent);
+            Assert.True(t.S.AnyGuestCounted);                      // away, but still a player at the table
+            t.S.SetTakeover(1, 2, true);
             t.S.OpenVote("Fork", Table.Roads());
             var p = t.Pick(1, "right").Instruction.Party;
             Assert.Equal(PartyOutcome.SinglePick, p.Outcome);
@@ -224,20 +288,122 @@ namespace Dd2CouchCoopPlus.Core.Tests
             Assert.Equal(InstructionKind.ConfirmCompleted, t.S.Submit(t.Req(1, ActionKind.ConfirmReady)).Instruction.Kind);
         }
 
+        // Ashmata, 2026-12-11: in a ready check (Inn "Set out", retreat) a seat whose connection drops is waited for ten
+        // seconds, so a Wi-Fi blip does not leave it behind. After that, and for a seat that only went quiet, the others go.
         [Fact]
-        public void A_seat_coming_back_is_waited_for_again_and_one_going_away_is_not()
+        public void A_ready_check_gives_a_dropped_connection_ten_seconds_then_goes_without_it()
+        {
+            var t = new Table();
+            t.S.OpenConfirm("Retreat?", true);
+            t.S.Submit(t.Req(1, ActionKind.ConfirmReady));
+            t.S.MarkAway(2);                                        // the line drops
+            Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);
+            Assert.True(t.S.HoldsReadyCheck(2));
+            t.Clock.NowMs += 9000;
+            Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);   // a blip under ten seconds holds
+            Assert.Equal(new[] { 2 }, t.S.GetViewFor(1).Party.WaitingOnSeats.ToArray());
+            t.Clock.NowMs += 1000;
+            Assert.False(t.S.HoldsReadyCheck(2));
+            Assert.Equal(InstructionKind.ConfirmCompleted, t.S.ResolveIfComplete().Instruction.Kind);   // over ten: the others go
+
+            var back = new Table();
+            back.S.OpenConfirm("Retreat?", true);
+            back.S.Submit(back.Req(1, ActionKind.ConfirmReady));
+            back.S.MarkAway(2);
+            back.Clock.NowMs += 5000;
+            back.S.Reconnect(back.GuestToken);                      // back within the grace: waited for like anyone
+            back.Clock.NowMs += 20000;
+            back.S.Touch(2);
+            Assert.Equal(ResultCode.Waiting, back.S.ResolveIfComplete().Code);
+
+            var quiet = new Table();                                // quiet only (line open): as before, not waited for once away
+            quiet.S.OpenConfirm("Retreat?", true);
+            quiet.S.Submit(quiet.Req(1, ActionKind.ConfirmReady));
+            quiet.Clock.NowMs += 15000;
+            quiet.S.Tick();
+            Assert.Equal(InstructionKind.ConfirmCompleted, quiet.S.ResolveIfComplete().Instruction.Kind);
+
+            var played = new Table();                               // played for: never holds, grace or not
+            played.S.OpenConfirm("Retreat?", true);
+            played.S.SetTakeover(1, 2, true);
+            played.S.MarkAway(2);
+            Assert.False(played.S.HoldsReadyCheck(2));
+            Assert.Equal(InstructionKind.ConfirmCompleted, played.S.Submit(played.Req(1, ActionKind.ConfirmReady)).Instruction.Kind);
+
+            var removed = new Table();                              // removed: gone at once
+            removed.S.OpenConfirm("Retreat?", true);
+            removed.S.MarkAway(2);
+            removed.S.FreeSeat(1, 2);
+            Assert.False(removed.S.HoldsReadyCheck(2));
+            Assert.Equal(InstructionKind.ConfirmCompleted, removed.S.Submit(removed.Req(1, ActionKind.ConfirmReady)).Instruction.Kind);
+        }
+
+        // Play test 2026-12-10: a locked phone stops pinging, goes away after 15 s, and the vote used to settle on
+        // Player 1's pick alone (abandon run, the first road of a new run).
+        [Fact]
+        public void A_phone_gone_quiet_or_disconnected_is_waited_for_so_one_player_cannot_decide_alone()
+        {
+            var t = new Table();
+            t.S.OpenVote("Abandon the run?", new List<VoteOption> { new VoteOption("yes", "Yes"), new VoteOption("no", "No") });
+            Assert.Equal(ResultCode.Ok, t.Pick(1, "yes").Code);
+            t.Clock.NowMs += 20000;
+            t.S.Tick();                                             // Player 2 is away now
+            Assert.False(t.S.AnyGuestPresent);
+            Assert.True(t.S.AnyGuestCounted);
+            Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);
+            Assert.Equal(new[] { 2 }, t.S.GetViewFor(1).Party.WaitingOnSeats.ToArray());
+            t.Clock.NowMs += 600000;
+            t.S.Tick();                                             // ten minutes quiet, line still open: still waited for
+            Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);
+            t.S.MarkAway(2);                                        // the line closes: nothing changes
+            t.Clock.NowMs += 3600000;
+            t.S.Tick();                                             // an hour later: still waited for
+            Assert.Equal(new[] { 2 }, t.S.GetViewFor(1).Party.WaitingOnSeats.ToArray());
+            Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);
+            ulong v = t.S.Version;
+            t.S.FreeSeat(1, 2);                                     // the host removes Player 2: the host's pick stands
+            Assert.True(t.S.Tick());                                // every view hears who is waited for now
+            Assert.True(t.S.Version > v);
+            Assert.Equal(PartyOutcome.SinglePick, t.S.ResolveIfComplete().Instruction.Party.Outcome);
+        }
+
+        // Second report: Player 2 alone left the area and chose the road while Player 1 (the host, playing on a phone)
+        // had gone quiet. Not seat 1 specific: the host's own phone is waited for in the same way.
+        [Theory]
+        [InlineData("Leave?")]
+        [InlineData("Which road?")]
+        public void Player_two_alone_cannot_decide_while_the_hosts_phone_is_quiet(string title)
+        {
+            var t = new Table(new SessionOptions { HostAlwaysPresent = false });
+            t.S.OpenVote(title, new List<VoteOption> { new VoteOption("yes", "Yes"), new VoteOption("no", "No") });
+            t.Clock.NowMs += 14000;
+            Assert.Equal(ResultCode.Ok, t.Pick(2, "yes").Code);                // Player 2 is heard from; Player 1 is not
+            t.Clock.NowMs += 6000;
+            t.S.Tick();
+            Assert.Equal(SeatState.Away, t.S.StateOf(1));
+            Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);   // still waiting for Player 1
+            Assert.Equal(new[] { 1 }, t.S.GetViewFor(2).Party.WaitingOnSeats.ToArray());
+            t.Random.Script(14, 9);
+            var back = t.Pick(1, "no");                                         // Player 1 answers: both count
+            Assert.Equal(PartyOutcome.Dice, back.Instruction.Party.Outcome);
+        }
+
+        [Fact]
+        public void A_seat_is_waited_for_in_a_vote_whether_it_is_away_or_back()
         {
             var t = new Table();
             t.S.OpenVote("Fork", Table.Roads());
             t.Pick(1, "left");
             t.S.MarkAway(2);
-            Assert.Empty(t.S.GetViewFor(1).Party.WaitingOnSeats);
-            t.S.Reconnect(t.GuestToken);                           // back before anybody looked
-            Assert.True(t.S.AnyGuestPresent);
             Assert.Equal(new[] { 2 }, t.S.GetViewFor(1).Party.WaitingOnSeats.ToArray());
             Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);
+            t.S.Reconnect(t.GuestToken);
+            Assert.True(t.S.AnyGuestPresent);
+            Assert.Equal(new[] { 2 }, t.S.GetViewFor(1).Party.WaitingOnSeats.ToArray());
             t.S.MarkAway(2);
-            Assert.Equal(PartyOutcome.SinglePick, t.S.ResolveIfComplete().Instruction.Party.Outcome);
+            t.Clock.NowMs += 600000;
+            Assert.Equal(new[] { 2 }, t.S.GetViewFor(1).Party.WaitingOnSeats.ToArray());
+            Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);
         }
 
         [Fact]

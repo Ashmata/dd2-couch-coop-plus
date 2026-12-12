@@ -140,11 +140,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             }
         }
 
-        /// <summary>There is a working code to show: the tested internet link, or the home one if remote play is off. A failure counts too: the host must see it.</summary>
+        /// <summary>
+        /// There is something to show: the tested internet link, or the home one if remote play is off. A failure counts
+        /// too, and so does a PC with no home network: the host must see why there is no code.
+        /// </summary>
         private bool Connected()
         {
             if (_autoPending) return false;
-            if (!RemoteWanted) return _home && _urls.Count > 0;
+            if (!RemoteWanted) return _home;
             RoutesSummary s = _sum;
             return s == null || s.Phase == RemotePhase.Failed || s.Phase == RemotePhase.On; // On without a link: the panel says why
         }

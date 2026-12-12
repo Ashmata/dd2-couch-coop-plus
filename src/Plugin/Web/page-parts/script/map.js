@@ -36,7 +36,9 @@
     map.x = W <= w ? (w - W) / 2 : Math.min(0, Math.max(w - W, map.x));
     map.y = H <= t ? (t - H) / 2 : Math.min(0, Math.max(t - H, map.y));
   }
-  function coachAt() { return map.pos || map.d.nodes.find(n => n.state === 'current') || map.d.nodes[0]; }
+  // A position far off the map (a stop the minimap cannot place, such as a town) would hide the coach: the current stop is used instead.
+  const withinMap = p => { const d = map.d, mx = Math.max(50, (d.x1 - d.x0) / 4), my = Math.max(50, (d.y1 - d.y0) / 4); return p.x >= d.x0 - mx && p.x <= d.x1 + mx && p.y >= d.y0 - my && p.y <= d.y1 + my; };
+  function coachAt() { return (map.pos && withinMap(map.pos) ? map.pos : null) || map.d.nodes.find(n => n.state === 'current') || map.d.nodes[0]; }
   function centreOn(p, low) { map.x = map.box.clientWidth / 2 - px(p.x); map.y = map.box.clientHeight * (low ? .68 : .5) - py(p.y); }
   function toCoach() { centreOn(coachAt(), true); }
   function placeMap(glide) {
@@ -68,7 +70,7 @@
       svg.appendChild(svgEl('line', Object.assign({ class: 'road r-' + r.kind + (r.a.state === 'unreachable' || r.b.state === 'unreachable' ? ' off' : '') }, at)));
     });
     const last = d.nodes[d.nodes.length - 1].row;
-    map.world.style.setProperty('--z', Math.min(1, Math.max(.5, (d.y1 - d.y0) * map.k / Math.max(1, last) / 56)).toFixed(2));   // smaller stops when rows are close
+    map.world.style.setProperty('--z', Math.min(1, Math.max(.75, (d.y1 - d.y0) * map.k / Math.max(1, last) / 56)).toFixed(2));   // smaller stops when rows are close, never under 36 px across
     map.world.style.width = mapW() + 'px'; map.world.style.height = mapH() + 'px';
     const signs = d.roads.filter(r => r.icon).map(r => {
       const s = icon('rd' + r.a.id + r.b.id, r.icon, 'rdi' + (r.a.state === 'unreachable' || r.b.state === 'unreachable' ? ' off' : ''), '');
@@ -86,9 +88,10 @@
       return b;
     }), ...[['Start', 0, 34], ['End of the region', last, -46]].map(q => {
       const n = d.nodes.find(z => z.row === q[1]), s = h('span', { class: 'mend', 'aria-hidden': 'true' }, q[0]);
+      if (!n) return null;   // a map with no stop in that row: no label, the map itself still shows
       s.style.left = mapW() / 2 + 'px'; s.style.top = py(n.y) + q[2] + 'px';
       return s;
-    }), map.coach);
+    }).filter(Boolean), map.coach);
   }
   function makeMap() {
     const s = svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
@@ -129,12 +132,17 @@
       const n = map.d && e.target.matches(':focus-visible') && map.d.by[e.target.getAttribute('data-stop')];
       if (n) { map.follow = false; centreOn(n); placeMap(false); }
     });
-    window.addEventListener('resize', () => { if (shown === 'map' && map.d) { map.k = 0; showMap(); } });
+    window.addEventListener('resize', () => { if (shown === 'map' && map.d) showMap(); });   // the address bar sliding away is a resize too: nothing jumps
   }
   // After the box is on the page (it needs its size).
   function showMap() {
     if (!map.d || !map.box || !map.box.clientWidth) return;
-    if (!map.k) { map.k = mapLimits().start; map.follow = true; }
+    // A new width (the phone was turned) starts over at the coach; a new height only keeps what is shown inside the box.
+    const w = map.box.clientWidth, l = mapLimits();
+    if (map.wide && map.wide !== w) map.k = 0;
+    map.wide = w;
+    if (!map.k) { map.k = l.start; map.follow = true; }
+    else map.k = Math.min(l.max, Math.max(l.min, map.k));
     if (map.follow) toCoach();
     drawWorld();
     placeMap(false);
@@ -153,7 +161,7 @@
       mayPc() ? btn({ class: 'wide', id: 'todrive', 'data-k': 'todrive', click: () => setTab('pc') }, 'Drive the coach') : null,
       h('div', { class: 'mapwrap' }, map.box, map.find),
       n ? h('div', { class: 'plate calm', id: 'stopinfo', role: 'status' }, h('b', null, stopName(n)),
-        h('span', { class: 'dim' }, n.state === 'current' ? 'You are here' : n.state === 'visited' ? 'Already visited' : n.state === 'unreachable' ? 'Out of reach now' : 'By: ' + ([...new Set(ways)].join(', ') || 'unknown road')),
+        h('span', { class: 'dim' }, n.state === 'current' ? 'You are here' : n.state === 'visited' ? 'Already visited' : n.state === 'unreachable' ? 'Out of reach now' : 'Roads here: ' + ([...new Set(ways)].join(', ') || 'unknown road')),
         n.desc ? h('span', null, n.desc) : null,
         n.candles !== null ? h('span', null, 'Candles of Hope' + (n.candles ? ': ' + n.candles : '')) : null, n.loathing ? h('span', null, 'Loathing') : null, n.contract ? h('span', null, 'Contract target') : null,
         v ? btn({ class: 'primary', 'data-k': 'tovote', click: () => setTab('battle') }, 'Choice ' + v + ' · go to the vote') : null) : null,
@@ -168,9 +176,10 @@
     if (ui.naming || !name && !asHost && !hostClaim) return ['name', nameScreen()];
     if (stopped) return [stopped.kind, msgScreen(stopped.title, stopped.text, { btn: stopped.btn, click: connectAgain })];
     if (ui.pinAsk) return ['pin', pinScreen()];
-    if (!live) return [everLive ? 'reconnecting' : 'connecting', msgScreen(attempt >= 5 || netNote() === LNA_BLOCKED ? 'Can\'t reach the game' : everLive ? 'Reconnecting…' : 'Connecting…', netNote(), { spin: true, bad: netNote() === LNA_BLOCKED })];
+    if (!live && gameFull) return ['full', msgScreen('The game is full right now.', 'Try again in a moment.', { btn: 'Try again', click: connectAgain })];
+    if (!live) { const note = netNote(), lost = note === LAN_LOST; return [everLive ? 'reconnecting' : 'connecting', msgScreen(attempt >= 5 || lost || note === LNA_BLOCKED ? 'Can\'t reach the game' : everLive ? 'Reconnecting…' : 'Connecting…', lost ? LAN_ASK : note, { spin: true, bad: lost ? 'lanLost' : note === LNA_BLOCKED })]; }
     if (status === 'pending' && asHost) return ['pending', msgScreen('Confirm on the PC', 'Press \u201CYes, That\u2019s Me\u201D at the top of the F8 panel. No PIN needed: this phone becomes your controller.', { spin: true })];
-    if (status === 'pending') return ['pending', msgScreen(WATCH ? 'Waiting for the host to let ' + (serverName || name) + ' watch…' : 'Waiting for Host to accept ' + (serverName || name) + '…', claimStale ? welcomeNote : '', { spin: true })];
+    if (status === 'pending') return ['pending', msgScreen(WATCH ? 'Waiting for the host to let ' + (serverName || name) + ' watch…' : 'Waiting for the host to let ' + (serverName || name) + ' in…', claimStale ? welcomeNote : '', { spin: true })];
     if (WATCH) return status === 'watch' ? ['watch', watchScreen()] : ['waiting', msgScreen('You are in', 'Waiting for the host…', { spin: true })];
     if (status !== 'seated' || !view) return ['waiting', msgScreen('You are in', 'Waiting for the game…', { spin: true })];
     if (ui.tab === 'pc' && mayPc()) return ['pc', pcTab()];
@@ -219,6 +228,7 @@
     if (sc) return ['screen ' + sc.key, 'battle', true];
     if (ui.dec) return ['decision ' + ui.dec.id, 'battle', true];
     if (loot.d) return ['loot', 'battle', true];
+    if (inn.d && inn.d.roll && !view.inCombat) return ['inn roll', 'battle', true];   // the Roll card is on the battle tab
     if (view.inCombat) return myTurn() ? ['turn ' + view.turn.v, 'battle', true] : ['fight' + (autoFocus ? ' ' + view.turn.actor : ''), 'battle', !/^(fight|turn) /.test(followKey || '')];   // Auto-Focus: every new turn, softly
     if (camp.d && camp.d.screen) return ['camp ' + camp.d.screen, 'battle', true];
     if (inn.d && inn.d.place !== 'inn') return ['shop', 'battle', true];

@@ -141,7 +141,7 @@ Prefix `[Dd2CouchCoopPlus][detail]`. At startup: `hook check OK (N items)` or `h
 ## Assumptions only a run in the game can confirm (riskiest first)
 
 1. **Chances and resistances are fractions** (0.25 means 25%), so they are multiplied by 100. If the log shows `crit=500%(raw 5)`, they are already percentages. The raw value is logged next to each.
-2. **Skill results at "finalize" equal what is then applied** (damage after Block, heal amounts), and a riposte's result names the riposter as performer.
+2. **Skill results at `EventSkillFinalizeResults` equal what is then applied** (damage after Block, heal amounts), and a riposte's result names the riposter as performer.
 3. **Rounding**: numbers are rounded to the nearest whole, halves up. The native bar may round down in places, which would show as an off-by-one in a damage range.
 4. **Heal range** is base to base + range.
 5. **Event order**: the token, death and Death's Door events of a skill arrive before the fight moves to the next turn. If not, they are missing from that skill's sentence (the separate `death` entry still appears).

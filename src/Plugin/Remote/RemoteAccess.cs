@@ -67,6 +67,8 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
         public const string WarnUnconfirmed = "Could not confirm that the port is reachable; ask your friend to try the link.";
         public const string WarnAddressUnchecked = "Could not double-check your public internet address.";
         public const string WarnTunnelThirdParty = "The link goes through Cloudflare's free tunnel service and changes every time you switch remote play on.";
+        /// <summary>Polls (half a second each) the relay line must be away before the warning shows.</summary>
+        private const int RelayAwayPolls = 6;
         public const string WarnRelayAway = "The relay is not answering right now. Trying again by itself; the link stays the same.";
         public const string RelayShut = "The relay did not answer. Guests on your Wi-Fi can still join; try again later for friends elsewhere.";
         public const string WarnTunnelUnchecked = "Could not test the link from here. If it does not open for your friend, wait a minute and try again.";
@@ -401,9 +403,14 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
                 for (int i = 0; i < 150 && !relay.Linked && relay.Fatal == null; i++)
                     if (ct.WaitHandle.WaitOne(100)) return;
                 bool? shown = null;
+                int away = 0;
                 while (relay.Fatal == null) // also when the first call did not get through: it keeps trying by itself
                 {
                     bool linked = relay.Linked;
+                    // A short gap is routine (the relay closes a room nobody joined for an hour, or one a day old, and the
+                    // mod is back on the line a second later): the warning waits until the line has been away for 3 s.
+                    away = linked ? 0 : away + 1;
+                    if (!linked && shown == true && away < RelayAwayPolls) linked = true;
                     if (shown != linked)
                     {
                         shown = linked;
@@ -442,7 +449,7 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
             {
                 var f = Base(RemotePhase.Failed, typed
                     ? "That address does not look right. Type only the address or name, for example 93.184.216.34."
-                    : "Could not find your public internet address. Type it in under \"Connection Options\".", lan, pub);
+                    : "Could not find your public internet address. Type it in under Players & Settings, \"Remote Play: How It Connects\".", lan, pub);
                 f.Method = RemoteMethod.Manual;
                 f.Instructions = Instructions(lan, pub);
                 Set(epoch, f);

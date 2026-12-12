@@ -60,6 +60,30 @@ def run(t):
           cdp.js("__t.q('.sugg').map(x => x.outerHTML.slice(0, 80))"))
     metrics("pings: my turn with a suggestion")
     ping_shot = shot("controller-phone-pings.png")
+    cdp.js("__t.skill('Pistol Shot').click()")
+    cdp.js("__t.target(281).click()")
+    check("pings: once that hero's order is in, the suggestion's outline is gone (it does not wait a minute)",
+          until("__t.text().includes('Done. Watch the Shared Screen')", 4000) and until("__t.q('.sugg').length === 0", 2000), cdp.js("__t.q('.sugg').map(x => x.outerHTML.slice(0, 80))"))
+    my_turn()
+    check("pings: ... and it is not back on that hero's next turn", cdp.js("__t.q('.sugg').length") == 0)
+    ctl(tell=json.dumps({"type": "signal", "id": 10, "from": 1, "fromName": "Host", "to": 2, "kind": "skill", "hero": 271, "skill": "hwm_pistol_shot", "target": 281,
+                         "text": "Host suggests Vann uses Pistol Shot on Bone Archer"}))   # suggested again, for the checks below
+    until("!!document.querySelector('button.sugg[data-skill=\"hwm_pistol_shot\"]')")
+    # The four things that roll up out of the footer close the same way: a tap anywhere outside it.
+    shut = []
+    for btn_id, panel in (("menuBtn", "menu"), ("reactBtn", "reactPanel"), ("logbar", "noticePanel")):
+        cdp.js("document.getElementById('%s').click()" % btn_id)
+        opened = cdp.js("!document.getElementById('%s').hidden" % panel)
+        cdp.js("document.getElementById('screen').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")
+        shut.append([panel, opened, cdp.js("document.getElementById('%s').hidden" % panel)])
+    cdp.js("document.getElementById('menuBtn').click(); document.getElementById('debugBtn').click()")
+    opened = cdp.js("!document.getElementById('debugPanel').hidden")
+    cdp.js("document.getElementById('screen').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")
+    shut.append(["debugPanel", opened, cdp.js("document.getElementById('debugPanel').hidden")])
+    check("footer: Settings, quick reactions, the log and the debug list all close on a tap outside the footer", all(o and c for _, o, c in shut), shut)
+    foot = cdp.js("__t.q('#dock .foot button').filter(b => b.offsetParent !== null).map(b => [b.id, Math.round(b.getBoundingClientRect().height)])")
+    check("footer: its buttons are at least 46 px tall, and the page ends clear of it", len(foot) >= 2 and all(h >= 46 for _, h in foot)
+          and cdp.js("parseFloat(getComputedStyle(document.body).paddingBottom) >= document.getElementById('dock').getBoundingClientRect().height"), foot)
 
     # ---- switching skills (play test 2026-12-10: a picked skill stayed picked and taps on other skills did nothing) ----
     sel = "__t.q('#skills .skill.sel').map(b => b.getAttribute('data-skill'))"
@@ -177,8 +201,97 @@ def run(t):
     check("wishlist: not offered for things that are not trinkets", until("!!document.getElementById('tip') && document.getElementById('tip').innerText.includes('Bandage')")
           and not cdp.js("!!document.getElementById('wishBtn')"))
     ctl(tell=json.dumps({"type": "inn", "open": False}))
+
+    # ---- the odd mastery point at the Inn: Roll from the phone (play test 2026-12-10: only the Shared Screen could roll) ----
+    ctl(place="inn")
+    inn_roll = {"type": "inn", "open": True, "place": "inn", "roll": True, "money": [], "cart": {"stamp": 1, "need": 1, "of": 1, "votes": []}, "heroes": [], "offers": [],
+                "points": {"shares": [{"seat": 1, "n": 1}, {"seat": 2, "n": 1}, {"seat": 3, "n": 1}, {"seat": 4, "n": 1}]}, "armor": 1, "armorMax": 2, "wheels": 1, "wheelsMax": 2, "rest": []}
+    cdp.js("document.getElementById('tab-battle').click()")
+    ctl(tell=json.dumps(inn_roll))
+    check("inn dice: the Roll card shows on the Inn's first page, where everyone arrives", until("__t.scr() === 'place' && !!document.getElementById('rolldice')", 4000),
+          cdp.js("[__t.scr(), !!document.getElementById('rolldice')]"))
+    # Four players: the dice wrap onto a second row instead of running off a 360 px phone (review 2026-12-11).
+    t.viewport(360, 640, True)
+    dice = cdp.js("__t.q('#rollcard .dieslot').map(x => { const r = x.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top)]; })")
+    check("inn dice: four dice fit a 360 px phone, wrapped onto two rows", len(dice) == 4 and all(l >= 0 and r <= 360 for l, r, _ in dice) and len({top for _, _, top in dice}) == 2, dice)
+    metrics("inn roll card with four dice")
+    t.shot("controller-phone-four-dice.png")
+    before = len(log()["other"])
+    now = cdp.js("(() => { document.getElementById('rolldice').click(); const b = document.getElementById('rolldice'); b.click(); return [b.disabled, b.textContent]; })()")
+    time.sleep(0.4)
+    sent = [m for m in log()["other"][before:] if m.get("type") == "roll"]
+    check("inn dice: Roll on the phone sends one roll for the Inn (no decision id), and says 'Rolling…' meanwhile", len(sent) == 1 and not sent[0].get("decision") and now == [True, "Rolling…"], [sent, now])
+    check("inn dice: if nothing comes of it, the button can be pressed again after 3 s",
+          until("(b => !!b && !b.disabled && b.textContent === 'Roll the dice')(document.getElementById('rolldice'))", 4500), cdp.js("(document.getElementById('rolldice') || {}).textContent"))
+    ctl(tell=json.dumps(dict(inn_roll, roll=False)))
+    check("inn dice: the card goes once the dice are thrown", until("!document.getElementById('rolldice')", 3000))
+    ctl(tell=json.dumps({"type": "inn", "open": False}), place="off")
+
+    # ---- the map (MapFeed): stop pictures and the coach (play test 2026-12-10: no pictures, no coach in a town) ----
+    stops = [{"id": "b1r0n0", "row": 0, "x": -20, "y": 9550, "state": "visited", "kind": "gate", "name": "Gate", "icon": "/icon/ui/node_gate.png"},
+             {"id": "b1r1n0", "row": 1, "x": -940, "y": 10950, "state": "current", "kind": "storyassist", "name": "Town", "icon": "/icon/ui/node_storyassist.png"},
+             {"id": "b1r1n1", "row": 1, "x": 780, "y": 10870, "state": "reachable", "kind": "watchtower", "name": "Watchtower", "icon": "/icon/ui/node_watchtower.png"},
+             {"id": "b1r2n0", "row": 2, "x": -70, "y": 12440, "state": "reachable", "kind": "unknown", "name": ""}]
+    ctl(tell=json.dumps({"type": "map", "region": "City", "distance": "2 stops to the end", "goals": [], "nodes": stops,
+                         "roads": [{"from": "b1r0n0", "to": "b1r1n0", "kind": "safe", "taken": True}, {"from": "b1r0n0", "to": "b1r1n1", "kind": "unknown"},
+                                   {"from": "b1r1n0", "to": "b1r2n0", "kind": "unknown"}]}))
+    cdp.js("document.getElementById('tab-map').click()")
+    check("map: every revealed stop shows its picture (two-word types too), an unscouted one its '?'",
+          until("__t.scr() === 'map' && ['b1r0n0', 'b1r1n0', 'b1r1n1'].every(id => (n => !!n && !!n.querySelector('.ic.has img'))(document.querySelector('[data-stop=\"' + id + '\"]')))", 5000)
+          and cdp.js("(n => n && n.textContent)(document.querySelector('[data-stop=\"b1r2n0\"] .ic'))") == "?",
+          cdp.js("__t.q('#map .stop').map(n => n.getAttribute('data-stop') + ':' + (n.querySelector('.ic') || {}).className)"))
+    coach_in_box = ("(() => { const c = document.getElementById('coach'), b = document.getElementById('map'); if (!c || !b) return false; const r = c.getBoundingClientRect(), m = b.getBoundingClientRect();"
+                    " return r.width > 0 && r.right > m.left && r.left < m.right && r.bottom > m.top && r.top < m.bottom; })()")
+    check("map: the coach is on the map, at the stop the party is in", until(coach_in_box, 3000), cdp.js("(c => c && c.style.transform)(document.getElementById('coach'))"))
+    ctl(tell=json.dumps({"type": "pos", "x": 0, "y": 0}))       # a town the minimap cannot place: (0, 0), far off this map
+    time.sleep(0.6)
+    check("map: a coach position far off the map is ignored; the coach stays on the current stop", cdp.js(coach_in_box),
+          cdp.js("(c => c && c.style.transform)(document.getElementById('coach'))"))
+    ctl(tell=json.dumps({"type": "pos", "x": 300, "y": 11500}))
+    time.sleep(0.6)
+    check("map: a real position still moves the coach", cdp.js(coach_in_box))
+    # Review 2026-12-11: every resize (the address bar sliding away) threw the zoom and the place away.
+    world_h = "parseFloat(document.querySelector('#map .world').style.height)"
+    h0 = cdp.js(world_h)
+    cdp.js("document.querySelector('[data-k=\"zin\"]').click()")
+    h1 = cdp.js(world_h)
+    cdp.js("(b => { const r = b.getBoundingClientRect(), ev = (t, y) => b.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 7, clientX: r.left + 100, clientY: y })); ev('pointerdown', r.top + 80); ev('pointermove', r.top + 120); ev('pointermove', r.top + 160); window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 7 })); })(document.getElementById('map'))")
+    at = "document.querySelector('#map .world').style.transform"
+    find = "!document.getElementById('findcoach').hidden"
+    moved = until(find, 2000)
+    t.viewport(360, 584, True)                                # the same width, another height
+    time.sleep(0.4)
+    check("map: a resize that keeps the width keeps the zoom and the place looked at ('Find the coach' still offered)",
+          h1 > h0 and moved and cdp.js(world_h) == h1 and cdp.js(find), [h0, h1, cdp.js(world_h), moved, cdp.js(find), cdp.js(at)])
+    t.viewport(412, 640, True)                                # the phone was turned or the window made wider
+    time.sleep(0.4)
+    check("map: a new width starts over at the coach", cdp.js(world_h) == h0 and not cdp.js(find), [h0, cdp.js(world_h), cdp.js(find)])
+    t.viewport(360, 640, True)
+    time.sleep(0.3)
+    sizes = cdp.js("__t.q('#map .stop').map(b => Math.round(b.getBoundingClientRect().width))")
+    check("map: stops never shrink under 36 px across", sizes and min(sizes) >= 36, sizes)
+    ctl(tell=json.dumps({"type": "map", "region": "Odd", "distance": "", "goals": [], "nodes": [dict(s, row=s["row"] + 1) for s in stops], "roads": []}))
+    check("map: a map with no stop in row 0 still draws (no 'Start' label, no error)",
+          until("__t.q('#map .stop').length === 4 && __t.q('#map .mend').length === 1", 3000) and not [l for l in cdp.js("__t.log()") if "error" in l.lower()],
+          [cdp.js("__t.q('#map .mend').map(x => x.textContent)"), [l for l in cdp.js("__t.log()") if "error" in l.lower()]])
+    check("map: a stop's card says 'Roads here: …'", cdp.js("(() => { document.querySelector('[data-stop=\"b1r2n0\"]').click(); return document.getElementById('stopinfo').innerText; })()").find("Roads here: ") >= 0,
+          cdp.js("(document.getElementById('stopinfo') || {}).innerText"))
+    cdp.js("document.getElementById('tab-battle').click()")
     errors = [l for l in cdp.js("__t.log()") if "error" in l.lower()]
     check("dibs and wishlist: no script errors", not errors, errors)
+
+    # ---- two stacks of the same thing in the bag: each tile keeps its own picture (review 2026-12-11) ----
+    ctl(goto="lobby", resetparty=1, extrasreset=1, clear=1, dupstack="combat_laudanum")
+    key("Escape", "Escape", 27)
+    key("g", "KeyG", 71)
+    twins = "__t.q('#items [data-item=\"combat_laudanum\"]').map(b => [b.getAttribute('data-k'), b.querySelectorAll('.ic').length, (b.querySelector('.qty') || {}).textContent])"
+    check("bag: two stacks of one item are two tiles, each with its own picture, key and count",
+          until("__t.scr() === 'bag' && __t.q('#items [data-item=\"combat_laudanum\"]').length === 2")
+          and cdp.js(twins) == [["bcombat_laudanum", 1, "×2"], ["bcombat_laudanum#2", 1, "×3"]], cdp.js(twins))
+    cdp.js("__t.q('#items [data-item=\"combat_laudanum\"]')[1].focus()")
+    ctl(note="a redraw")
+    time.sleep(0.4)
+    check("bag: ... and a redraw keeps the focus on the stack it was on", cdp.js("document.activeElement.getAttribute('data-k')") == "bcombat_laudanum#2", cdp.js("document.activeElement.getAttribute('data-k')"))
 
     # ================= selling from the shared bag (task dd2-67; Hub/Selling.cs) =================
     ctl(goto="lobby", resetparty=1, extrasreset=1, clear=1, selling="inn")
@@ -190,6 +303,8 @@ def run(t):
           and until("(t => t && t.textContent === '12')(document.querySelector('[data-item=\"trinket_sharpening_stone\"] .sale'))")
           and cdp.js("!document.querySelector('[data-item=\"stagecoach_wheel_spikes\"] .sale')"), cdp.js("(document.getElementById('sellline') || {}).textContent"))
     cdp.js("document.querySelector('[data-item=\"trinket_sharpening_stone\"]').click()")
+    check("selling: the money's picture sits beside 'Sells for'", until("!!document.querySelector('#saleprice .ic.has img')", 4000)
+          and cdp.js("(r => r.width >= 16 && r.width <= 32)(document.querySelector('#saleprice .ic').getBoundingClientRect())"), cdp.js("(document.getElementById('saleprice') || {}).innerHTML"))
     check("selling: the item's card shows its price and a Sell button",
           until("((document.getElementById('saleprice') || {}).textContent || '').includes('Sells for 12 Relics')") and cdp.js("document.getElementById('sellBtn').textContent") == "Sell it for 12 Relics",
           cdp.js("(document.getElementById('sellbox') || {}).innerText"))

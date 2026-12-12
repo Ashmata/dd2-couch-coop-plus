@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 using Dd2CouchCoopPlus.Plugin.Coop;
 using Dd2CouchCoopPlus.Plugin.Coop.Decisions;
 using Dd2CouchCoopPlus.Plugin.Coop.Panel;
+using Dd2CouchCoopPlus.Plugin.Coop.Update;
 using UnityEngine;
 
 namespace PanelPreview
@@ -64,7 +65,7 @@ namespace PanelPreview
             });
             Panel("players-03-failing", null, null, false, m => { m.Hub.Seats.RemoveAt(2); m.Hub.Party.RemoveAt(2); m.Remote.State = RemotePanelState.Failed; m.Remote.Alert = "The relay closed the connection."; });
             Panel("players-04-settings", PanelTab.Players, null, false, m => { m.ManageGuardOn = m.ShieldOn = true; m.UrlCount = 2; m.UrlNote = "Wi-Fi"; m.Remote.RouteOn = true; }, scroll: 700f);
-            Panel("players-05-settings-own-port", PanelTab.Players, null, false, m => { var own = Dd2CouchCoopPlus.Plugin.Remote.RemoteRoute.OwnPort; m.Remote.ModeIndex = 2; m.Remote.ModeManual = true; m.Remote.ModeLabel = RemotePanelPresenter.RouteLabel(own); m.Remote.ModeHint = RemotePanelPresenter.RouteHint(own); m.Remote.ModeTech = RemotePanelPresenter.RouteTech(own); m.Flash = "The clipboard did not take it. Try again."; }, scroll: 1100f);
+            Panel("players-05-settings-own-port", PanelTab.Players, null, false, m => { var own = Dd2CouchCoopPlus.Plugin.Remote.RemoteRoute.OwnPort; m.Remote.ModeIndex = 2; m.Remote.ModeManual = true; m.Remote.ModeLabel = RemotePanelPresenter.RouteLabel(own); m.Remote.ModeHint = RemotePanelPresenter.RouteHint(own); m.Remote.ModeTech = RemotePanelPresenter.RouteTech(own); m.Flash = CoopHub.AutoPickFailed; /* the longest red message: the bottom line grows to hold it */ }, scroll: 1100f);
             // Your own phone as the host controller (docs/host-panel-flow.md).
             Panel("host-01-qr-wifi", null, R, false, m => { Nobody(m); Host(m, HostQrState.Live, false); }, hostQr: true);
             Panel("host-02-qr-remote", null, A, false, m => { Nobody(m); On(m); m.Url = null; Host(m, HostQrState.Live, false); }, hostQr: true);
@@ -83,6 +84,15 @@ namespace PanelPreview
             Panel("share-04-starting", PanelTab.Connect, A, false, m => { On(m); m.Share = new ShareStatus { PageOpen = true, Quality = "auto" }; m.ShareWindowOpen = true; }, open: StepKind.Share);
             Panel("share-05-players-tab", PanelTab.Players, null, false, m => { On(m); Sharing(m); });
             Panel("joining-closed", null, null, false, m => m.Hub.Pending.Add(new PanelPending { Id = 4, Name = "Sam's old phone" }));
+            // Updates (docs/host-panel.md, "Updates"): the line above the tabs in each state.
+            Panel("update-01-available", null, R, false, m => { Nobody(m); Upd(m, UpdatePhase.Available); });
+            Panel("update-02-whats-new", null, R, false, m => { Nobody(m); Upd(m, UpdatePhase.Available); }, notes: true);
+            Panel("update-03-downloading", null, R, false, m => { Nobody(m); Upd(m, UpdatePhase.Downloading); });
+            Panel("update-04-ready", PanelTab.Players, null, false, m => { On(m); Upd(m, UpdatePhase.Ready); });
+            Panel("update-05-failed", null, R, false, m => { Nobody(m); Upd(m, UpdatePhase.Failed); m.Update.Problem = "GitHub publishes no checksum for this Setup program, so it is not downloaded"; });
+            Panel("update-06-updated-to", null, R, false, m => { Nobody(m); Upd(m, UpdatePhase.Idle); m.Update.Version = null; m.Update.UpdatedTo = "1.0.1"; });
+            Panel("update-07-with-sharing", PanelTab.Connect, A, false, m => { On(m); Sharing(m); Upd(m, UpdatePhase.Available); }, invited: true);
+            Panel("update-08-settings-switch", PanelTab.Players, null, false, m => { Upd(m, UpdatePhase.Idle); m.Update.Version = null; }, scroll: 1600f);
             Highlights("highlight-01-heroes");
             Highlights("highlight-02-ctrl-legend", legend: true);
             foreach (string s in Problems) Console.WriteLine("DOES NOT FIT: " + s);
@@ -122,7 +132,7 @@ namespace PanelPreview
             var r = new RemotePanelModel { Available = true, State = RemotePanelState.Off, ModeCount = 4, ModeLabel = RemotePanelPresenter.RouteLabel(Dd2CouchCoopPlus.Plugin.Remote.RemoteRoute.Relay), ModeHint = RemotePanelPresenter.RouteHint(Dd2CouchCoopPlus.Plugin.Remote.RemoteRoute.Relay), ModeTech = RemotePanelPresenter.RouteTech(Dd2CouchCoopPlus.Plugin.Remote.RemoteRoute.Relay) };
             r.InstructionSteps.Add("1. Open your router's settings page in a browser.");
             r.InstructionSteps.Add("2. Forward port 26953 (TCP) to this PC, 192.168.1.23.");
-            return new HostPanelModel { Hub = hub, Url = Home, UrlCount = 1, UrlNote = "Wi-Fi", Qr = Code(Home), QrText = Home, Remote = r };
+            return new HostPanelModel { Version = "1.0.1", Hub = hub, Url = Home, UrlCount = 1, UrlNote = "Wi-Fi", Qr = Code(Home), QrText = Home, Remote = r };
         }
 
         /// <summary>The host code view's state: its link (the remote play link first, as the bridge does), the code drawn, time left.</summary>
@@ -199,7 +209,13 @@ namespace PanelPreview
             return t;
         }
 
-        private static void Panel(string name, PanelTab? tab, JoinWay? way, bool more, Action<HostPanelModel> change, bool invited = false, float scroll = -1f, StepKind? open = null, bool hostQr = false)
+        private static void Upd(HostPanelModel m, UpdatePhase phase)
+        {
+            m.Update = new UpdateView { Phase = phase, Version = "1.0.1", Percent = 42, CheckOn = true,
+                Notes = Updater.PlainNotes("## What's new in 1.0.1\n\n- **Updates in F8**: the panel says when a new version is out, and can install it when you close the game.\n- Screen share now always picks the game window.\n\n[Full list](https://github.com/Ashmata/dd2-couch-coop-plus/releases)") };
+        }
+
+        private static void Panel(string name, PanelTab? tab, JoinWay? way, bool more, Action<HostPanelModel> change, bool invited = false, float scroll = -1f, StepKind? open = null, bool hostQr = false, bool notes = false)
         {
             HostPanelModel m = Sample();
             change(m);
@@ -212,7 +228,7 @@ namespace PanelPreview
             for (int pass = 0; pass < 3; pass++) // three times: the panel asks for its code, measures how tall the page is, then draws
             {
                 Time.frameCount++;
-                drawer.Show(tab, way, more, invited, scroll, open, hostQr);
+                drawer.Show(tab, way, more, invited, scroll, open, hostQr, notes: notes);
                 Event.current.type = EventType.Layout;
                 drawer.Draw(theme, m, actions, _mark);
                 Event.current.type = EventType.Repaint;

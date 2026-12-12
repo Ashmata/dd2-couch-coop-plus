@@ -82,7 +82,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             CombatSnapshot snap = _tracker.Snapshot;
             SessionView sv = _session.GetViewFor(Session.HostSeat);
 
-            foreach (var j in _session.PendingJoins()) p.Pending.Add(new PanelPending { Id = j.PendingId, Name = j.Name });
+            foreach (var j in _session.PendingJoins()) p.Pending.Add(new PanelPending { Id = j.PendingId, Name = PendingName(j) });
             foreach (var x in _viewers.Values) if (!x.Approved) p.Pending.Add(new PanelPending { Id = x.Id, Name = x.Name, Watch = true });
             foreach (var s in sv.Seats)
                 p.Seats.Add(new PanelSeat { Seat = s.Seat, Name = s.Name, Connected = s.State == SeatState.Connected, Takeover = s.Takeover, IsHost = s.IsHost });
@@ -134,11 +134,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
                 if (!choosing) p.Status = heroName + " is acting (" + ownerName + ").";
                 else if (_tracker.InFlight) p.Status = heroName + ": order sent, waiting for the game.";
-                else if (takeover) p.Status = heroName + "'s turn: host may act (takeover for " + ownerName + ").";
+                else if (takeover) p.Status = heroName + "'s turn: you play for " + ownerName + ".";
                 else p.Status = heroName + "'s turn: " + ownerName + " may act" + (away ? " (away)." : ".");
 
                 p.Banner = away && !takeover
-                    ? "Waiting for " + ownerName + " (away) — press F8 for takeover"
+                    ? "Waiting for " + ownerName + " (away): press F8 to play for them"
                     : ownerName + "'s turn: " + heroName;
 
                 // A guest on the PC's mouse gives orders to their own heroes only.
@@ -154,6 +154,13 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (deciding == null && _director != null) deciding = _director.RestLine;
             if (deciding == null && Camp != null) deciding = Camp.Waiting;
             if (deciding != null) p.Banner = deciding;
+            // An away player holds a vote until the host acts: F8 says who, and what to press.
+            string held = _director == null ? null : _director.AwayHoldLine();
+            if (held != null) p.Status = held;
+            // Group-vote controls the guard could not hook after a game update: the host must know votes are not asked there.
+            string gaps = null;
+            try { gaps = VoteGaps == null ? null : VoteGaps(); } catch { }
+            if (!string.IsNullOrEmpty(gaps)) p.Status = string.IsNullOrEmpty(p.Status) ? gaps : p.Status + " " + gaps;
             _panel = p;
         }
     }

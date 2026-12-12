@@ -31,7 +31,7 @@
     askCamp('info', { hero: id });
     send({ type: 'camp', verb: 'show', hero: id });   // the Shared Screen shows the same hero
   }
-  function closeHero() { camp.hero = null; camp.seek = false; render(); const n = $('roster'); if (n) n.scrollIntoView({ block: 'center' }); }
+  function closeHero() { camp.hero = null; camp.seek = false; camp.keepHold = null; render(); const n = $('roster'); if (n) n.scrollIntoView({ block: 'center' }); }
   const campNote = () => camp.note ? h('p', { class: camp.bad ? 'why' : 'state', id: 'campnote', role: 'status' }, camp.note) : null;
   // "1 of 3 Ready to Embark": the same words as on the Shared Screen. Nobody else to wait for: no count.
   const readyCount = () => { const d = camp.d, all = d.in + d.wait.length; return all > 1 ? h('b', null, d.in + ' of ' + all + ' Ready to Embark') : null; };
@@ -70,8 +70,8 @@
       : own(where) ? btn({ class: 'wide', id: 'recruit', 'data-k': 'recruit', click: () => recruit(u.id) }, 'In place ' + (where + 1) + ' \u00b7 Move') : h('p', { class: 'dim' }, seatName(d.slots[where].seat) + ' plays this hero.'));
     out.push(h('div', { id: 'heroinfo' }, heroFacts(inf.facts, inf.quote)));
     if (inf.paths.length) out.push(h('h2', null, 'Path'), inf.paths.map(x => tapHold(btn({ class: 'sk1' + (x.on ? ' on' : ''), 'data-path': x.id, 'data-k': 'pt' + x.id, 'aria-pressed': x.on ? 'true' : 'false' },
-      h('b', null, x.name, x.on || x.locked || edit ? h('span', { class: 'tag' }, x.on ? 'Chosen' : x.locked ? 'Locked' : 'Hold to choose') : null), x.lines.map(t => h('span', { class: 'dim' + (/^["\u201c]/.test(t) ? ' quote' : '') }, t))),
-      () => {}, () => { if (edit && !x.on && !x.locked) askCamp('path', { hero: u.id, path: x.id }); }, () => true)));
+      h('b', null, x.name, x.on || x.locked || edit ? h('span', { class: 'tag' }, x.on ? 'Chosen' : x.locked ? 'Locked' : camp.keepHold === x.id ? 'Keep holding\u2026' : 'Hold to choose') : null), x.lines.map(t => h('span', { class: 'dim' + (/^["\u201c]/.test(t) ? ' quote' : '') }, t))),
+      () => { if (edit && !x.on && !x.locked) { camp.keepHold = x.id; render(); } }, () => { camp.keepHold = null; if (edit && !x.on && !x.locked) askCamp('path', { hero: u.id, path: x.id }); }, () => true)));
     out.push(h('div', { class: 'h2row' }, h('h2', null, 'Skills'), h('span', { class: 'dim' }, inf.skills.filter(x => x.on).length + ' / ' + inf.slots + ' equipped')));
     if (!edit && !d.set) out.push(h('p', { class: 'dim' }, 'Recruit this hero to change paths and skills.'));
     const sk = inf.skills.find(x => x.id === camp.skill) || inf.skills[0];

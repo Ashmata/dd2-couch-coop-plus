@@ -17,7 +17,7 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
     public sealed class RelayLink
     {
         public const string Replaced = "Remote play was started a second time. Try again.";
-        public const string UnknownVersion = "The relay does not know this version of the mod yet.";
+        public const string UnknownVersion = "The relay does not know this version of the mod yet. Update the mod (F8 shows updates). If it is already the newest, try again later or pick another way under Players & Settings.";
         public const string UpdateMod = "This version of the mod is too old to play over the internet. Install the newest one.";
         /// <summary>How the mod talks to the relay. The relay lists the numbers it still understands (VERSIONS in relay/src/relay.js).</summary>
         public const int Protocol = 1;

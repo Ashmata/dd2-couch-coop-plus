@@ -136,7 +136,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             GUI.Label(new Rect(Indent, y, w, 24f), HostFlow.HostLeft(m.HostQrLeftMs), t.PanelGold);
             if (plan.Qr == QrLink.Home) y = Say(Indent, y + 26f, w, HostFlow.LocalNetworkTip, t.PanelGoldText) - 26f;
             y = Say(Indent, y + 26f, w, plan.Qr == QrLink.Home
-                ? "Same-Wi-Fi link: your phone must be on this PC's Wi-Fi."
+                ? "Same-Wi-Fi link: your phone must be on " + HostFlow.SameNetwork + "."
                 : "Remote play link: works on any network, Wi-Fi or mobile data.", t.PanelSmall);
             if (plan.Swap != null && B.Link(t, new Rect(Indent, y + 4f, w, 26f), plan.Swap) && a.HostQrSwap != null) a.HostQrSwap();
             return plan.Swap != null ? y + 32f : y;

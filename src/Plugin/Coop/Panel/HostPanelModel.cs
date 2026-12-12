@@ -13,6 +13,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         /// <summary>The hub's picture; null while the server is not running.</summary>
         public PanelModel Hub;
         public string ServerStatus;
+        /// <summary>The mod's version ("1.0.1"), from the plugin's one version constant; shown under About.</summary>
+        public string Version;
         /// <summary>The open ready check (retreat, leave the Inn, ...); null = none.</summary>
         public Decisions.HostReadyCheck ReadyCheck;
         /// <summary>The full join address; null when there is none.</summary>
@@ -36,7 +38,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public bool ShowRemoteQr;
         /// <summary>The exact link <see cref="Qr"/> holds; null = no code.</summary>
         public string QrText;
-        /// <summary>Why there is no code to scan ("Link too long for a code — use Copy link"); null = the usual hint.</summary>
+        /// <summary>Why there is no code to scan ("Link too long for a code. Click the link to copy it:"); null = the usual hint.</summary>
         public string QrNote;
         /// <summary>How each waiting device reached this PC (same ids as Hub.Pending); may be null.</summary>
         public List<PendingDetail> PendingDetails;
@@ -71,6 +73,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         /// <summary>The shopping cart; null = no shop, or nobody to shop with. Shop: its lines, null while it is empty.</summary>
         public InnFeed.CartView Cart;
         public List<ShopLine> Shop;
+        /// <summary>The update line (Coop/Update); null = no updater.</summary>
+        public Update.UpdateView Update;
     }
 
     public sealed class ShopLine { public string Id, Text, Icon, Coin; public int N, Cost; }
@@ -112,12 +116,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public Action<int> RemoteStepMode;
         /// <summary>Start with the host's own forwarded port, and whatever is in the address field (may be empty).</summary>
         public Action<string> RemoteUseManual;
-        /// <summary>The on/off switch of the way in view under "Connection Options".</summary>
+        /// <summary>The on/off switch of the way in view under "Remote Play: How It Connects" (Players &amp; Settings).</summary>
         public Action RemoteToggleRoute;
         /// <summary>Keep the address field's text for the own-port way, without starting anything.</summary>
         public Action<string> RemoteSetAddress;
-        /// <summary>Disconnect the device(s) of a seat.</summary>
-        public Action<int> Disconnect;
+        /// <summary>Apply beside the address field: keep the address and, if the own-port way is on, start it again with it.</summary>
+        public Action<string> RemoteApplyAddress;
+        /// <summary>Remove a player: the seat is freed, its heroes go to the host, and the device may join again as a new player.</summary>
+        public Action<int> Remove;
         /// <summary>Starts (or restarts) the screen share: the mod's own hidden share window, locked to the game window.</summary>
         public Action OpenShare;
         public Action StopShare;
@@ -126,5 +132,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public Action<int> RemoveViewer;
         /// <summary>Queues any other piece of work (extra buttons of the Remote play section).</summary>
         public Action<Action> Run;
+        /// <summary>The update line's links (Install, Cancel, Retry, Dismiss; Notes is the panel's own).</summary>
+        public Action<Update.UpdateChoice> Update;
+        public Action<bool> SetCheckUpdates;
     }
 }

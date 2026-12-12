@@ -9,10 +9,10 @@
   const canItems = u => canEdit(u) && view.manage.itemsOpen;
   const canGive = () => !!view.manage && view.manage.open && view.manage.itemsOpen;   // the bag is shared: anyone may fill an empty slot, on any hero
   const itemsHeld = () => !!view.manage && view.manage.open && !view.manage.itemsOpen;   // skills yes, items not now
-  const itemsWhy = () => (view.manage.itemsWhy || 'Not right now') + ' — skills can be changed, but trinkets and combat items have to wait.';
+  const itemsWhy = () => (view.manage.itemsWhy || 'Not right now') + ': skills can be changed, but trinkets and combat items have to wait.';
   const mbusy = () => !!ui.mpend || ui.msettle;
   const heroById = id => view.heroes.find(u => u.id === id) || null;
-  const KIND_LABEL = { trinket: 'trinket', combat: 'combat item', inn: 'inn item', stagecoach: 'stagecoach', other: 'other' };
+  const KIND_LABEL = { trinket: 'trinket', combat: 'combat item', inn: 'Inn item', stagecoach: 'coach item', other: 'other' };
 
   // One change at a time. `ctl` names the control that shows "busy"; `then` runs only after an ok result (used by the swap).
   function manage(hero, verb, extra, ctl, then) {
@@ -64,8 +64,8 @@
   }
   let wasAt = '';
   function leftCards() {
-    const at = [ui.tab, ui.dec ? ui.dec.id : '', !!loot.d, camp.d ? camp.d.screen : '', camp.area, inn.d ? inn.d.place : '', inn.at, view ? view.inCombat : '', view && view.place ? view.place.kind : ''].join('|');
-    if (at !== wasAt) { wasAt = at; closeCards(); }
+    const at = [ui.tab, ui.dec ? ui.dec.id : '', !!loot.d, camp.d ? camp.d.screen : '', camp.area, inn.d ? inn.d.place : '', inn.at, view ? view.inCombat : '', view && view.place ? view.place.kind : '', (blockCard() || { key: '' }).key].join('|');
+    if (at !== wasAt) { wasAt = at; closeCards(); hold.hint = false; hold.armed = 0; }   // "Keep holding" belongs to the circle it was said on
   }
   document.addEventListener('click', e => { if (e.target.closest && !e.target.closest('button, input, a, label, #sheet, #tabs, #info, #dock') && closeCards()) render(); });
   // One step back: what is open closes first, then the room, then the tab. False = nothing to go back from.
@@ -130,7 +130,7 @@
   function manageTop() {
     const mg = view.manage;
     return [
-      mg && !mg.open ? h('p', { class: 'why', id: 'why' }, (mg.why || 'Not right now') + ' — you can look, but changes have to wait.') : null,
+      mg && !mg.open ? h('p', { class: 'why', id: 'why' }, (mg.why || 'Not right now') + ': you can look, but changes have to wait.') : null,
       itemsHeld() ? h('p', { class: 'why', id: 'itemswhy' }, itemsWhy()) : null,
       ui.sheet ? null : mBanner('mbanner')
     ];
@@ -169,7 +169,7 @@
     out.push(h('div', { class: 'h2row' }, h('h2', null, 'Skills'), h('span', { class: 'num dim', id: 'eqcount' }, eq + ' / ' + sh.skillSlots + ' equipped')));
     if (swap) {
       out.push(h('div', { class: 'swapbar', id: 'swap', role: 'status' },
-        h('p', null, 'Pick a skill to replace with ' + sh.skills.find(s => s.id === swap.skill).name),
+        h('p', null, 'Tap an equipped skill to swap it for ' + sh.skills.find(s => s.id === swap.skill).name),
         btn({ id: 'swapcancel', 'data-k': 'swapcancel', click: () => { ui.swap = null; render(); } }, 'Cancel')));
     }
     out.push(h('div', { class: 'tiles', id: 'tiles' }, sh.skills.map(s => {
@@ -246,9 +246,12 @@
     const has = k => !k || bag.items.some(x => x.kind === k), on = has(ui.bagSort || '') ? ui.bagSort || '' : '', list = bag.items.filter(x => !on || x.kind === on);
     const free = on ? 0 : Math.max(0, Math.min(60, bag.slots) - bag.used);
     out.push(h('div', { class: 'sorts', id: 'bagsorts' }, BAGSORTS.map(q => btn({ class: 'quiet' + (q[0] === on ? ' sel' : ''), 'data-bagsort': q[0], 'data-k': 'bs' + q[0], 'aria-label': q[1], 'aria-pressed': q[0] === on ? 'true' : 'false', disabled: !has(q[0]), click: () => { ui.bagSort = q[0]; render(); } }, sortArt(q[0]), h('small', null, q[2])))));
+    // Two stacks of the same thing are two tiles: each keeps its own picture box and focus (the second, third... by number).
+    const nth = new Map(), tileKey = new Map();
+    bag.items.forEach(it => { const n = (nth.get(it.id) || 0) + 1; nth.set(it.id, n); tileKey.set(it, 'b' + it.id + (n > 1 ? '#' + n : '')); });
     out.push(h('div', { class: 'wall', id: 'items' }, list.map(it =>
-      btn({ class: 'gi', 'data-item': it.id, 'data-k': 'b' + it.id, click: () => openSheet({ t: 'item', key: it.key, id: it.id, rep: null }) },
-        icon('b' + it.id, it.icon, 'it', initial(it.name)), it.qty > 1 ? h('span', { class: 'qty' }, '×' + it.qty) : null,
+      btn({ class: 'gi', 'data-item': it.id, 'data-k': tileKey.get(it), click: () => openSheet({ t: 'item', key: it.key, id: it.id, rep: null }) },
+        icon(tileKey.get(it), it.icon, 'it', initial(it.name)), it.qty > 1 ? h('span', { class: 'qty' }, '×' + it.qty) : null,
         h('span', { class: 'nm' }, it.name), h('span', { class: 'sr' }, ' ' + (KIND_LABEL[it.kind] || it.kind)), dibsBadge(it), wishBadge(it.id, it.name), saleTag(it))), Array.from({ length: free }, () => h('span', { class: 'gi void', 'aria-hidden': 'true' }))));
     if (!bag.items.length) out.push(h('p', { class: 'dim' }, 'The bag is empty.'));
     out.push(wishlistBox());
@@ -260,7 +263,7 @@
     if (s.t === 'gloss') return glossSheet(s);
     if (s.t === 'legend') return legendSheet();
     const busy = mbusy(), mg = view.manage, closed = mg && !mg.open;
-    const whyLine = () => closed ? h('p', { class: 'why' }, (mg.why || 'Not right now') + ' — changes have to wait.')
+    const whyLine = () => closed ? h('p', { class: 'why' }, (mg.why || 'Not right now') + ': changes have to wait.')
       : itemsHeld() ? h('p', { class: 'why' }, itemsWhy()) : null;
     if (s.t === 'skill' || s.t === 'quirk' || s.t === 'slot') {
       const u = heroById(s.hero), sh = u && u.sheet;
@@ -325,7 +328,7 @@
               face, h('span', { class: 'nm' }, h('b', null, u.name), h('span', { class: 'dim' }, (more ? 'Carries some already: add more' : slotName(free) + ' (empty)') + of)));
             if (!mine(u)) return h('div', { class: 'eq empty', 'data-full': u.id }, face, h('span', { class: 'nm' }, h('b', null, u.name), h('span', { class: 'dim' }, 'No room. ' + ownerName(u) + ' has to take something off first.')));
             if (s.rep !== u.id) return btn({ class: 'eq', 'data-act': 'choose', 'data-on': u.id, 'data-k': 'on' + u.id, disabled: dis, click: () => { s.rep = u.id; render(); } },
-              face, h('span', { class: 'nm' }, h('b', null, u.name), h('span', { class: 'dim' }, 'No free slot — choose what to replace')));
+              face, h('span', { class: 'nm' }, h('b', null, u.name), h('span', { class: 'dim' }, 'No free slot: choose what to replace')));
             return [h('div', { class: 'eq' }, face, h('span', { class: 'nm' }, h('b', null, u.name), h('span', { class: 'dim' }, 'Replace which? The old one goes back to the bag.')))]
               .concat(have.map((old, j) => btn({ class: 'eq', 'data-act': 'replace', 'data-rep': j, 'data-k': 'rp' + u.id + ':' + j, disabled: dis || old.locked, click: () => go(j) },
                 icon('rp' + u.id + ':' + j, old.icon, 'it', initial(old.name)),
@@ -333,7 +336,7 @@
           })));
         }
       } else {
-        body.push(h('p', { class: 'dim', id: 'viewonly' }, it.kind === 'inn' ? 'Used at the inn.' : it.kind === 'stagecoach' ? 'Fitted to the stagecoach at the inn.' : 'Nothing to do with this from the controller yet.'));
+        body.push(h('p', { class: 'dim', id: 'viewonly' }, it.kind === 'inn' ? 'Used at the Inn.' : it.kind === 'stagecoach' ? 'Fitted to the coach at the Inn.' : 'Nothing to do with this from the phone yet.'));
       }
       return { title: it.name, icon: icon('sh' + it.id, it.icon, 'it', initial(it.name)), body };
     }
@@ -379,7 +382,7 @@
     });
     const away = turn && ui.tab !== 'battle', dAway = deciding && ui.tab !== 'battle';
     el.turnbar.hidden = !away;
-    el.turnbar.textContent = away ? 'Your turn — ' + (view.turn.actorName || 'your hero') + ' · tap to go to Play' : '';
+    el.turnbar.textContent = away ? 'Your turn: ' + (view.turn.actorName || 'your hero') + ' · tap to go to Play' : '';
     el.decbar.hidden = !dAway;
     el.decbar.textContent = dAway ? 'Decision waiting: ' + (ui.dec.d.title || 'the party has to choose') : '';
     const next = upNextBar(on);

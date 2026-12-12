@@ -29,7 +29,7 @@ def run(t):
           and log()["sealed_errors"] == [], [h, log()["sealed_errors"]])
     cdp.js("__t.skill('Wicked Slice').click()")
     cdp.js("__t.target(280).click()")
-    check("... and orders work on it", until("__t.text().includes('Done — watch the screen')") and len(log()["acts"]) == 1)
+    check("... and orders work on it", until("__t.text().includes('Done. Watch the Shared Screen')") and len(log()["acts"]) == 1)
 
     # view timing, with a deliberately heavy view (about 60 KB)
     def last_view():

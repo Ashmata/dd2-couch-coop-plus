@@ -4,7 +4,7 @@
   // join as a player. The host's share page sends the picture straight to this browser (WebRTC); the host only passes
   // the set-up messages, sealed. Sound needs a tap on phones: the Watch tap itself, or "Tap for sound".
   const K_TV = 'dd2ss.watch', TV_LIMIT = 20000;
-  const TV_BLOCKED = 'Your network blocks direct video; use a voice/video call for now.';
+  const TV_BLOCKED = 'Your network blocks direct video; use Discord or a call for now.';
   const TV_CORNERS = ['br', 'bl', 'tl', 'tr'];   // the corner button goes round them in this order
   const tv = (() => {
     // corner: where the small box sits (tl, tr, bl, br), dragged there or moved with its corner button, remembered.
@@ -460,12 +460,12 @@
   }
   const saleOf = it => sell.open && !sell.stuck ? sell.items.find(x => x.key === it.key && x.id === it.id) || null : null;
   const saleTag = it => { const o = saleOf(it); return o ? h('span', { class: 'sale', title: 'Sells for ' + o.price + ' ' + o.money }, o.price) : null; };
-  const moneyIcon = o => { const c = view && view.bag ? view.bag.currencies.find(x => x.id === o.cur) : null; return c ? icon('sl' + o.cur, c.icon, 'it', initial(o.money)) : null; };
+  const moneyIcon = o => { const c = view && view.bag ? view.bag.currencies.find(x => x.id === o.cur) : null; return c && c.icon ? icon('sl' + o.cur, c.icon, 'it coinpic', initial(o.money)) : null; };
   function sellLine() {
     if (!sell.open) return null;
     if (sell.stuck) return h('p', { class: 'why stuck', id: 'sellline' }, (sell.title || 'The Shared Screen needs a click') + ': ' + (sell.why || 'sell on the Shared Screen.'));
     const where = sell.where === 'inn' ? 'The Inn buys' : 'The seller here buys';
-    return h('p', { class: 'dim', id: 'sellline' }, where + ' items from the bag. Tap one to see its price' + (sell.may ? '.' : ' — ' + sell.why + '.'));
+    return h('p', { class: 'dim', id: 'sellline' }, where + ' items from the bag. Tap one to see its price.' + (sell.may || !sell.why ? '' : ' ' + sell.why + '.'));
   }
   function sellBox(it) {
     if (!sell.open) return null;

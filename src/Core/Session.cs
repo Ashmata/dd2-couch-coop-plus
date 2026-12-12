@@ -26,6 +26,9 @@ namespace Dd2CouchCoopPlus.Core
             public SeatState State;
             public long LastSeenMs;
             public bool Takeover;
+            /// <summary>The controller's connection closed (MarkAway). A seat that only went quiet still has its line open.</summary>
+            public bool LinkLost;
+            public long LinkLostMs;
             public readonly Dictionary<string, ActionResult> Log = new Dictionary<string, ActionResult>();
             public readonly Queue<string> LogOrder = new Queue<string>();
         }
@@ -70,7 +73,7 @@ namespace Dd2CouchCoopPlus.Core
         public JoinResult RequestJoin(string sessionToken, string name)
         {
             if (!TokenEquals(SessionToken, sessionToken)) return new JoinResult { Code = JoinCode.Rejected, Message = "Wrong pairing code." };
-            if (FreeGuestSeat() == 0) return new JoinResult { Code = JoinCode.Full, Message = "All seats are taken." };
+            if (FreeGuestSeat() == 0) return new JoinResult { Code = JoinCode.Full, Message = "All seats are taken. You can still watch: ask the host for the watch link." };
             if (_pending.Count >= MaxPending) return new JoinResult { Code = JoinCode.Full, Message = "Too many devices are waiting for the host." };
             var p = new PendingData { Id = _nextId++, Name = CleanName(name, null), Token = NewToken() };
             _pending.Add(p);
@@ -149,10 +152,13 @@ namespace Dd2CouchCoopPlus.Core
         public void MarkAway(int seat)
         {
             var s = GetSeat(seat);
+            if (s != null && !IsPinnedHost(s) && !s.LinkLost) { s.LinkLost = true; s.LinkLostMs = _clock.NowMs; }
             if (s != null && s.State == SeatState.Connected && !IsPinnedHost(s)) SetAway(s);
         }
 
         /// <summary>Marks seats Away after 15 s without a ping. Returns true if anything changed.</summary>
+        private string _voteSeats = "";
+
         public bool Tick()
         {
             bool changed = false;
@@ -164,6 +170,9 @@ namespace Dd2CouchCoopPlus.Core
                 if (now - s.LastSeenMs >= _opt.AwayAfterMs) { SetAway(s); changed = true; }
             }
             if (ExpireResolvedParty()) changed = true;
+            // Who a vote waits for changed (a seat was added or removed): every view must hear.
+            string voters = _party != null && _party.Result == null && _party.Kind == PartyKind.Vote ? string.Join(",", VoteSeats()) : "";
+            if (voters != _voteSeats) { _voteSeats = voters; if (voters != "") { Bump(); changed = true; } }
             return changed;
         }
 
@@ -290,18 +299,22 @@ namespace Dd2CouchCoopPlus.Core
             return Okay("Seat " + seat + " is free.");
         }
 
-        /// <summary>Host switches takeover of a guest seat's heroes on or off.</summary>
+        /// <summary>Host switches takeover of a guest seat's heroes on or off. Switching it on withdraws that seat's pick or ready in an open party decision.</summary>
         public ActionResult SetTakeover(int actingSeat, int seat, bool on)
         {
-            if (actingSeat != HostSeat) return Fail(ResultCode.NotYours, "Only the host can take over.");
+            if (actingSeat != HostSeat) return Fail(ResultCode.NotYours, "Only the host can play for another player.");
             var s = GetSeat(seat);
-            if (s == null || seat == HostSeat) return Fail(ResultCode.InvalidOption, "That seat cannot be taken over.");
+            if (s == null || seat == HostSeat) return Fail(ResultCode.InvalidOption, "You cannot play for that seat.");
             if (s.Takeover != on)
             {
                 s.Takeover = on;
+                // The host answers for this seat from now on: what the player picked before no longer counts, or the
+                // host would roll dice against someone who is not there. Call ResolveIfComplete afterwards.
+                var p = _party;
+                if (on && p != null && p.Result == null) { p.Picks.Remove(seat); p.Ready.Remove(seat); }
                 AddNotice(on ? "Host is playing for " + s.Name : s.Name + " is back in control");
             }
-            return Okay(on ? "Takeover on." : "Takeover off.");
+            return Okay(on ? "You play for them now." : "They have control again.");
         }
 
         public bool IsTakenOver(int seat) { var s = GetSeat(seat); return s != null && s.Takeover; }
@@ -321,7 +334,7 @@ namespace Dd2CouchCoopPlus.Core
             if (SpendingMode != mode)
             {
                 SpendingMode = mode;
-                AddNotice(mode == SpendingMode.HostOnly ? "Only the host can spend now" : "Both players can spend now");
+                AddNotice(mode == SpendingMode.HostOnly ? "Only the host can spend now" : "Everyone can spend now");
             }
             return Okay("Spending rule set.");
         }
@@ -382,6 +395,7 @@ namespace Dd2CouchCoopPlus.Core
         private void MarkPresent(SeatData s, bool acted = false)
         {
             s.LastSeenMs = _clock.NowMs;
+            s.LinkLost = false;
             if (s.State == SeatState.Away)
             {
                 acted = true;

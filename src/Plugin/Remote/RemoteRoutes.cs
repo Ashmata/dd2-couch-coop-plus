@@ -39,7 +39,7 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
     public sealed class RemoteRoutes
     {
         public static readonly RemoteRoute[] All = { RemoteRoute.Relay, RemoteRoute.Router, RemoteRoute.OwnPort, RemoteRoute.Tunnel };
-        public const string NoneOn = "No way to connect over the internet is switched on. Turn one on under \"Connection Options\".";
+        public const string NoneOn = "No way to connect over the internet is switched on. Turn one on under Players & Settings, \"Remote Play: How It Connects\".";
         public const string SwitchedOff = "Switched off.";
         public const string GettingReady = "Getting ready…";
         /// <summary>{0} = the port. Own port forward switched on while the router way already holds the same outside port.</summary>

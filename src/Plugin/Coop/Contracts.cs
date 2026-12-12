@@ -103,7 +103,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     /// <summary>Which of its four faces the "Remote play" section shows.</summary>
     public enum RemotePanelState { Off, Working, On, Failed }
 
-    /// <summary>One device that is connected from outside the home network, with its Disconnect button.</summary>
+    /// <summary>One device that is connected from outside the home network, shown as "Remote play" in Who's Here.</summary>
     public sealed class RemotePanelDevice
     {
         public int Seat;

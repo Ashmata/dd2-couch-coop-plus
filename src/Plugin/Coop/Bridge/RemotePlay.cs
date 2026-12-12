@@ -123,7 +123,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 if (ReferenceEquals(owner, null)) return;
                 ConfigFile file = owner.Config;
                 if (file == null) return;
-                _cfgHome = file.Bind("Remote play", "Same Wi-Fi", true, "On = phones on this PC's Wi-Fi can join with the home link. Off = only this PC and the internet ways switched on below.");
+                _cfgHome = file.Bind("Remote play", "Same Wi-Fi", true, "On = phones on the same Wi-Fi (home network) as this PC can join with the same-Wi-Fi link. Off = only this PC and the internet ways switched on below. A change here needs a game restart.");
                 for (int i = 0; i < RouteKeys.Length; i++)
                     _cfgRoutes[i] = file.Bind("Remote play", RouteKeys[i], i == (int)RemoteRoute.Relay, RouteHelp[i]);
                 _cfgShown = file.Bind("Remote play", "Link shown", RemoteRoute.Relay, "Which way's link and code the panel shows: Relay, Router, OwnPort or Tunnel. The arrows on the panel change it.");
@@ -132,7 +132,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 _relayUrl = RelayLink.CleanUrl(file.Bind("Remote play", "Relay address", DefaultRelay, "Where friends far away find your game. Empty = no relay (Auto Relay then says so on the panel).").Value);
                 _tunnelPath = (file.Bind("Remote play", "Tunnel program", "", "Full path to cloudflared.exe if it is somewhere the mod does not look. Empty = look in Program Files\\cloudflared, the WinGet links folder and your PATH.").Value ?? "").Trim();
                 if (_tunnelPath.Length == 0) _tunnelPath = null;
-                _cfgAuto = file.Bind("Remote play", "Start with the game", false, "On = friends can join over the internet (private link and PIN) as soon as the game runs. Off until you press Start Remote Play on the host panel; after that it follows your last choice there.");
+                _cfgAuto = file.Bind("Remote play", "Start with the game", false, "On = friends can join over the internet (private link and PIN) as soon as the game runs. Off until you press Turn On Remote Play on the F8 panel; after that it follows your last choice there (Stop switches it off again).");
                 _cfgSpend = file.Bind("Altar of Hope", "Guests can spend candles", true, "On = guests can buy upgrades at the Altar of Hope from their phones.");
                 if (_hub != null && _hub.Camp != null) _hub.Camp.GuestsMaySpend = _cfgSpend.Value;
                 _cfgDrive = file.Bind("Guests", "Guests can drive and use the mouse", false, "On = guests can drive the coach and use this PC's mouse from their phones, inside the game window only.");
@@ -276,6 +276,20 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             var routes = _routes;
             if (routes != null && routes.Wanted && routes.IsOn(RemoteRoute.OwnPort)) routes.Restart(RemoteRoute.OwnPort);
             StartRemote();
+        }
+
+        /// <summary>
+        /// Apply beside the address field: keeps the address and, when the own-port way is already on, starts that way
+        /// again so the new address is the one in the link. Never switches anything on.
+        /// </summary>
+        private void ApplyManualAddress(string text)
+        {
+            if (!SetManualAddress(text)) return;
+            var routes = _routes;
+            if (routes == null || !routes.Wanted || !routes.IsOn(RemoteRoute.OwnPort)) return;
+            routes.Restart(RemoteRoute.OwnPort);
+            LogRaw(RemotePrefix + "own port forward started again with the address the host applied");
+            ApplyRemote(_hub);
         }
 
         private void NewPin()

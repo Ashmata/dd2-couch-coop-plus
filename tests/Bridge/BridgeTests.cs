@@ -589,7 +589,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             r.Hub.NetClosed(Rig.GuestConn); // the guest's browser is gone
             r.Show(Fight.Select(Fight.Vann));
             Assert.True(r.GuardBlocked);
-            Assert.Equal("Waiting for Quinn (away) — press F8 for takeover", r.Hub.Panel.Banner);
+            Assert.Equal("Waiting for Quinn (away): press F8 to play for them", r.Hub.Panel.Banner);
             Assert.False(r.View(Rig.HostConn).GetProperty("turn").GetProperty("youMayAct").GetBoolean());
 
             Assert.True(r.Hub.SetTakeover(2, true).Ok);

@@ -1,0 +1,67 @@
+# systemd unit for the DD2 Couch Co-op+ relay (Debian 13). Install steps: relay-go/README.md, "Deploy".
+#   /etc/systemd/system/dd2-relay.service      this file
+#   /usr/local/bin/dd2-relay                   the program (relay-go/dist/dd2-relay)
+#   /var/lib/dd2-relay/relay.db                the database (made by StateDirectory=, owned by the dd2-relay user)
+# The relay listens on 127.0.0.1 only; Caddy (Caddyfile.example) is the only thing the internet talks to.
+[Unit]
+Description=DD2 Couch Co-op+ relay (Go + SQLite)
+Documentation=file:///usr/local/share/doc/dd2-relay/README.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Its own user: sudo useradd --system --no-create-home --shell /usr/sbin/nologin dd2-relay
+User=dd2-relay
+Group=dd2-relay
+ExecStart=/usr/local/bin/dd2-relay
+# Settings (flags work too; see README). IP_HEADER: cf = behind Cloudflare's proxy (real address in CF-Connecting-IP),
+# xff = behind Caddy only (X-Forwarded-For), none = use the address Caddy shows (everyone would look like 127.0.0.1).
+Environment=LISTEN_ADDR=127.0.0.1:8787
+Environment=IP_HEADER=cf
+Environment=PUBLIC_ORIGIN=https://play.ashmatonia.dev
+Environment=LOG_FORMAT=text
+# Overrides without editing this file (optional): `sudo systemctl edit dd2-relay` or /etc/dd2-relay.env
+EnvironmentFile=-/etc/dd2-relay.env
+
+# The database folder: /var/lib/dd2-relay, mode 0700, made and owned for us. The program finds it in $STATE_DIRECTORY.
+StateDirectory=dd2-relay
+StateDirectoryMode=0700
+UMask=0077
+
+# SIGTERM = clean stop: every line is told to come back (1012), the database is closed. Give it a few seconds.
+KillSignal=SIGTERM
+TimeoutStopSec=15
+Restart=always
+RestartSec=2
+
+# Hardening: it needs the network and its own folder, nothing else.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+CapabilityBoundingSet=
+AmbientCapabilities=
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

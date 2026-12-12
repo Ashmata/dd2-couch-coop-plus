@@ -114,6 +114,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (!_conns.TryGetValue(id, out c)) return;
             _conns.Remove(id);
             ShareConnClosed(c);                                  // screen share: Hub/ScreenShare.cs
+            if (c.PendingId != 0) TickPending(_clock.NowMs);     // the request stays (asleep) until the phone is back or 5 minutes pass: Hub/HostActions.cs
             if (c.Seat == 0) return;
             foreach (var other in _conns.Values) if (other.Seat == c.Seat) return;
             _session.MarkAway(c.Seat);
@@ -320,6 +321,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             c.Seat = 0;
             c.PendingId = j.PendingId;
             _pendingWhere[j.PendingId] = new Where { How = c.How, From = c.From };
+            if (_pendingAlone.Remove(j.PendingId)) _viewerRev++; // back from sleep
             _pendingDetails = null;
             string shown = "";
             foreach (var p in _session.PendingJoins()) if (p.PendingId == j.PendingId) shown = p.Name;

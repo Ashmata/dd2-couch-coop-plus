@@ -11,7 +11,15 @@ import time
 
 LAN_HOST = "dd2pc.local"
 TIP = "Chrome may ask to find devices on your local network: tap Allow."
-BLOCKED = "Chrome blocked the local network: tap the lock/settings and allow Local network access, or ask the host to turn on remote play."
+BLOCKED = "Chrome blocked the local network: tap the lock or settings icon next to the address and allow Local network access, or ask the host to turn on remote play."
+LOST = "Is it running, and are you on the same Wi-Fi?"
+# The Chrome wording is for Chrome only (review 2026-12-11), so each check says which browser it is.
+CHROME_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+FIREFOX_UA = "Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0"
+
+
+def log_empty(t):
+    return len(t.log()["hellos"]) == 0
 
 
 def run(t):
@@ -27,10 +35,18 @@ def run(t):
         time.sleep(0.9)
         cdp.js(HELPERS)
 
+    real_ua = cdp.js("navigator.userAgent")
+    cdp.call("Emulation.setUserAgentOverride", userAgent=CHROME_UA)
     ctl(forget=1, clear=1, goto="lobby")
     fresh(base)
     check("local network: the page on another address shows no local-network tip", until("__t.scr() === 'name'", 5000)
           and not cdp.js("!!document.getElementById('lnaTip')"), cdp.js("__t.text()"))
+    cdp.js("document.getElementById('join').click()")
+    check("name screen: Play with no name says 'Type a name first' and goes nowhere",
+          cdp.js("(m => !!m && !m.hidden && m.textContent)(document.getElementById('nameMsg'))") == "Type a name first" and cdp.js("__t.scr()") == "name" and log_empty(t),
+          cdp.js("__t.text()"))
+    cdp.js("__t.type('#name', 'Q')")
+    check("name screen: ... and the line goes as soon as a name is typed", cdp.js("document.getElementById('nameMsg').hidden"))
 
     fresh(lan, "sessionStorage.setItem('test.lna', 'prompt');")
     check("local network: the same-Wi-Fi page says Chrome may ask, and to tap Allow", until("__t.scr() === 'name'", 5000)
@@ -52,5 +68,29 @@ def run(t):
           until("__t.scr() === 'connecting' && (document.getElementById('lnaBlocked') || {}).textContent === %r" % BLOCKED, 9000)
           and "Can't reach the game" in cdp.js("__t.text()"), cdp.js("__t.text()"))
     t.lan_blocked_shot = shot("controller-phone-lan-blocked.png")
-    check("local network: the debug log says why", "the local network may be blocked" in cdp.js("__t.dlog()"), cdp.js("__t.dlog()"))
+    check("local network: the debug log says why", until("__t.dlog().includes('the local network may be blocked')", 6000), cdp.js("__t.dlog()"))
+
+    # A phone that was in the game and then loses it: Chrome's permission is not the reason, so Chrome is not blamed.
+    ctl(forget=1, clear=1, goto="lobby")
+    fresh(lan, "sessionStorage.setItem('test.lna', 'prompt');")
+    cdp.js("__t.type('#name', 'Quinn'); document.getElementById('join').click()")
+    until("__t.scr() === 'lobby'", 8000)
+    cdp.js("window.WebSocket = function () { const s = { readyState: 0, send() {}, close() {} }; setTimeout(() => { s.readyState = 3; if (s.onclose) s.onclose({ code: 1006 }); }, 60); return s; }; 1")
+    ctl(drop=1)
+    check("local network: connected before, then the game cannot be reached -> 'Is it running, and are you on the same Wi-Fi?', no word of Chrome",
+          until("__t.scr() === 'reconnecting' && (document.getElementById('lanLost') || {}).textContent === %r" % LOST, 12000)
+          and "Can't reach the game" in cdp.js("__t.text()") and "Chrome" not in cdp.js("document.body.innerText"), cdp.js("__t.text()"))
+
+    # Another browser never sees the Chrome wording.
+    cdp.call("Emulation.setUserAgentOverride", userAgent=FIREFOX_UA)
+    ctl(forget=1, clear=1)
+    fresh(lan, "sessionStorage.setItem('test.lna', 'denied'); sessionStorage.setItem('test.wsfail', '1');")
+    check("local network: not Chrome -> the name screen has no Chrome tip", until("__t.scr() === 'name'", 5000) and not cdp.js("!!document.getElementById('lnaTip')")
+          and "Chrome" not in cdp.js("document.body.innerText"), cdp.js("__t.text()"))
+    cdp.js("__t.type('#name', 'Quinn'); document.getElementById('join').click()")
+    check("local network: not Chrome, the PC never answers -> 'Can't reach the game' / 'Is it running, and are you on the same Wi-Fi?'",
+          until("__t.scr() === 'connecting' && (document.getElementById('lanLost') || {}).textContent === %r" % LOST, 9000)
+          and "Can't reach the game" in cdp.js("__t.text()") and "Chrome" not in cdp.js("document.body.innerText"), cdp.js("__t.text()"))
+    t.shot("controller-phone-lan-lost.png")
+    cdp.call("Emulation.setUserAgentOverride", userAgent=real_ua)
     cdp.js("sessionStorage.clear(); localStorage.clear(); 1")

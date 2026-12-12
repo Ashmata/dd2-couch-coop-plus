@@ -56,7 +56,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             _tag.padding = new RectOffset(10, 10, 3, 4);
         }
 
-        /// <summary>The banner line in the panel's own words ("Quinn is away — press F8 to play for them").</summary>
+        private int _plainRemoveAsk;
+
+        /// <summary>The banner line in the panel's own words ("Quinn is away: press F8 to play for them").</summary>
         private string PlainBannerText(PanelModel p)
         {
             if (p == null || string.IsNullOrEmpty(p.Banner)) return null;
@@ -208,7 +210,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
             if (hub == null)
             {
-                GUILayout.Label("Getting ready. " + _status, _label);
+                GUILayout.Label(_status, _label);
                 EndPlainPanel();
                 return;
             }
@@ -255,7 +257,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 if (!pending.Watch && pinCheck != null) GUILayout.Label(pinCheck, _label);
                 if (where != null) GUILayout.Label("Came in over " + RemotePanelPresenter.WhereText(where.How, where.From), _small);
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Let them in", _button))
+                if (GUILayout.Button("Let Them In", _button))
                     _uiActions.Add(() => { var j = hub.ApprovePending(id); if (j.Code != JoinCode.Seated) Flash(j.Message); });
                 if (GUILayout.Button("No", _button, GUILayout.Width(80f)))
                     _uiActions.Add(() => hub.RejectPending(id));
@@ -290,6 +292,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     if (!string.IsNullOrEmpty(sh.Warn)) GUILayout.Label(sh.Warn, _small);
                 }
             }
+            DrawPlainUpdate();
             bool netBad;
             string net = HostFlow.InternetLine(remote, out netBad);
             if (net != null)
@@ -351,6 +354,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 GUILayout.Label(s.Seat + "  " + s.Name + (s.IsHost ? "  (this PC)" : s.Connected ? "  connected" : "  AWAY"), _label);
                 if (!s.IsHost && GUILayout.Button(PlayForText.Button(s.Name, on), _button, GUILayout.Width(170f)))
                     _uiActions.Add(() => { var r = hub.SetTakeover(seat, !on); if (!r.Ok) Flash(r.Message); });
+                if (!s.IsHost && GUILayout.Button(_plainRemoveAsk == seat ? "Yes, Remove" : "Remove", _button, GUILayout.Width(110f)))
+                {
+                    if (_plainRemoveAsk != seat) _plainRemoveAsk = seat; // one more press removes: the seat is freed and the heroes go to the host
+                    else { _plainRemoveAsk = 0; _uiActions.Add(() => Remove(seat)); }
+                }
                 GUILayout.EndHorizontal();
                 // Same words as the themed panel; shown when it matters (on, or the player is away).
                 if (!s.IsHost && (on || !s.Connected)) GUILayout.Label("    " + PlayForText.Caption(s.Name, on, !s.Connected, true), _small);
@@ -386,6 +394,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (mine != _frame.ManageGuardOn) _uiActions.Add(() => SetManageGuard(mine));
             bool shield = GUILayout.Toggle(_frame.ShieldOn, " Keep clicks on this panel", _toggle);
             if (shield != _frame.ShieldOn) _uiActions.Add(() => NativeInputGuard.ShieldEnabled = shield);
+            if (_frame.Update != null)
+            {
+                bool upd = GUILayout.Toggle(_frame.Update.CheckOn, " Check for updates", _toggle);
+                if (upd != _frame.Update.CheckOn) UpdateAction(u => u.SetCheckOn(upd));
+            }
             if (remote != null && remote.Available)
             {
                 // Emergencies only: how remote play connects (the themed panel explains each way under Players & Settings).
@@ -405,7 +418,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private void Flash(string message)
         {
             _message = message;
-            _messageUntilMs = (_clock == null ? 0 : _clock.NowMs) + MessageMs;
+            _messageUntilMs = (_clock == null ? 0 : _clock.NowMs) + HostFlow.FlashMs(message, MessageMs);
         }
 
         /// <summary>Paints the code once per address: one pixel per module plus a 4-module white margin, shown unfiltered.</summary>

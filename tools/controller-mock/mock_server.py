@@ -72,6 +72,10 @@ ICON_FILES.update({
     "/icon/ui/road_rough.png": (64, 64, (179, 165, 145), "diamond"),
     "/icon/ui/road_cultist.png": (64, 64, (226, 96, 79), "disc"),
     "/icon/ui/region_sprawl.png": (64, 48, (240, 138, 46), "disc"),
+    # map stops (MapFeed): two-word types had no picture in the game (play-test log 2026-12-10)
+    "/icon/ui/node_gate.png": (64, 64, (179, 165, 145), "disc"),
+    "/icon/ui/node_storyassist.png": (64, 64, (240, 193, 75), "diamond"),
+    "/icon/ui/node_watchtower.png": (64, 64, (111, 192, 187), "disc"),
 })
 ICON_PATH = re.compile(r"^/icon/(skill|hero|enemy|item|ui)/[a-z0-9_]{1,64}\.png$")
 
@@ -165,7 +169,13 @@ class Game:
         self.log["decisions"] = []
         self.decision, self.dseq = None, 16
         self.place = PLACES.get(a.place)
-        self.host_away = self.seat3 = False
+        self.me_taken = False                               # 'Play for Them' is on for the page's own seat
+        self.reject_msg = ""                                # the sentence that comes with 'rejected' (rejectmsg=...)
+        self.you_host = False                               # the page's seat is told it is the host (you.isHost), nothing else changes
+        self.tied_only = []                                 # after a dice tie, name these seats as the tied ones
+        self.held_now = lambda: []
+        self.host_played = False                                 # seat 1 is played for: a vote does not wait for it
+        self.host_away = self.host_quiet = self.seat3 = False   # host_quiet: the phone stopped answering but its line is open (still waited for)
         self.s3 = {"state": "connected", "takeover": False}     # seat 3 (Dana) as the host's phone changes it
         self.log["hostseats"] = []
         self.dmode, self.ddelay_ms = "ok", 0
@@ -395,8 +405,8 @@ class Game:
 
     # ----- group decisions -----
     def seats_now(self, your_name):
-        seats = [{"seat": 1, "name": "Host", "state": "away" if self.host_away else "connected", "takeover": self.takeover},
-                 {"seat": 2, "name": your_name, "state": "connected", "takeover": False}]
+        seats = [{"seat": 1, "name": "Host", "state": "away" if self.host_away or self.host_quiet else "connected", "takeover": self.takeover},
+                 {"seat": 2, "name": your_name, "state": "connected", "takeover": self.me_taken}]
         if self.seat3:
             seats.append(dict({"seat": 3, "name": "Dana"}, **self.s3))
         return seats
@@ -414,8 +424,13 @@ class Game:
             c.send({"type": "hostnote", "ok": True, "text": "Dana was removed. Their heroes are yours now."})
         self.broadcast()
 
-    def present(self):
-        return [s["seat"] for s in self.seats_now("") if s["state"] == "connected"]
+    def present(self, shape="ready"):
+        # Session.VoteSeats: a vote waits for every seat, away or not, until the host plays for it or removes it
+        # (hostplayed=1: seat 1 is played for). A ready check (Session.ReadySeats) waits for the seats that are here,
+        # and for one whose line only just dropped (hostquiet stands for that here).
+        if shape == "vote":
+            return [s["seat"] for s in self.seats_now("") if not (s["seat"] == 1 and self.host_played) and not (s["seat"] == 3 and s["takeover"])]
+        return [s["seat"] for s in self.seats_now("") if s["state"] == "connected" or s["seat"] == 1 and self.host_quiet and not self.host_away]
 
     def open_decision(self, kind, ready=()):
         spec = DECISIONS.get(kind)
@@ -440,8 +455,10 @@ class Game:
         d = self.decision
         if not d:
             return None
-        here = self.present()
+        here = self.present(d["shape"])
         out = {k: d[k] for k in ("id", "v", "shape", "moment", "title", "subtitle", "state", "result")}
+        if d["state"] == "cancelled" and d.get("why"):
+            out["why"] = d["why"]                                # DecisionDirector.WriteDecision: why it was called off
         if d["shape"] == "ready":
             out.update(ready=sorted(d["ready"]), canDecline=bool(d.get("canDecline")), hold=bool(d.get("hold")), button=d.get("button", "Ready"),
                        waitingOn=[s for s in here if s not in d["ready"]] if d["state"] == "open" else [])
@@ -450,6 +467,12 @@ class Game:
         else:
             out.update(options=d["options"], picks=[{"seat": s, "option": o} for s, o in sorted(d["picks"].items())], yourPick=d["picks"].get(2),
                        waitingOn=[s for s in here if s not in d["picks"]] if d["state"] == "open" else [])
+            if d["state"] in ("roll", "rolling") and d.get("dice"):
+                out.update(dice=d["dice"], tied=d.get("tied", []))      # DecisionDirector.WriteDecision: rounds so far, who rolls again
+                if d.get("part") and d["state"] == "roll":
+                    out["part"] = True                                   # the last of those rounds still has dice lying
+            if d["state"] == "roll":
+                out["held"] = self.held_now()                            # dice only the host throws: their players are away
         return out
 
     def close_later(self, d):
@@ -459,7 +482,7 @@ class Game:
         """Called after every pick or ready change: resolve, roll, or keep waiting."""
         if self.decision is not d or d["state"] != "open":
             return
-        here = self.present()
+        here = self.present(d["shape"])
         if d["shape"] == "ready":
             if here and all(s in d["ready"] for s in here):
                 d["state"] = "resolved"
@@ -476,23 +499,62 @@ class Game:
             self.note("The party chose: " + label(opt))
             self.close_later(d)
             return
-        d["state"] = "roll"          # waits for {type: "roll"} from any player
-        self.go = lambda: (d.update(state="rolling"), self.later(self.roll_ms, land))
-        def land():
-            if self.decision is not d:
+        d["state"] = "roll"          # waits for {type: "roll"} from any player; after a tie only from the tied players
+        rounds, script, seats = [], list(self.dice_script or []), list(here)
+        for _ in range(8):
+            values = script.pop(0) if script else [self.rng.randint(1, 20) for _ in seats]
+            rolls = [{"seat": s, "value": int(v)} for s, v in zip(seats, values)]
+            rounds.append({"rolls": rolls})
+            top = max(r["value"] for r in rolls)
+            if sum(r["value"] == top for r in rolls) == 1:
+                break
+            seats = [r["seat"] for r in rolls if r["value"] == top]      # only the tied seats roll again
+        # DecisionDirector.Roll: a press throws the dice of the players who are here (anyone's press on the first throw, a
+        # tied player's after a tie); the die of a player who is away or played for is thrown by the host only. A round
+        # is thrown once every die of it is; until then the view has the dice thrown so far ("part") and "held".
+        shown, cast = [0], set()
+        away = lambda n: n != 2 and any(p["seat"] == n and (p["state"] != "connected" or p["takeover"]) for p in self.seats_now(""))
+        def lying():
+            seats = [r["seat"] for r in rounds[shown[0]]["rolls"]] if shown[0] < len(rounds) else []
+            if shown[0] > 0 and self.tied_only:
+                seats = [n for n in seats if n in self.tied_only]
+            return [n for n in seats if n not in cast]
+        self.held_now = lambda: [n for n in lying() if away(n)] if self.decision is d and d["state"] == "roll" else []
+        def go(seat=None):
+            if self.decision is not d or d["state"] != "roll":
                 return
-            rounds, script = [], list(self.dice_script or [])
-            for _ in range(8):
-                values = script.pop(0) if script else [self.rng.randint(1, 20) for _ in here]
-                rolls = [{"seat": s, "value": int(v)} for s, v in zip(here, values)]
-                rounds.append({"rolls": rolls})
-                top = max(r["value"] for r in rolls)
-                if sum(r["value"] == top for r in rolls) == 1:
-                    break
-            win = max(rounds[-1]["rolls"], key=lambda r: r["value"])["seat"]
-            d["state"], d["result"] = "resolved", {"option": d["picks"][win], "how": "dice", "winnerSeat": win, "dice": rounds}
-            self.note("The dice chose: " + label(d["picks"][win]))
-            self.close_later(d)
+            left = lying()
+            here, held = [n for n in left if not away(n)], [n for n in left if away(n)]
+            may = shown[0] == 0 or seat in [r["seat"] for r in rounds[shown[0]]["rolls"]] and (not self.tied_only or seat in self.tied_only)
+            host = seat == 1 or seat == 2 and (self.takeover or self.you_host)
+            if may and here:
+                cast.update(here)
+            elif host and held:
+                cast.update(held)
+            else:
+                return
+            if lying():                                              # some dice still lie there: the round waits for them
+                d.update(dice=rounds[:shown[0]] + [{"rolls": [r for r in rounds[shown[0]]["rolls"] if r["seat"] in cast]}], part=True, tied=lying() if shown[0] > 0 else [])
+                return
+            cast.clear()
+            was_part, d["part"] = d.get("part"), False
+            shown[0] += 1
+            if shown[0] < len(rounds):                               # a tie: it lands, then the tied players roll again
+                d.update(state="rolling", dice=rounds[:shown[0]], tied=[])
+                self.later(self.roll_ms, lambda: d.update(state="roll", tied=lying()) if self.decision is d else None)
+                return
+            if not was_part:
+                d.update(state="rolling", dice=[], tied=[])
+            def land():
+                if self.decision is not d:
+                    return
+                win = max(rounds[-1]["rolls"], key=lambda r: r["value"])["seat"]
+                d["state"], d["result"] = "resolved", {"option": d["picks"][win], "how": "dice", "winnerSeat": win, "dice": rounds}
+                self.note("The dice chose: " + label(d["picks"][win]))
+                self.close_later(d)
+            if was_part: land()                                      # as the hub does: the result at once, the page plays the last die
+            else: self.later(self.roll_ms if shown[0] == 1 else 0, land)
+        self.go = go
 
     def host_pick(self, d, seat, option):
         if d and d is self.decision and d["state"] == "open" and d["shape"] != "ready":
@@ -725,7 +787,7 @@ class Game:
         t = dict(self.turn)
         if t["phase"] == "choose":
             owner = t.get("owner")
-            t["youMayAct"] = owner == 2 or self.takeover
+            t["youMayAct"] = (owner == 2 and not self.me_taken) or self.takeover
             t["canPass"] = True
             if t.get("owner"):
                 t["skills"] = self.skills_for(self.unit(t["actor"]))
@@ -751,7 +813,7 @@ class Game:
                     h["sheet"]["skills"] += [skill("filler_%d_%d" % (h["id"], n), "Filler Skill %d" % n, False, ("Long description. " * 17)[:300])
                                              for n in range(30)]
                 extra["padding"] = "x" * max(0, 60000 - len(json.dumps(heroes)) - 6000)
-        view = dict(extra, **{"type": "view", "v": self.v * 7 + sum(u["hp"] for u in self.heroes + self.enemies), "you": {"seat": 2, "name": c.name, "isHost": self.takeover},
+        view = dict(extra, **{"type": "view", "v": self.v * 7 + sum(u["hp"] for u in self.heroes + self.enemies), "you": {"seat": 2, "name": c.name, "isHost": self.takeover or self.you_host},
                 "seats": self.seats_now(c.name),
                 "inCombat": self.in_combat, "round": self.round,
                 "heroes": heroes,
@@ -827,7 +889,7 @@ class Game:
         c.token = base64.b16encode(os.urandom(12)).decode().lower()
         if self.reject:
             c.status = "rejected"
-            self.welcome(c, "rejected", c.token, "The host refused this device.")
+            self.welcome(c, "rejected", c.token, self.reject_msg or "The host refused this device.")
             return
         c.status = "pending"
         self.welcome(c, "pending", c.token, "Unknown device: a new join request was made." if token else "Waiting for the host.")
@@ -988,12 +1050,12 @@ class Game:
 
     # ----- test / fault control -----
     def ctl(self, q):
-        """Keys: mode=<one of MODES>  delay=<ms>  speed=<x>  hold=0|1  takeover=0|1  reject=0|1  approve=1  step=1
+        """Keys: mode=<one of MODES>  delay=<ms>  speed=<x>  hold=0|1  takeover=0|1  reject=0|1  rejectmsg=<text> (said with 'rejected')  approve=1  step=1
         goto=lobby|fight|partner|enemy|hero:<id>   corpse=<enemy id>   kill=<hero id>   lateicons=0|1
         mmode=<one of MODES, for 'manage'>  mdelay=<ms>  manage=auto|open|closed  legacy=0|1 (no version 2 fields)
-pin=<6 digits|off>  hostclaim=<22-character code|off> (the HOST CONTROLLER QR's one-time code)  pausejoins=0|1  badecho=0|1  badsid=0|1  badframe=1  refuse=403|1008|deaf|off (deaf = hang up without answering, like a host that is not there)  newkey=1  bulk=0|1
+pin=<6 digits|off>  hostclaim=<22-character code|off> (the HOST CONTROLLER QR's one-time code)  pausejoins=0|1  badecho=0|1  badsid=0|1  badframe=1  refuse=403|1008|deaf|full|4503|off (deaf = hang up without answering, like a host that is not there; full = the relay's 503 for a full room)  newkey=1  bulk=0|1
 decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|off>  hostpick=<option>  hostready=0|1  hostdecline=1
-        hostdecide=<option>  hostaway=0|1  seat3=0|1  seat3pick=<option>  seat3ready=0|1  dice=7:7,14:9  rollms=<ms>  linger=<ms>
+        hostdecide=<option>  calloff=<why>  gamerefused=<why>  dupstack=<item id>  metaken=0|1 (the host plays the page's heroes)  youhost=0|1 (the page is told it is the host)  tiedonly=<seats, e.g. 1 or 1,3|off> (who is named as tied after a dice tie)  hostaway=0|1  hostquiet=0|1 (phone quiet, still waited for)  seat3=0|1  seat3pick=<option>  seat3ready=0|1  dice=7:7,14:9  rollms=<ms>  linger=<ms>
         place=<inn|hospital|hoarder|road|off>  dmode=<one of MODES>  ddelay=<ms>  dpartner=none|agree|disagree|decline  dpartnerms=<ms>
         partner=1 (the host changes its own hero)  itemsopen=0|1  lockitem=<item id|empty>  resetparty=1   drop=1 (cut every line)   bye=<text>   garbage=1   forget=1 (forget devices)
         hostdibs=<bag key>  hostwish=<id>:<name>  extrasreset=1  selling=inn|shop|stuck|hostonly|off
@@ -1016,12 +1078,34 @@ decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|
                     d = self.decision
                     d["state"], d["result"] = "resolved", {"option": v, "how": "host", "winnerSeat": 1, "dice": []}
                     self.close_later(d)
-                elif k in ("hostaway", "seat3"):
-                    setattr(self, {"hostaway": "host_away", "seat3": "seat3"}[k], v == "1")
+                elif k == "calloff" and self.decision and self.decision["state"] in ("open", "roll", "rolling"):   # the host calls it off, with the reason
+                    d = self.decision
+                    d.update(state="cancelled", result=None, why=v)
+                    self.close_later(d)
+                elif k == "gamerefused" and self.decision and self.decision["state"] == "open" and self.decision["shape"] != "ready":   # agreed, but the game said no
+                    d = self.decision
+                    d["state"], d["result"] = "resolved", {"option": d["options"][0]["id"], "how": "agreed", "winnerSeat": None, "dice": [],
+                                                           "text": "The game refused: " + v + " The host decides on the Shared Screen."}
+                    self.close_later(d)
+                elif k == "rejectmsg":
+                    self.reject_msg = v
+                elif k == "youhost":
+                    self.you_host = v == "1"
+                elif k == "tiedonly":
+                    self.tied_only = [int(x) for x in v.split(",") if x.isdigit()]
+                elif k == "metaken":
+                    self.me_taken = v == "1"
+                    self.broadcast()
+                elif k == "dupstack":                            # a second, separate stack of something already in the bag
+                    self.bag.append(dict(next(b for b in self.bag if b["id"] == v), qty=3))
+                    self.broadcast()
+                elif k in ("hostaway", "hostquiet", "seat3", "hostplayed"):
+                    setattr(self, {"hostaway": "host_away", "hostquiet": "host_quiet", "seat3": "seat3", "hostplayed": "host_played"}[k], v == "1")
                     if k == "seat3": self.s3 = {"state": "connected", "takeover": False}
                     if self.decision: self.settle(self.decision)
                 elif k == "dice": self.dice_script = [[int(x) for x in r.split(":")] for r in v.split(",")] if v else None   # "7:7,14:9" = a tie, then 14 against 9
                 elif k == "rollms": self.roll_ms = int(v)
+                elif k == "hostroll" and self.decision and self.decision["state"] == "roll": self.go(1)   # the host presses Roll (seat 1)
                 elif k == "linger": self.linger_ms = int(v)
                 elif k == "place": self.place = PLACES.get(v)
                 elif k == "dmode" and v in MODES: self.dmode = v
@@ -1033,7 +1117,7 @@ decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|
                 elif k in ("badecho", "badsid", "pausejoins", "bulk"):
                     setattr(self, {"badecho": "bad_echo", "badsid": "bad_sid", "pausejoins": "pause_joins", "bulk": "bulk"}[k], v == "1")
                     if k == "bulk": self.broadcast()
-                elif k == "refuse" and v in ("", "off", "403", "1008", "deaf"): self.refuse = "" if v == "off" else v
+                elif k == "refuse" and v in ("", "off", "403", "1008", "deaf", "full", "4503"): self.refuse = "" if v == "off" else v   # full: the relay's 503 "full" for a good link
                 elif k == "badframe":                            # a frame that does not open, in the middle of a session
                     for c in list(self.conns):
                         c.send_raw((c.chan.seal("{}")[:-2] + "AA") if c.chan else "{not json")
@@ -1121,7 +1205,7 @@ decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|
                         c.close()
                 elif k == "drop":
                     for c in list(self.conns): c.close()
-            if any(k in q for k in ("decide", "hostpick", "seat3pick", "hostready", "seat3ready", "hostdecline", "hostdecide", "hostaway", "seat3", "place")):
+            if any(k in q for k in ("decide", "hostpick", "seat3pick", "hostready", "seat3ready", "hostdecline", "hostdecide", "calloff", "gamerefused", "hostaway", "hostquiet", "hostplayed", "hostroll", "seat3", "place", "youhost", "tiedonly", "metaken")):
                 self.broadcast()
             return {"mode": self.mode, "hold": self.hold, "turn": self.turn, "conns": len(self.conns), "v": self.v, "manage": self.manage_state(),
                     "decision": self.decision_out(), "key": sealed.key_text(self.key), "kid": sealed.key_id(self.key), "wire": self.wire, "pin": self.pin,
@@ -1250,12 +1334,22 @@ class Handler(socketserver.BaseRequestHandler):
             if url.path == "/share":                             # the host's screen share page
                 with open(os.path.join(os.path.dirname(self.server.page), "share.html"), "rb") as f:
                     return self.reply("200 OK", f.read(), "text/html; charset=utf-8", extra="Content-Security-Policy: %s\r\n" % SHARE_CSP)
+            if url.path == "/g/%s/here" % ROOM:                  # the relay's "is this game still on, with this link?"
+                return self.reply("204 No Content" if g.wire == "v3" and q.get("kid") == sealed.key_id(g.key) else "410 Gone", "")
             if url.path not in ("/ws", "/g/%s/ws" % ROOM):
                 return self.reply("404 Not Found", "not found")
+            if g.refuse == "full" and "code" not in q:           # relay: the room has no free place (the link itself is good)
+                with g.lock:
+                    g.log["refused"].append("full")
+                return self.reply("503 Service Unavailable", "full")
             if "code" in q and "sec-websocket-key" in hdr:             # the room page's run, or the home page's ('home')
                 accept = base64.b64encode(hashlib.sha1((hdr["sec-websocket-key"] + WS_GUID).encode()).digest()).decode()
                 self.request.sendall(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                                       "Sec-WebSocket-Accept: %s\r\n\r\n" % accept).encode())
+                if g.refuse == "4503":                           # relay (2026-12-11): too many typed-code guests, or the room is full
+                    with g.lock:
+                        g.log["refused"].append("4503 code")
+                    return Conn(self.request).close(4503)
                 return self.code_run(g, q["code"], "home" if url.path == "/ws" else ROOM)
             share = g.wire == "v3" and url.path == "/ws" and q.get("kid") == sealed.key_id(g.sh.share_key)
             known = share or (q.get("kid") == sealed.key_id(g.key) if g.wire == "v3" else q.get("t") == g.legacy_token)
@@ -1266,10 +1360,10 @@ class Handler(socketserver.BaseRequestHandler):
             accept = base64.b64encode(hashlib.sha1((hdr["sec-websocket-key"] + WS_GUID).encode()).digest()).decode()
             self.request.sendall(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                                   "Sec-WebSocket-Accept: %s\r\n\r\n" % accept).encode())
-            if g.refuse == "1008":
+            if g.refuse in ("1008", "4503"):                     # 4503: the relay's "full" or "busy" on an opened line (a good link)
                 with g.lock:
-                    g.log["refused"].append("1008")
-                return Conn(self.request).close(1008)
+                    g.log["refused"].append(g.refuse)
+                return Conn(self.request).close(int(g.refuse))
             self.ws(g, share)
         except (ConnectionError, OSError):
             pass
@@ -1416,8 +1510,9 @@ class Handler(socketserver.BaseRequestHandler):
             return
         if kind == "roll":
             with g.lock:
+                g.log["other"].append(m)                         # the page checks see who pressed Roll
                 if g.decision and g.decision["state"] == "roll" and m.get("decision") == g.decision["id"]:
-                    g.go()
+                    g.go(2)                                  # every page here is seat 2
                     g.broadcast()
             return
         if kind == "look" and isinstance(m.get("actor"), int) and m.get("actor"):

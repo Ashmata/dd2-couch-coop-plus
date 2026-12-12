@@ -56,10 +56,24 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             {
                 _nextPos = now + PosMs;
                 CoachProgress p;
-                if (_map != null && _game.TryReadCoach(out p) && p.Valid && p.HasXY && p.BiomeIndex == _map.BiomeIndex)
+                float fx = 0f, fy = 0f;
+                bool found = false;
+                if (_map != null && _game.TryReadCoach(out p) && p.Valid)
                 {
-                    _row = p.RowIndex;
-                    int x = Tenths(p.X), y = Tenths(p.Y);
+                    // Parked at a stop (a town, a village, any node): the stop's own place on the map is exact. The
+                    // minimap's reading there can be missing or far off the map, which hid the coach (play test 2026-12-10).
+                    MapNode at = p.AtNode && p.NodeId != null ? _map.FindNode(p.NodeId) : null;
+                    if (at != null) { fx = at.X; fy = at.Y; found = true; _row = p.RowIndex; }
+                    else if (p.HasXY && p.BiomeIndex == _map.BiomeIndex && OnMap(_map, p.X, p.Y)) { fx = p.X; fy = p.Y; found = true; _row = p.RowIndex; }
+                }
+                if (!found && _map != null)
+                {
+                    MapNode here = Current(_map); // the coach cannot be read: it is where the map says the party is
+                    if (here != null) { fx = here.X; fy = here.Y; found = true; }
+                }
+                if (found)
+                {
+                    int x = Tenths(fx), y = Tenths(fy);
                     if (x != _x || y != _y)
                     {
                         _x = x;
@@ -78,6 +92,25 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         }
 
         private static int Tenths(float v) { return (int)Math.Round(v * 10f); }
+
+        private static MapNode Current(MapSnapshot map)
+        {
+            MapNode at = map.AtNode != null ? map.FindNode(map.AtNode) : null;
+            if (at != null) return at;
+            foreach (MapRow r in map.Rows) foreach (MapNode n in r.Nodes) if (n.State == "current") return n;
+            return null;
+        }
+
+        /// <summary>Within the stops' bounds, with a margin of a quarter of the map (or 50 units) on each side.</summary>
+        public static bool OnMap(MapSnapshot map, float x, float y)
+        {
+            float x0 = float.MaxValue, x1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue;
+            foreach (MapRow r in map.Rows)
+                foreach (MapNode n in r.Nodes) { x0 = Math.Min(x0, n.X); x1 = Math.Max(x1, n.X); y0 = Math.Min(y0, n.Y); y1 = Math.Max(y1, n.Y); }
+            if (x0 > x1) return false;
+            float mx = Math.Max(50f, (x1 - x0) / 4f), my = Math.Max(50f, (y1 - y0) / 4f);
+            return x >= x0 - mx && x <= x1 + mx && y >= y0 - my && y <= y1 + my;
+        }
 
         /// <summary>
         /// Which stop each road of an open fork leads to: option id by node id. All or nothing: if any road does not

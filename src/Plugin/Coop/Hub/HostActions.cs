@@ -22,18 +22,79 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     {
         // ------------------------------------------------------------ host panel actions
 
+        public const string NoLongerWaiting = "That device is no longer waiting.";
+
+        /// <summary>Set by the bridge: the guard's sentence about group-vote controls it could not hook, or null (InputGuard/VoteGaps.cs).</summary>
+        public Func<string> VoteGaps;
+
         public JoinResult ApprovePending(int pendingId)
         {
             if (IsViewerId(pendingId))                           // a watcher in the same Accept list: Hub/Viewers.cs
                 return ApproveViewer(pendingId) ? new JoinResult { Code = JoinCode.Seated, Message = "" } : new JoinResult { Code = JoinCode.Rejected, Message = "That device is no longer waiting." };
             string device;
             if (IsHostClaim(pendingId, out device)) return ClaimHost(pendingId);   // it came with the host code: Yes = the host seat
+            if (!IsPending(pendingId)) return new JoinResult { Code = JoinCode.Rejected, Message = NoLongerWaiting }; // expired or refused
+            // The phone may be asleep right now (no connection): the seat is made all the same and is theirs when it
+            // wakes (its token opens it). Until then it shows as Away and holds votes like any away player: the banner
+            // and F8 tell the host to play for them or remove them.
             JoinResult j = _session.ApproveSeat(Session.HostSeat, pendingId);
             if (j.Code != JoinCode.Seated) return j;
             _log("host accepted " + _session.NameOf(j.Seat) + " as seat " + j.Seat);
             foreach (var c in new List<Conn>(_conns.Values))
                 if (c.PendingId == pendingId) Seat(c, j);
             return j;
+        }
+
+        /// <summary>A waiting request with no connection (the phone is asleep, the tab closed) is dropped after this long.</summary>
+        public const int PendingExpiresMs = 5 * 60 * 1000;
+        /// <summary>Added to the name in the host's list while no connection holds the request.</summary>
+        public const string PhoneAsleep = " (phone asleep)";
+
+        /// <summary>Waiting request -> when its last connection closed. Not in here = a device is connected for it.</summary>
+        private readonly Dictionary<int, long> _pendingAlone = new Dictionary<int, long>();
+
+        private bool IsPending(int pendingId)
+        {
+            foreach (var p in _session.PendingJoins()) if (p.PendingId == pendingId) return true;
+            return false;
+        }
+
+        private bool PendingHeld(int pendingId)
+        {
+            foreach (var c in _conns.Values) if (c.PendingId == pendingId && !c.Closed) return true;
+            return false;
+        }
+
+        private string PendingName(PendingJoin p) { return _pendingAlone.ContainsKey(p.PendingId) ? p.Name + PhoneAsleep : p.Name; }
+
+        /// <summary>
+        /// Once a second: a waiting request survives its connection closing (screen lock, Wi-Fi blip; the phone's token
+        /// resumes it, no PIN again) and shows as asleep in the host's list; after <see cref="PendingExpiresMs"/> without
+        /// a connection it is dropped.
+        /// </summary>
+        private void TickPending(long now)
+        {
+            bool changed = false;
+            var live = new HashSet<int>();
+            foreach (var p in _session.PendingJoins())
+            {
+                live.Add(p.PendingId);
+                long since;
+                bool alone = _pendingAlone.TryGetValue(p.PendingId, out since);
+                if (PendingHeld(p.PendingId)) { if (alone) { _pendingAlone.Remove(p.PendingId); changed = true; } }
+                else if (!alone) { _pendingAlone[p.PendingId] = now; changed = true; }
+                else if (now - since >= PendingExpiresMs) DropPending(p.PendingId, "no device connected for it for " + (PendingExpiresMs / 60000) + " minutes");
+            }
+            foreach (int id in new List<int>(_pendingAlone.Keys)) if (!live.Contains(id) || !IsPending(id)) { _pendingAlone.Remove(id); changed = true; }
+            if (changed) { _viewerRev++; _pendingDetails = null; }
+        }
+
+        private void DropPending(int pendingId, string why)
+        {
+            if (!_session.RejectPending(Session.HostSeat, pendingId)) return;
+            HostClaimDone(pendingId);
+            _pendingDetails = null;
+            _log("waiting device " + pendingId + " dropped: " + why);
         }
 
         /// <summary>The host plays from a phone right now.</summary>
@@ -43,6 +104,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         public JoinResult ClaimHost(int pendingId)
         {
             if (IsViewerId(pendingId)) return new JoinResult { Code = JoinCode.Rejected, Message = "A watcher cannot be the host's phone." };
+            if (!IsPending(pendingId)) return new JoinResult { Code = JoinCode.Rejected, Message = NoLongerWaiting }; // expired or refused
             JoinResult j = _session.ClaimHostSeat(pendingId);
             if (j.Code != JoinCode.Seated) return j;
             HostClaimDone(pendingId);
@@ -127,7 +189,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             foreach (var c in _conns.Values)
             {
                 if (c.Closed || c.Seat == 0) continue;
-                Send(c, new JsonOut().Obj().Str("type", "bye").Bool("over", true).Str("message", "The host closed the game. Next time, scan the new code on their screen.").EndObj().ToString());
+                Send(c, new JsonOut().Obj().Str("type", "bye").Bool("over", true).Str("message", "The host closed the game. Next time, scan the new code on their screen or ask the host for a new link.").EndObj().ToString());
                 told++;
             }
             return told;
@@ -174,6 +236,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (forget && _seatTokens.TryGetValue(seat, out token)) Remember(_forgotten, _forgottenOrder, token);
             _log("host removed seat " + seat + " (" + _session.NameOf(seat) + "): " + closed + " connection(s) closed" + (forget ? ", device forgotten" : ""));
             if (forget) _session.FreeSeat(Session.HostSeat, seat);
+            if (forget && _director != null) _director.ForgetSeat(seat); // its "ready" and region wish at the Inn go with it
             return true;
         }
 
@@ -200,7 +263,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 if (!_pendingWhere.TryGetValue(j.PendingId, out w)) w = new Where { How = UnknownHow, From = "" };
                 string device;
                 bool claim = IsHostClaim(j.PendingId, out device);
-                list.Add(new PendingDetail { Id = j.PendingId, Name = j.Name, How = w.How, From = w.From, HostClaim = claim, Device = claim ? device : null });
+                list.Add(new PendingDetail { Id = j.PendingId, Name = PendingName(j), How = w.How, From = w.From, HostClaim = claim, Device = claim ? device : null });
                 live.Add(j.PendingId);
             }
             foreach (var x in _viewers.Values)

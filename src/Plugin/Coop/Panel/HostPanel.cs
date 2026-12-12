@@ -54,7 +54,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
 
         public PanelTheme Theme { get { return _theme; } }
 
-        /// <summary>What is in the "public address" field under "Other ways to connect" (the bridge puts the remembered one in).</summary>
+        /// <summary>What is in the "public address" field under "Remote Play: How It Connects" (Players &amp; Settings) (the bridge puts the remembered one in).</summary>
         public string ManualText { get { return _drawer.ManualText; } set { _drawer.ManualText = value; } }
 
         /// <summary>Call inside OnGUI before drawing. False = the theme could not be made; use the plain panel.</summary>
@@ -156,7 +156,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
 
         // ------------------------------------------------------------ the fight banner
 
-        /// <summary>Top centre (top left in a fight), while the drawer is hidden: seat badge and "Quinn's turn — Vann", or the away line in red.</summary>
+        /// <summary>Top centre (top left in a fight), while the drawer is hidden: seat badge and "Quinn's turn: Vann", or the away line in red.</summary>
         public void DrawBanner(PanelModel p, float screenWidth, bool remoteOn = false, bool fight = false)
         {
             if (p != null) PanelBrush.Waiting(_theme, p.Pending, screenWidth, T.BannerTop + (string.IsNullOrEmpty(p.Banner) ? 0f : T.BannerHeight + 4f) + (remoteOn ? T.TagHeight : 0f) + 18f, fight);

@@ -31,13 +31,13 @@
     opts = opts || {};
     return h('div', { class: 'msg', role: 'status' }, !live && !everLive || live && status !== 'seated' ? logo : null,
       opts.spin && h('div', { class: 'spin', 'aria-hidden': 'true' }),
-      h('h1', null, title), text && h('p', opts.bad ? { class: 'why', id: 'lnaBlocked', role: 'alert' } : null, text),
+      h('h1', null, title), text && h('p', opts.bad ? { class: 'why', id: opts.bad === true ? 'lnaBlocked' : opts.bad, role: 'alert' } : null, text),
       opts.btn && btn({ class: 'primary', id: 'again', click: opts.click }, opts.btn));
   }
 
   // Typed code (task dd2-62): "Type the code from the host's screen" on a room page with no key.
   function codeScreen() {
-    const busy = tc.busy;
+    const busy = tc.busy && !tc.quiet;
     if (busy) return msgScreen('Checking the code…', 'This takes a moment. The game checks the code without it ever being sent.', { spin: true });
     const input = h('input', { id: 'code', 'data-k': 'code', type: 'text', maxlength: 11, autocomplete: 'off', autocapitalize: 'characters',
       autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', 'aria-label': 'Code from the host\'s screen', placeholder: 'K7MP-3QXD',
@@ -61,10 +61,13 @@
     const form = h('form', { novalidate: true }, input,
       btn({ class: 'primary', id: 'join', type: 'submit' }, everLive ? 'Save name' : WATCH ? 'Watch' : 'Play'),
       everLive && btn({ class: 'quiet', id: 'cancel', click: () => { ui.naming = false; render(); } }, 'Cancel'));
-    form.addEventListener('submit', e => { e.preventDefault(); saveName(input.value); });
+    // An empty name does nothing in the game, so say what is missing. In place: this screen is not redrawn while typing.
+    const need = h('p', { class: 'why', id: 'nameMsg', role: 'alert', hidden: true }, 'Type a name first');
+    input.addEventListener('input', () => { need.hidden = true; });
+    form.addEventListener('submit', e => { e.preventDefault(); if (clean(input.value)) saveName(input.value); else { need.hidden = false; try { input.focus(); } catch (x) {} } });
     return h('div', { class: 'msg' }, everLive ? h('h1', null, 'Change your name') : logo,
-      everLive ? h('p', null, 'This name is shown on the Shared Screen.') : null, form,
-      LAN_PAGE && !everLive ? h('p', { class: lnaDenied ? 'why' : 'dim', id: 'lnaTip' }, lnaDenied ? LNA_BLOCKED : LNA_TIP) : null, everLive ? null : h('img', { class: 'by', src: AT + 'icon/brand/studio.png', alt: 'Ashmatonia Studios', draggable: 'false' }));
+      everLive ? h('p', null, 'This name is shown on the Shared Screen.') : null, form, need,
+      lnaMay() ? h('p', { class: lnaDenied ? 'why' : 'dim', id: 'lnaTip' }, lnaDenied ? LNA_BLOCKED : LNA_TIP) : null, everLive ? null : h('img', { class: 'by', src: AT + 'icon/brand/studio.png', alt: 'Ashmatonia Studios', draggable: 'false' }));
   }
 
   function bar(u) {
@@ -132,21 +135,23 @@
       myCards(),
       h('h2', null, 'Players'),
       h('ul', { class: 'list', id: 'seats' }, view.seats.map(s => h('li', null,
-        'Seat ' + s.seat + ' · ' + (s.name || 'open') + (s.seat === me.seat ? ' (you)' : '') + ' — ' +
+        'Seat ' + s.seat + ' · ' + (s.name || 'open') + (s.seat === me.seat ? ' (you)' : '') + ': ' +
         (s.state === 'connected' ? 'connected' : 'away') + (s.takeover ? ', host is acting for them' : ''))))
     ];
   }
 
   function waitScreen() {
     const t = view.turn, me = view.you;
-    let big = 'Watch the screen…', sub = '';
-    if (t.phase === 'acting' && ui.doneHero !== null && ui.doneHero === t.actor) big = 'Done — watch the screen';
+    let big = 'Watch the Shared Screen…', sub = '';
+    const mineNow = seatInfo(me.seat);
+    if (t.phase === 'acting' && ui.doneHero !== null && ui.doneHero === t.actor) big = 'Done. Watch the Shared Screen';
     else if (t.phase === 'choose') {
-      if (t.owner === me.seat) { big = 'Waiting for the game…'; sub = t.actorName; }
+      if (t.owner === me.seat && mineNow && mineNow.takeover) big = 'The host is playing ' + (t.actorName || 'your hero') + ' for you';   // "Play for Them" is on for my seat
+      else if (t.owner === me.seat) { big = 'Waiting for the game…'; sub = t.actorName; }
       else if (t.ownerName && t.actorName) big = t.ownerName + ' is choosing for ' + t.actorName;
       else if (t.actorName) big = t.actorName + ' is choosing';
-    } else if (t.phase === 'enemy') { big = 'Enemy turn'; sub = t.actorName || 'Watch the screen.'; }
-    else if (t.phase === 'acting' && t.actorName) { big = t.actorName + ' is acting'; sub = 'Watch the screen.'; }
+    } else if (t.phase === 'enemy') { big = 'Enemy turn'; sub = t.actorName || 'Watch the Shared Screen.'; }
+    else if (t.phase === 'acting' && t.actorName) { big = t.actorName + ' is acting'; sub = 'Watch the Shared Screen.'; }
     return fightScreen(h('div', { class: 'head', id: 'calm', role: 'status' }, h('h1', null, big), sub && h('p', null, sub)), null, null, null, true);
   }
 
@@ -196,7 +201,7 @@
       ok && u.rank >= 1 && u.rank <= 4 ? h('span', { class: 'kh', 'aria-hidden': 'true' }, key) : null
     ];
     const cls = 'slot ' + side + (u.alive ? '' : body(u) ? ' dead body' : ' dead') + (u.alive && u.size > 1 ? ' big' + u.size : '') + (u.door ? ' door' : '') + (mine ? ' mine' : '') + (acting ? ' acting' : '') + (ok ? ' legal' : '');
-    if (!legal) return btn({ class: cls + (ui.unit === u.id ? ' seen' : '') + (near ? ' reach' : '') + (near && fol.target === u.id ? ' aim' : ''), 'data-unit': u.id, 'data-k': 'u' + u.id, disabled: lock && myTurn(), 'aria-label': u.name + ': tap to see ' + (hero ? 'attacks and stats' : 'stats'), click: () => lookUnit(u.id) }, kids);
+    if (!legal) return btn({ class: cls + (ui.unit === u.id ? ' seen' : '') + (near ? ' reach' : '') + (near && fol.target === u.id ? ' aim' : ''), 'data-unit': u.id, 'data-k': 'u' + u.id, disabled: lock && myTurn(), 'aria-label': u.name + ': tap to see ' + (hero ? 'skills and stats' : 'stats'), click: () => lookUnit(u.id) }, kids);
     return tapHold(btn({ class: cls + (ok && ui.aim === u.id ? ' aim' : ''), 'data-target': u.id, 'data-k': 't' + u.id, disabled: !ok || lock,
       'aria-label': (ok ? 'Target ' : '') + u.name + ', ' + (hero ? 'ally' : 'enemy') + ' rank ' + u.rank + ', ' + u.hp + ' of ' + u.hpMax + ' health' +
         (hero ? ', stress ' + u.stress : '') + (ok ? '' : ', not a legal target') }, kids), () => lookTarget(u.id), () => act('skill', ui.skill, u.id), () => ui.aim === u.id);
@@ -219,15 +224,15 @@
     const fresh = ui.shownV !== t.v;   // animate the header only when the turn first appears, not on every redraw
     ui.shownV = t.v;
     const head = h('div', { class: 'head mine' + (fresh ? ' in' : ''), id: 'head' },
-      lock ? h('div', { class: 'eyebrow state', id: 'state', role: 'status' }, busy ? 'Sending\u2026' : 'Done \u2014 watch the screen') : h('div', { class: 'eyebrow' }, 'YOUR TURN', takeover && ' \u00b7 ', takeover && h('span', { id: 'takeover' }, 'Acting for ' + (t.ownerName || 'seat ' + t.owner))),
+      lock ? h('div', { class: 'eyebrow state', id: 'state', role: 'status' }, busy ? 'Sending\u2026' : 'Done. Watch the Shared Screen') : h('div', { class: 'eyebrow' }, 'YOUR TURN', takeover && ' \u00b7 ', takeover && h('span', { id: 'takeover' }, 'Acting for ' + (t.ownerName || 'seat ' + t.owner))),
       h('h1', null, t.actorName || (hero && hero.name) || 'Your hero', hero && hero.cls ? h('span', { class: 'cls' }, ' (' + hero.cls + ')') : null));
     const self = !!sk && sk.targets.length === 1 && sk.targets[0] === t.actor;
     let move = null;
     if (sk) {
       const lk = lookNow(), own = heroMoves(hero).find(x => x.id === sk.id);
       move = [h('div', { class: 'picked' },
-        h('div', null, h('b', { id: 'pickedName' }, sk.name), h('span', { class: 'dim' }, self ? 'Hold to use' : ui.aim !== null && sk.targets.indexOf(ui.aim) >= 0 ? 'Hold ' + (unitById(ui.aim) || { name: 'the target' }).name + ' to use' : 'Tap a target to look, hold to use')),
-        self ? tapHold(btn({ class: 'primary', id: 'self', 'data-k': 'self', disabled: lock }, 'Hold to use ', h('span', { class: 'kh', 'aria-hidden': 'true' }, 'Enter')), () => {}, () => act('skill', sk.id, t.actor), () => true) : null,
+        h('div', null, h('b', { id: 'pickedName' }, sk.name), h('span', { class: 'dim', id: 'pickedHow' }, self ? (ui.keepHold === sk.id + ':' + t.v ? 'Keep holding\u2026' : 'Hold to use') : ui.aim !== null && sk.targets.indexOf(ui.aim) >= 0 ? 'Hold ' + (unitById(ui.aim) || { name: 'the target' }).name + ' to use' : 'Tap a target to look, hold to use')),
+        self ? tapHold(btn({ class: 'primary', id: 'self', 'data-k': 'self', disabled: lock }, 'Hold to use ', h('span', { class: 'kh', 'aria-hidden': 'true' }, 'Enter')), () => { ui.keepHold = sk.id + ':' + t.v; render(); }, () => act('skill', sk.id, t.actor), () => true) : null,
         btn({ id: 'change', 'data-k': 'change', disabled: lock, click: changeSkill }, 'Cancel ', h('span', { class: 'kh', 'aria-hidden': 'true' }, 'Esc'))),
         lk || own && own.desc ? h('div', { class: 'about', id: 'about' }, moveLines(lk, own && own.desc)) : null];
     }

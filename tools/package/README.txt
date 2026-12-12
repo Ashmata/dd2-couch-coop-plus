@@ -1,10 +1,10 @@
-DD2 COUCH CO-OP+  -  version 1.0.0
+DD2 COUCH CO-OP+  -  version 1.0.1
 =====================================================================
-Same couch or across the internet. An Ashmatonian Mod.
+Local or Online. An Ashmatonian Mod.
 
 Play Darkest Dungeon II together. One person runs the game. Everyone else
-joins from a phone, tablet or browser, controls their own heroes, and votes
-on where to go. Guests install nothing and do not need to own the game.
+joins from a phone, tablet or browser, controls their own heroes and votes
+on where to go. Guests don't install anything and don't need to own the game.
 
 Guests need to SEE the game:
   - same room: look at the Shared Screen (the screen the game is on)
@@ -31,14 +31,17 @@ INSTALL (host only, about 1 minute)
 -----------------------------------
 1. Close the game.
 
-2. Run "DD2-Couch-Co-op-Plus-1.0.0-Setup.exe".
+2. Run "DD2-Couch-Co-op-Plus-1.0.1-Setup.exe".
    The first page says "Choose your Darkest Dungeon II game folder" and,
    in green, where it found the game (Steam, any Steam library on any
    drive, or Epic Games). If it says in red "NOT found automatically",
    click Browse and choose the folder with "Darkest Dungeon II.exe"
    (Steam: right-click Darkest Dungeon II > Manage > Browse local files).
    Setup will not go on until that file is in the chosen folder.
-   It then offers to copy your save files first, and puts the mod in.
+   It then offers to copy your save files first, and to add a Windows
+   Firewall rule so phones on your home network can reach the game
+   (private networks only; Windows asks for permission once). Then it
+   puts the mod in.
    Windows may say it does not know this program, because it is new and
    not signed yet. Choose "More info", then "Run anyway".
    Other mods are left alone. If the game has no mod loader (BepInEx),
@@ -88,7 +91,7 @@ ONLINE (ONLINE CO-OP): players in another place
 3. Press Copy Invite (Watch Link + PIN) and send it to each player.
    They open the watch link on a computer or TV to see your game, then
    scan the CONTROLLER QR code on that page with their phone and type the PIN.
-4. Accept their join request at the top of the panel.
+4. Press Let Them In on their join request at the top of the panel.
 
 The QR codes are labelled: SCREEN SHARE QR (watch link) opens your screen
 share; CONTROLLER QR (player link) turns a phone into a controller; HOST
@@ -100,13 +103,12 @@ Players & Settings tab: who is here, Play for Them / Give Back, Remove,
 heroes and owners, and all settings. "Sharing the game" and "Remote play is
 on" lines at the top of the panel each have a Stop button.
 
-Want to play as host from a phone too? Press Use My Phone as the Host
+To play from a phone as the host too, press Use My Phone as the Host
 Controller (the line under the tabs, or beside your seat on Players &
-Settings). Or join
-like a player and press "This is my own phone" on the request. Your phone
-gets a Drive tab: a
-touchpad and driving buttons. Guests get it too if you switch on "Drive and
-use the mouse" in Settings. It only ever reaches the game window.
+Settings). You can also join like a player and press "This is my own
+phone" on the request. Your phone gets a Drive tab with a touchpad and
+driving buttons. Guests get it too if you switch on "Drive and use the
+mouse" in Settings. It only ever reaches the game window.
 
 Choosing heroes: each player picks their own heroes. When everyone has
 pressed Ready, the party sets out. Already on the road? Click the name
@@ -118,10 +120,10 @@ Screen share: only the game window can ever be shared. If anything else is
 captured (another window, a whole screen, all of the PC's sound), it stops at
 once and nothing is sent. If the share window cannot pick the game window by
 itself (a browser update can cause this), F8 says so in red and nothing is
-shared: press Restart, or use Discord or a call for now. There is no way to
-pick a window by hand.
+shared: press Share My Screen again, or use Discord or a call for now.
+There is no way to pick a window by hand.
 The video goes straight from your PC to each watcher (peer to peer). The
-relay only passes the locked set-up messages; it never sees the picture.
+relay only passes the encrypted set-up messages; it never sees the picture.
 Tips: play in borderless or windowed mode (exclusive full screen can share
 a black picture). Quality is Auto by default: it climbs up to 4K while your
 upload and PC keep up. Each watcher uses part of your upload. F8 shows what
@@ -141,10 +143,19 @@ HOW TO PLAY ON THE PHONE
               Tap a face in the turn order to see that character's stats.
   Forks, encounters, next region
               Everyone votes. If you disagree, dice decide. Highest wins.
+              After a tie, only the tied players press Roll again.
+              The die of a player who is away is thrown by the host only
+              ("Roll for <name>" on the Shared Screen or the host's phone).
+              A vote waits for every player. If someone is away, it waits
+              until they are back, or until the host presses Play for
+              Them or Remove in the F8 panel.
   The Inn     Buy, use items and pick where you want to go next. When you
               are done, hold "Set out". When everyone has, the party
               leaves. If you want different places, dice decide.
   Ready       Wherever the whole party has to agree, hold the circle.
+              A dropped connection is waited for 10 seconds.
+  Quit, menu  Pause, options and quitting are the host's alone, never a
+              vote. Abandoning the run is still a vote.
   After a fight
               Anyone can take the loot. Any one player can leave the rest
               behind (two taps), so take what you want first.
@@ -167,11 +178,14 @@ F8 does nothing
 
 The link does not open
     Online (Online Co-op) links work from any network. The Local QR code
-    may be the same-Wi-Fi link: then the phone must be on this PC's Wi-Fi,
-    and its browser needs its "local network" permission (tap Allow when
-    asked). The phone page says "Chrome blocked the local network" if it
-    was refused: tap the lock or settings icon by the address and allow
-    Local network access, or turn on remote play and scan again.
+    may be the same-Wi-Fi link: then the phone must be on the same Wi-Fi
+    (home network) as this PC, and its browser needs its "local network"
+    permission (tap Allow when asked). The phone page says "Chrome blocked
+    the local network" if it was refused: tap the lock or settings icon by
+    the address and allow Local network access, or turn on remote play and
+    scan again.
+    On this PC, Windows Firewall must allow Darkest Dungeon II (choose
+    Allow if Windows asks).
 
 The panel says remote play is not working
     Press Fix on that line, then try again. Some work, school and hotel
@@ -183,50 +197,67 @@ A watcher sees no picture
     F8 says in red when the share window could not pick the game window.
 
 Windows Firewall asks about the game
-    Allow it for private networks if you want to use the "Same Wi-Fi" link.
+    Allow it for private networks if you want to use the same-Wi-Fi link.
+    Setup adds that rule for you if you leave its box ticked ("DD2 Couch
+    Co-op+ (Darkest Dungeon II mod)", private networks only). Removing the
+    mod removes the rule.
 
 A guest lost connection
     They reopen the same link and get their seat back. Meanwhile press
     "Play for Them" under Players & Settings to control their heroes.
 
 The game updated and the mod stopped working
-    Game updates can break mods. Remove it (below) until there is a new
-    version.
+    Game updates can break mods. Remove the mod (see below) until a new
+    version comes out.
 
 Reporting a bug
     Say what happened and include BepInEx\LogOutput.log from the game's
-    folder. It can contain player names and internet addresses, so look
-    through it before posting it publicly.
+    folder. It can contain player names and internet addresses, so read
+    through it before you post it.
 
 
 SAFETY AND PRIVACY
 ------------------
-  - The internet link is off until you turn on remote play. It then
+  - Online play is off until you turn on remote play. It then
     starts with the game, and only works while the game is running. Press
-    "Stop remote play" and it stays off until you turn it on again.
-  - A new device needs the private link, the PIN, and your Accept.
+    Stop Remote Play and it stays off until you turn it on again.
+  - A new device needs the private link, the PIN, and your Let Them In.
     Share the link and PIN only with people you are playing with.
   - The mod has no accounts. Friends reach your game through a small relay
-    we run at play.ashmatonia.dev (on Cloudflare). Your game calls out to
-    it, so nothing on your router changes.
-  - What the relay cannot see: game messages (they are locked with a key
-    that is only in your link and never reaches the relay), the PIN, and
+    we run at play.ashmatonia.dev, on our own server with Cloudflare in
+    front as a proxy. Your game calls out to it, so nothing on your router
+    changes.
+  - What the relay cannot see: game messages (they're encrypted with a key
+    that only exists in your link and never reaches the relay), the PIN, and
     names. It passes them on without being able to read them.
     What it can see: the internet address of each device (yours too),
     when and how much is sent, and which hero and item pictures are loaded.
-    It keeps no records of its own. Cloudflare's normal logs apply.
+    It stores no addresses and no messages, and its log never holds an
+    address: only start and stop, hosts coming and going by a
+    four-character room tag, and error counts. The web server in front of
+    it writes no access log. Cloudflare, as the proxy, keeps its normal
+    logs.
   - Each guest's internet address is passed on to your PC. The panel shows
     only the first half; the full address goes into the log file.
-  - The relay hands out the phone page. Whoever controls the relay's
-    Cloudflare account could change that page, so you are trusting us there.
-  - The locking code is new and has not had an outside security review.
+  - The relay hands out the phone page. Whoever controls our server, or
+    the Cloudflare account in front of it, could change that page, so you
+    are trusting us there.
+  - The encryption code is new and nobody outside the project has reviewed it.
+  - Updates: once when the game starts, the mod asks GitHub
+    (api.github.com) whether a newer version is out. Nothing is sent but
+    that one request. Switch it off on the F8 panel (Players & Settings,
+    "Check for updates") and it never asks. It downloads only when you
+    press "Update when I close the game", checks the file against the
+    SHA-256 checksum GitHub publishes, and runs Setup only once the game
+    has closed. A file that does not match is thrown away, never run.
 
 
 REMOVE THE MOD
 --------------
 Close the game. In Windows, open Settings > Apps > Installed apps, find
-"DD2 Couch Co-op+" and choose Uninstall. It removes the mod and its
-settings. It removes the mod loader only if Setup put it there and no other
+"DD2 Couch Co-op+" and choose Uninstall. It removes the mod, its
+settings and its Windows Firewall rule (Windows asks for permission
+once). It removes the mod loader only if Setup put it there and no other
 mod uses it. Your save files are not touched.
 
 Installed by hand? Delete BepInEx\plugins\Dd2CouchCoopPlus from the game's
@@ -236,13 +267,17 @@ winhttp.dll, doorstop_config.ini and .doorstop_version.
 
 KNOWN LIMITS
 ------------
-  - First release. Keep that save backup, and report what you find.
+  - Early release. Keep that save backup, and report what you find.
   - Up to 4 players: the host and 3 guests. Only one or two guests have
     been tested so far.
   - Built-in screen share at 4K needs your graphics card's video encoder;
     it has not been tried on many PCs yet.
   - Kingdoms mode is untested.
 
+
+SAY THANKS
+----------
+The mod is free and stays free. If you'd like to say thanks: https://ko-fi.com/ashmatonia
 
 CREDITS
 -------

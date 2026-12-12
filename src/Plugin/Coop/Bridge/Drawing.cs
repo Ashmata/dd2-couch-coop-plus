@@ -92,18 +92,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             HostPanelModel f = _frame;
             f.Hub = hub == null ? null : hub.Panel;
             f.ServerStatus = _status;
+            f.Version = Plugin.Version;
             f.ReadyCheck = hub == null ? null : hub.HostReadyCheck();
             f.HomeOff = !_home;
             if (_urls.Count > 0 && _home)
             {
-                if (_urlIndex >= _urls.Count) _urlIndex = 0;
-                f.Url = _urls[_urlIndex];
-                f.UrlNote = _urlNotes[_urlIndex];
-                f.UrlIndex = _urlIndex;
+                int at = _homeList.Index;
+                f.Url = _urls[at];
+                f.UrlNote = _homeList.CurrentName;
+                f.UrlIndex = at;
                 f.UrlCount = _urls.Count;
-                if (f.Aside == null || _asideFor != _urlIndex)
+                if (f.Aside == null || _asideFor != at)
                 {
-                    _asideFor = _urlIndex;
+                    _asideFor = at;
                     f.Aside = PanelTokens.ElideEnd(f.UrlNote ?? "", 22) + (f.UrlCount > 1 ? " · " + (f.UrlIndex + 1) + " of " + f.UrlCount : "");
                 }
             }
@@ -140,6 +141,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             f.CopiedText = _copied != null && now < _copiedUntilMs ? _copied : null;
             f.Flash = _message != null && now < _messageUntilMs ? _message : null;
             f.Remote = RemoteModelFor(hub);
+            f.Update = _updater == null ? null : _updater.View();
             _ping.Take(hub == null ? null : hub.SignalLine);
             _framePlain = PanelSettings.PlainPanel;
             _frameSkip = false;
@@ -197,7 +199,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     {
                         // The host sees their own mouse: their highlight only joins in when someone else points at the same thing.
                         Rect spot;
-                        if (mark.Value.Count == 1 && mark.Value[0] == Session.HostSeat || !Adapter.GameMarks.TryFind(mark.Key, out spot)) continue;
+                        // A tap on Player 1's phone is drawn like anyone's (it used to be left out because seat 1 is also the PC).
+                        if (mark.Value.Count == 1 && mark.Value[0] == Session.HostSeat && hub.HostMarkIsMouse || !Adapter.GameMarks.TryFind(mark.Key, out spot)) continue;
                         if (tips == null) tips = Adapter.GameMarks.Tooltips();
                         float k = screenWidth / Mathf.Max(1, Screen.width);
                         var at = new Rect(spot.x * k, spot.y * k, spot.width * k, spot.height * k);
@@ -365,6 +368,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (_actions != null) return _actions;
             _actions = new HostPanelActions
             {
+                Update = c => _uiActions.Add(() => RunUpdateChoice(c)),
+                SetCheckUpdates = on => UpdateAction(u => u.SetCheckOn(on)),
                 Copy = text => _uiActions.Add(() => CopyToClipboard(text)),
                 NextAddress = () => _uiActions.Add(NextAddress),
                 Accept = id => _uiActions.Add(() =>
@@ -428,8 +433,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 RemoteStepMode = n => _uiActions.Add(() => StepRemoteMode(n)),
                 RemoteToggleRoute = () => _uiActions.Add(ToggleRoute),
                 RemoteSetAddress = text => _uiActions.Add(() => SetManualAddress(text)),
-                RemoteUseManual = text => _uiActions.Add(() => UseManualAddress(text)),
-                Disconnect = seat => _uiActions.Add(() => Disconnect(seat)),
+                RemoteUseManual = text => _uiActions.Add(() => { RememberAuto(true); UseManualAddress(text); }), // remembered like the other ways
+                RemoteApplyAddress = text => _uiActions.Add(() => ApplyManualAddress(text)),
+                Remove = seat => _uiActions.Add(() => Remove(seat)),
                 OpenShare = () => _uiActions.Add(OpenScreenShare),
                 StopShare = () => _uiActions.Add(StopScreenShare),
                 SetShareQuality = q => _uiActions.Add(() => { var h = _hub; if (h != null && !h.SetShareQuality(q)) Flash("The screen share is not running."); }),
@@ -455,6 +461,17 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         /// </summary>
         private void OpenScreenShare()
         {
+            _shareRetried = false;
+            StartShareAttempt();
+        }
+
+        /// <summary>
+        /// One try. Chromium picks the window by a loose title match, so the game window gets a unique title first
+        /// (<see cref="ShareTitleLock"/>) and that exact title goes to the browser; <see cref="PumpShareTitle"/> puts the
+        /// original back. If the title cannot be changed, nothing opens and F8 says so (never the browser's picker).
+        /// </summary>
+        private void StartShareAttempt()
+        {
             var hub = _hub;
             var server = _server;
             if (hub == null || server == null) return;
@@ -470,8 +487,26 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             }
             hub.GameWindowId = "window:" + handle + ":0";
             if (_shareBrowser == null) _shareBrowser = new ShareBrowser(Log);
+            if (_shareTitle == null) _shareTitle = new ShareTitleLock(new ShareBrowser.Win32Titles());
+            _shareBrowser.Close();
+            string unique = _shareTitle.Lock(handle, DateTime.UtcNow);
+            if (unique == null)
+            {
+                Log("screen share: the game window's title could not be changed for the share; nothing opened");
+                Flash("Screen share could not mark the game window, so nothing is shared. Press Share My Screen again; if it keeps happening, use Discord or a call for now.");
+                return;
+            }
             string profile = System.IO.Path.Combine(BepInEx.Paths.CachePath, "DD2CouchCoopPlus-share-browser");
-            if (_shareBrowser.Open(hub.BuildShareUrl(server.Port) + "&auto=1", profile, title, new IntPtr(handle), out why))
+            bool opened = false;
+            try
+            {
+                opened = _shareBrowser.Open(hub.BuildShareUrl(server.Port) + "&auto=1", profile, unique, new IntPtr(handle), out why);
+            }
+            finally
+            {
+                if (!opened) _shareTitle.Restore();
+            }
+            if (opened)
             {
                 Flash(ExclusiveFullScreen() ? CoopHub.ExclusiveFullScreenHint : "Screen share starting. Its window stays off screen: everything is on this panel.");
                 return;
@@ -480,11 +515,50 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             Flash("Screen share could not start: " + why + ". Nothing is shared.");
         }
 
+        /// <summary>
+        /// Every frame while the share window exists: the game window's own title comes back once the capture is confirmed,
+        /// refused, the window closed, or after <see cref="ShareTitleLock.MaxSeconds"/>. A capture of another window gets
+        /// one automatic retry with a fresh title; then F8 says to close the look-alike windows.
+        /// </summary>
+        private void PumpShareTitle(CoopHub hub, ShareBrowser share)
+        {
+            var lk = _shareTitle;
+            string problem = hub.ShareProblem;
+            if (lk != null && lk.Active)
+            {
+                string why = hub.ShareState.On ? "capture confirmed" : problem != null ? "share refused or failed" : !share.Running ? "share window closed"
+                           : lk.RestoreIfStale(DateTime.UtcNow) ? "timed out" : null;
+                if (why != null) { lk.Restore(); Log("game window title restored (" + why + ")"); }
+            }
+            if (problem != CoopHub.NotTheGame) return;
+            string src = hub.RefusedSource;
+            string seen = ShareBrowser.TitleOfSource(src);
+            Log("screen share picked another window: " + (seen != null ? "\"" + Clip(seen, 80) + "\"" : "title unknown") + " (" + (src ?? "no id") + ")");
+            if (!_shareRetried)
+            {
+                _shareRetried = true;
+                Log("screen share: trying once more with a fresh game window title");
+                StartShareAttempt();
+                return;
+            }
+            share.Close();
+            hub.SetShareProblem(CoopHub.PickedOther);
+            Flash(CoopHub.PickedOther);
+        }
+
+        private static string Clip(string s, int max)
+        {
+            var b = new System.Text.StringBuilder();
+            foreach (char c in s) { if (b.Length >= max) break; b.Append(c < ' ' ? ' ' : c); }
+            return b.ToString();
+        }
+
         /// <summary>Stop Screen Share: the share page stops, every watch ends, and the mod's own share window closes.</summary>
         private void StopScreenShare()
         {
             if (_hub != null) _hub.StopShare();             // the share page stops, every watch ends at once
             if (_shareBrowser != null) _shareBrowser.Close();
+            if (_shareTitle != null && _shareTitle.Active) { _shareTitle.Restore(); Log("game window title restored (stopped)"); }
             Flash("Screen share stopped.");
         }
 
@@ -494,16 +568,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             Log("\"Only change my own heroes\" switched " + (on ? "on" : "off"));
         }
 
-        /// <summary>Drops a guest's device. It keeps its seat and heroes and may come back with the same link (freeing the seat is KickSeat with forget).</summary>
-        private void Disconnect(int seat)
+        /// <summary>
+        /// Removes a player, the same as Remove on the host's phone: the device is closed and forgotten, the seat is freed,
+        /// its heroes go to the host, and group votes stop waiting for it. The player can join again as a new player.
+        /// </summary>
+        private void Remove(int seat)
         {
             var hub = _hub;
-            if (hub != null && !hub.KickSeat(seat)) Flash("That player could not be disconnected.");
+            if (hub != null && !hub.KickSeat(seat, forget: true)) Flash("That player could not be removed.");
         }
 
         private void NextAddress()
         {
-            if (_urls.Count > 0) _urlIndex = (_urlIndex + 1) % _urls.Count;
+            _homeList.Next();
         }
 
         /// <summary>Puts the full text on the system clipboard and shows "Copied" on its button for two seconds.</summary>
@@ -515,7 +592,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 GUIUtility.systemCopyBuffer = text;
                 if (GUIUtility.systemCopyBuffer != text)
                 {
-                    Flash("The clipboard did not take it. Try again.");
+                    Flash(HostFlow.CopyFailed(HostFlow.CopyWhat(text), null));
                     LogRaw(PanelPrefix + "copy failed: the clipboard did not keep the text");
                     return;
                 }
@@ -525,7 +602,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             }
             catch (Exception e)
             {
-                Flash("Could not copy the link (" + e.GetType().Name + ").");
+                Flash(HostFlow.CopyFailed(HostFlow.CopyWhat(text), e.GetType().Name));
                 LogRaw(PanelPrefix + "copy failed: " + e.GetType().Name + " " + e.Message);
             }
         }

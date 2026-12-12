@@ -145,6 +145,65 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
+        public void A_failed_start_says_the_reason_in_plain_words_and_what_to_do()
+        {
+            string ports = HostFlow.StartFailed(HostFlow.StartProblem(true, "Only one usage of each socket address is normally permitted"));
+            Assert.StartsWith("The mod could not start: its network ports are already in use", ports);
+            Assert.EndsWith("Close other copies of the game and restart it.", ports);
+            Assert.DoesNotContain("SocketException", ports);
+            Assert.Equal("The mod could not start: Disk full. Close other copies of the game and restart it.", HostFlow.StartFailed(HostFlow.StartProblem(false, "Disk full.")));
+            Assert.Contains("LogOutput.log", HostFlow.StartProblem(false, ""));
+        }
+
+        [Fact]
+        public void The_invite_step_is_ticked_only_for_an_invite_that_was_really_copied_and_is_still_the_invite()
+        {
+            string invite = HostFlow.InviteText(Watch, "482913"), afterNewPin = HostFlow.InviteText(Watch, "111222");
+            Assert.False(HostFlow.InviteCopied(null, invite));                 // Copy pressed, the clipboard refused
+            Assert.True(HostFlow.InviteCopied(invite, invite));
+            Assert.False(HostFlow.InviteCopied(invite, afterNewPin));          // New PIN: the new invite has not been copied
+            var steps = HostFlow.AwayGuide(true, false, false, false, true);
+            Assert.Equal("Invite copied", steps[2].DoneTitle);
+            Assert.Equal(HostFlow.LetInTitle, steps[3].Title);
+            Assert.Equal("Press Let Them In at the top of this panel", HostFlow.LetInTitle);
+            Assert.Equal("Player let in", steps[3].DoneTitle);
+        }
+
+        [Fact]
+        public void A_failed_copy_names_what_was_being_copied()
+        {
+            Assert.Equal("Could not copy the invite to the clipboard. Try again.", HostFlow.CopyFailed(HostFlow.CopyWhat(HostFlow.InviteText(Watch, "482913")), null));
+            Assert.Equal("Could not copy the link to the clipboard (ExternalException). Try again.", HostFlow.CopyFailed(HostFlow.CopyWhat(Far), "ExternalException"));
+            Assert.Equal("the text", HostFlow.CopyWhat("K7MP-3QXD"));
+        }
+
+        [Fact]
+        public void A_red_message_stays_about_eight_seconds_and_longer_when_it_is_long()
+        {
+            Assert.Equal(8000, HostFlow.FlashMs("Screen share stopped.", 8000));
+            Assert.Equal(2000 + 200 * 60, HostFlow.FlashMs(new string('a', 200), 8000));
+            Assert.Equal(20000, HostFlow.FlashMs(new string('a', 2000), 8000));
+            Assert.Equal(8000, HostFlow.FlashMs(null, 8000));
+        }
+
+        [Fact]
+        public void The_wording_names_the_settings_file_the_version_and_one_word_for_each_thing()
+        {
+            Assert.Equal("BepInEx\\config\\ashmatonia.dd2couchcoopplus.cfg", HostFlow.SettingsFile);
+            Assert.Contains(HostFlow.SettingsFile, HostFlow.HomeOffLine);
+            Assert.Contains("restart the game", HostFlow.HomeOffLine);
+            Assert.Contains(HostFlow.SettingsFile, HostFlow.Room(null, true, null, null, false).Problem);
+            Assert.Equal("DD2 Couch Co-op+ 1.0.1", HostFlow.VersionLine("1.0.1"));
+            Assert.Equal("DD2 Couch Co-op+", HostFlow.VersionLine(null));
+            Assert.Contains("scan the controller QR code on that page", HostFlow.InviteLead);
+            Assert.Contains("I let you in", HostFlow.InviteLead);
+            Assert.DoesNotContain("accept", HostFlow.InviteLead);
+            Assert.Contains("starts again with the game", HostFlow.StaysOn);
+            Assert.Contains("6 devices are watching", CoopHub.ShareFull);
+            Assert.Contains("1 device is watching", CoopHub.WatchFull(1));
+        }
+
+        [Fact]
         public void The_invite_holds_one_sentence_the_link_and_the_spaced_pin()
         {
             string text = HostFlow.InviteText(Watch, "482913");

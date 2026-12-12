@@ -84,7 +84,7 @@ function where(text) {
   var u;
   try { u = new URL(text); } catch (e) { return null; }
   if (u.origin === location.origin && /^\/g\/[a-z2-7]{16}\/$/.test(u.pathname) && /^#k=[A-Za-z0-9_-]{43}(&w=1)?$/.test(u.hash)) return u.pathname + u.hash;
-  if (/^https?:$/.test(u.protocol) && /#k=/.test(u.hash)) say.textContent = 'That code is for home Wi-Fi play. Open it with your camera app instead.';
+  if (/^https?:$/.test(u.protocol) && /#k=/.test(u.hash)) say.textContent = 'That code is for same-Wi-Fi play. Open it with your camera app instead.';
   else say.textContent = 'That is not a Couch Co-op+ code.';
   return null;
 }

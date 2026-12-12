@@ -149,25 +149,42 @@ namespace Dd2CouchCoopPlus.Core.Tests
             Assert.Equal(new[] { 1, 3 }, res.Rounds[0].Rolls.Select(x => x.Seat).ToArray());
         }
 
+        // Ashmata, 2026-12-11: a vote waits for an away player until the host acts. No clock lets it go.
         [Fact]
-        public void Away_seat_is_not_waited_for_in_a_vote()
+        public void An_away_seat_holds_a_vote_until_the_host_plays_for_it_or_removes_it()
         {
             var t = new Table();
             t.S.MarkAway(2);
+            t.Clock.NowMs += 3600000;                             // an hour: still waited for
+            t.S.Tick();
             t.S.OpenVote("Fork", Table.Roads());
-            var r = t.Pick(1, "left");
-            Assert.Equal("left", r.Instruction.Party.OptionId);
+            Assert.Null(t.Pick(1, "left").Instruction);
+            Assert.Equal(new[] { 2 }, t.S.GetViewFor(1).Party.WaitingOnSeats.ToArray());
+            Assert.True(t.S.SetTakeover(1, 2, true).Ok);           // Play for Them
+            Assert.Equal("left", t.S.ResolveIfComplete().Instruction.Party.OptionId);
+
+            var gone = new Table();
+            gone.S.MarkAway(2);
+            gone.S.OpenVote("Fork", Table.Roads());
+            Assert.Null(gone.Pick(1, "left").Instruction);
+            Assert.True(gone.S.FreeSeat(1, 2).Ok);                 // Remove
+            Assert.Equal("left", gone.S.ResolveIfComplete().Instruction.Party.OptionId);
         }
 
         [Fact]
-        public void ResolveIfComplete_finishes_a_vote_when_the_missing_seat_goes_away()
+        public void ResolveIfComplete_does_not_finish_a_vote_because_the_missing_seat_went_away()
         {
             var t = new Table();
             t.S.OpenVote("Fork", Table.Roads());
             t.Pick(1, "left");
             Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);
             t.S.MarkAway(2);
-            Assert.Equal("left", t.S.ResolveIfComplete().Instruction.Party.OptionId);
+            Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);
+            t.Clock.NowMs += 600000;                              // ten minutes with the line closed: still waited for
+            t.S.Tick();
+            Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);
+            t.S.Reconnect(t.GuestToken);
+            Assert.Equal("left", t.Pick(2, "left").Instruction.Party.OptionId);   // back, and answers
         }
 
         [Fact]

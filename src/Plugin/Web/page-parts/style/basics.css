@@ -197,7 +197,7 @@
   .road .reins [data-pc=w] { grid-area: 1 / 3; font-size: 1.2rem; } .road .reins [data-pc=s] { grid-area: 2 / 3; flex-direction: row; } .road .reins [data-pc=a] svg, .road .reins [data-pc=d] svg { width: 46px; height: 46px; } .road .reins [data-pc=w] svg { width: 46px; height: 46px; }
   [data-pc=w].down svg { animation: wheel 1.1s linear infinite; } @keyframes wheel { to { transform: rotate(360deg); } }
   @media (orientation: landscape) and (max-height: 520px) {   /* a phone on its side: steer with the left thumb, drive with the right */
-    main:has(.pcdeck) { max-width: 940px; } .pchead { display: none; } .pcdeck .pad { height: calc(100vh - 250px); height: calc(100dvh - 250px); min-height: 84px; }
+    main:has(.pcdeck) { max-width: 940px; } .pchead { display: none; } .pcdeck .pad { height: calc(100vh - 256px); height: calc(100dvh - 256px); min-height: 84px; }
     .pcdeck { grid-template-columns: minmax(0, .7fr) minmax(0, .7fr) minmax(0, 1.7fr) minmax(0, 1fr); grid-auto-rows: auto; } .pcdeck > .why { grid-column: 1 / -1; order: -1; }
     .pcdeck > .pad, .pcmouse, .pcnav { grid-column: 3; } .pcdeck > .pad { grid-row: 2; } .pcmouse { grid-row: 3; } .pcnav { grid-row: 4; }
     .pcdeck .reins { display: contents; } .pcdeck .reins button { flex-direction: column; } .pcdeck .reins [data-pc=a] { grid-area: 2 / 1 / 5 / 2; } .pcdeck .reins [data-pc=d] { grid-area: 2 / 2 / 5 / 3; } .pcdeck .reins [data-pc=w] { grid-area: 2 / 4 / 4 / 5; } .pcdeck .reins [data-pc=s] { grid-area: 4 / 4; flex-direction: row; } }
@@ -205,7 +205,7 @@
     display: flex; align-items: center; justify-content: center; gap: 6px; }
   #tabs button[aria-current] { color: var(--text); background: var(--panel2); border-color: var(--line); box-shadow: inset 0 -3px 0 var(--ember); }
   .tdot { width: 10px; height: 10px; border-radius: 50%; background: var(--ember); box-shadow: 0 0 0 3px rgba(240,138,46,.3); }
-  body { padding-bottom: calc(54px + env(safe-area-inset-bottom)) !important; }
+  body { padding-bottom: calc(60px + env(safe-area-inset-bottom)) !important; }
   #bars { position: sticky; top: calc(var(--tab-h) + 12px); z-index: 30; display: grid; gap: 6px; }
   #bars[hidden], #decbar[hidden] { display: none; }
   #bars button { width: 100%; min-height: 52px; font-size: 1.05rem; box-shadow: 0 4px 14px rgba(0,0,0,.6); }

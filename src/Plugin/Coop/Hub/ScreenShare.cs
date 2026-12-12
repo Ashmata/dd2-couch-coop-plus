@@ -47,15 +47,24 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         public const int ShareJsonBytes = 48 * 1024;
         public const int MaxSdpChars = 40000, MaxCandidateChars = 1000;
         public const string ShareNotOn = "The host is not sharing right now.";
-        public const string ShareFull = "Six people are already watching. Ask the host.";
+        /// <summary>The usual limit is reached (the number is <see cref="MaxWatchers"/>, never a word that can go stale).</summary>
+        public static readonly string ShareFull = WatchFull(MaxWatchers);
+
+        /// <summary>Told to the device that could not get a watch: how many is the limit, and what to do.</summary>
+        public static string WatchFull(int limit)
+        {
+            return "The host's screen share is full: " + limit + " " + (limit == 1 ? "device is" : "devices are") + " watching already. Try again when someone stops watching, or ask the host to remove a watcher.";
+        }
         public const string NotTheGame = "That is not the game window. Only Darkest Dungeon II can be shared; nothing was sent.";
+        /// <summary>Two tries, each with a fresh unique game-window title, and the browser still captured another window.</summary>
+        public const string PickedOther = "Screen share picked another window. Close other windows whose title contains 'Darkest Dungeon II' and press Share My Screen again.";
         public const string ShareStopped = "The host stopped sharing.";
         public const string ShareConnecting = "Connecting to the host's screen…";
         /// <summary>
         /// The share window could not pick the game window by itself (docs/screen-share.md, "Only the game"): the Chromium
         /// switch that does it is a test switch a browser update may drop. Then the window is closed: never a picker.
         /// </summary>
-        public const string AutoPickFailed = "The share window could not pick the game window by itself (a browser update may have changed this). Nothing was shared. Press Restart; if it keeps happening, use Discord or a call for now.";
+        public const string AutoPickFailed = "The share window could not pick the game window by itself (a browser update may have changed this). Nothing was shared. Press Share My Screen again; if it keeps happening, use Discord or a call for now.";
         /// <summary>The qualities the share page knows, in the F8 panel's order (share.html QUALITY).</summary>
         public static readonly string[] ShareQualities = { "auto", "light", "normal", "sharp", "sharp60", "uhd", "uhd60" };
 
@@ -237,7 +246,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             {
                 // Only the game, ever: anything else is stopped by the share page and nobody is sent a picture of it.
                 Send(_shareConn, new JsonOut().Obj().Str("type", "refused").Str("text", NotTheGame).EndObj().ToString());
-                if (src != _refusedSrc) _log("screen share refused: the capture is not the game window (" + (surface ?? "?") + ")");
+                if (src != _refusedSrc) _log("screen share refused: the capture is not the game window (" + (surface ?? "?") + ", " + ShortId(src) + ")");
                 _refusedSrc = src;
                 _shareProblem = NotTheGame;
                 on = audio = app = false;
@@ -290,9 +299,30 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         /// <summary>A new start from F8: an old problem no longer applies.</summary>
         public void ClearShareProblem()
         {
+            _refusedSrc = null;
             if (_shareProblem == null) return;
             _shareProblem = null;
             ShareChanged();
+        }
+
+        /// <summary>The bridge's own reason (the retry gave up, or the game window could not be marked); null clears it.</summary>
+        public void SetShareProblem(string text)
+        {
+            if (_shareProblem == text) return;
+            _shareProblem = text;
+            ShareChanged();
+        }
+
+        /// <summary>The last capture refused as not the game ("window:&lt;handle&gt;:0"), or null. For the log.</summary>
+        public string RefusedSource { get { return _refusedSrc; } }
+
+        /// <summary>A capture id for the log: only "window:&lt;digits&gt;:0"-style text, at most 40 characters.</summary>
+        private static string ShortId(string src)
+        {
+            if (string.IsNullOrEmpty(src)) return "no id";
+            var b = new System.Text.StringBuilder();
+            foreach (char c in src) { if (b.Length >= 40) break; if (char.IsLetterOrDigit(c) || c == ':' || c == '-') b.Append(c); }
+            return b.ToString();
         }
 
         /// <summary><c>{type:"stats", q, up, warn}</c> every 2 s from the share page: plain words for the F8 panel.</summary>
@@ -407,7 +437,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             }
             if (!_shareOn || _shareConn == null || !_shareConn.HelloOk || _shareConn.Closed) { ShareNote(c, false, ShareNotOn); return; }
             if (mine != null) EndWatch(mine, "watching again", false);
-            if (_watches.Count >= WatchLimit) { ShareNote(c, false, WatchLimit == MaxWatchers ? ShareFull : "The host allows " + WatchLimit + " watchers at once. Ask the host."); return; }
+            if (_watches.Count >= WatchLimit) { ShareNote(c, false, WatchFull(WatchLimit)); return; }
             var nw = new Watch { W = ++_nextWatch, Conn = c, Seat = c.Seat, Home = c.How == "home network" || c.How == "this PC",
                                  Name = viewer ? ViewerOf(c).Name : _session.NameOf(c.Seat) };
             _watches[nw.W] = nw;

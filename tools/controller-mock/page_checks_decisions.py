@@ -27,7 +27,7 @@ def run(t):
         return until("__t.scr() === %s" % json.dumps(screen), ms)
 
     viewport(360, 640, True)
-    ctl(goto="lobby", decide="off", place="off", hostaway=0, seat3=0, linger=6000, rollms=700, dpartner="none")
+    ctl(goto="lobby", decide="off", place="off", hostaway=0, hostplayed=0, seat3=0, linger=6000, rollms=700, dpartner="none")
     key("b", "KeyB", 66)
     back_to("lobby")
 
@@ -99,8 +99,14 @@ def run(t):
     f2 = cdp.js("__t.dice().values.join()")
     check("dice tumble: animated, numbers flicker", cdp.js("getComputedStyle(__t.one('#dice .die')).animationName") == "tumble" and f1 != f2, [f1, f2])
     shots_dec.append(shot("decision-dice-rolling.png"))
-    check("first round is a tie: both show 7, 'Tie! Rolling again'", until("__t.dice().stage === 'tie'", 6000)
-          and cdp.js("__t.dice().values") == ["2:7", "1:7"] and cdp.js("__t.dice().status") == "Tie! Rolling again", cdp.js("__t.dice()"))
+    # Play test 2026-12-10: after a tie the phones' prompt closed and the Shared Screen re-rolled by itself.
+    check("first round is a tie: both show 7, and the tied players get 'Roll again' on the phone", until("__t.dice().stage === 'tie' && !!__t.one('#rolldice')", 6000)
+          and cdp.js("__t.dice().values") == ["2:7", "1:7"] and cdp.js("__t.dice().status") == "Tie! Roll again"
+          and cdp.js("__t.one('#rolldice').textContent") == "Roll again", cdp.js("[__t.dice(), (__t.one('#reroll') || {}).innerText]"))
+    shots_dec.append(shot("decision-dice-tie.png"))
+    time.sleep(1.6)
+    check("after a tie nothing rolls by itself: the dice wait for the press", cdp.js("__t.dice().stage") == "tie" and cdp.js("__t.dice().round") == 0, cdp.js("__t.dice()"))
+    cdp.js("__t.one('#rolldice').click()")
     check("second round lands on the host's values: highest wins", until("__t.dice().stage === 'done'", 8000) and cdp.js("__t.dice().round") == 1
           and cdp.js("__t.dice().values") == ["2:9", "1:14"] and cdp.js("__t.dice().status") == "Host wins the roll: Left road", cdp.js("__t.dice()"))
     check("winning card lights up, the other dims; winning die is marked", cdp.js("__t.opt('0').classList.contains('win') && __t.opt('2').classList.contains('lose')")
@@ -130,18 +136,168 @@ def run(t):
           and cdp.js("__t.opt('1').classList.contains('win') && !__t.dice()"), cdp.js("(__t.one('#plate') || {innerText: ''}).innerText"))
     check("... announced", cdp.js("document.getElementById('live2').textContent") == "Agreed: Right road.")
     check("... then back to the game view", back_to("lobby", 4500))
+    # Ashmata, 2026-12-11: a vote waits for an away player until they are back or the host presses Play for Them or Remove.
+    wl0 = "document.getElementById('waitline').innerText.replace(/\\s+/g, ' ').trim()"
     d = open_decision("fork2", hostaway=1)
-    check("an away player is not waited for", "Host" not in cdp.js("document.getElementById('waitline').innerText"), cdp.js("document.getElementById('waitline').innerText"))
+    check("an away player holds the vote: named with '(phone asleep?)', and the line under it says what ends the wait",
+          cdp.js(wl0) == "Tap to look, hold to choose. Also waiting for 1 Host (phone asleep?)"
+          and cdp.js("(__t.one('#waitaway') || {textContent: ''}).textContent") == "The vote waits until they are back, or until the host presses Play for Them or Remove in the F8 panel.",
+          [cdp.js(wl0), cdp.js("(__t.one('#waitaway') || {textContent: ''}).textContent")])
     cdp.js("__t.opt('0').click()")
-    check("only me present: my pick settles it at once ('You chose')",
+    check("... my pick alone settles nothing, however long: still open, 'Waiting for Host (phone asleep?)'",
+          until(wl0 + " === 'Waiting for 1 Host (phone asleep?)'", 4000) and not until("!!__t.one('#plate')", 2500)
+          and cdp.js("document.getElementById('dhead').getAttribute('data-state')") == "open", cdp.js(wl0))
+    ctl(youhost=1)
+    check("... on the host's own phone the line says 'you'",
+          until("(__t.one('#waitaway') || {textContent: ''}).textContent === 'The vote waits until they are back, or until you press Play for Them or Remove.'", 4000), cdp.js("(__t.one('#waitaway') || {textContent: ''}).textContent"))
+    ctl(youhost=0)
+    ctl(hostplayed=1)
+    check("the away player is played for: my pick settles it at once ('You chose')",
           until("!!__t.one('#plate') && __t.one('#plate').innerText.replace(/\\s+/g, ' ').toLowerCase() === 'you chose left road'", 4000), cdp.js("(__t.one('#plate') || {innerText: ''}).innerText"))
     back_to("lobby", 4500)
-    ctl(hostaway=0)
+    ctl(hostaway=0, hostplayed=0)
     d = open_decision("fork2")
     ctl(hostdecide="1")
     check("host decides: 'Host decided' plate", until("!!__t.one('#plate') && __t.one('#plate').innerText.replace(/\\s+/g, ' ').toLowerCase() === 'host decided right road'", 4000),
           cdp.js("(__t.one('#plate') || {innerText: ''}).innerText"))
     back_to("lobby", 4500)
+
+    # ---------- review 2026-12-11: who is waited for, why it was called off, dice that stuck ----------
+    wl = "document.getElementById('waitline').innerText.replace(/\\s+/g, ' ').trim()"
+    plate = "(__t.one('#plate') || {innerText: ''}).innerText.replace(/\\s+/g, ' ').trim()"
+    d = open_decision("fork2", hostquiet=1)
+    check("a phone gone quiet is still waited for and named: 'Also waiting for Host (phone asleep?)', never 'Everyone else has picked'",
+          cdp.js(wl) == "Tap to look, hold to choose. Also waiting for 1 Host (phone asleep?)", cdp.js(wl))
+    cdp.js("__t.opt('0').click()")
+    check("... after my pick: 'Waiting for Host (phone asleep?)', not 'Settling…', and the vote stays open",
+          until(wl + " === 'Waiting for 1 Host (phone asleep?)'", 4000) and cdp.js("document.getElementById('dhead').getAttribute('data-state')") == "open", cdp.js(wl))
+    metrics("vote waiting for a quiet phone")
+    shots_dec.append(shot("decision-waiting-quiet-phone.png"))
+    ctl(calloff="The coach moved on before everyone had picked.")
+    check("a vote called off: the plate gives the host's reason",
+          until("!!__t.one('#plate')", 4000) and cdp.js(plate) == "Decision called off The coach moved on before everyone had picked."
+          and cdp.js("document.getElementById('live2').textContent") == "Decision called off. The coach moved on before everyone had picked.", [cdp.js(plate), cdp.js("document.getElementById('live2').textContent")])
+    back_to("lobby", 4500)
+    d = open_decision("rest", hostquiet=1)
+    check("a ready check that waits for a quiet phone says so in its row ('waiting (phone asleep?)'), not 'away (not waited for)'",
+          cdp.js("__t.one('#srows [data-seat=\"1\"]').innerText.replace(/\\s+/g, ' ').trim()") == "1 Host waiting (phone asleep?)", cdp.js("__t.one('#srows [data-seat=\"1\"]').innerText"))
+    cdp.js("(() => { __t.one('#ready').click(); __t.one('#ready').click(); })()")
+    check("... and once I am ready: 'You're ready. Waiting for Host (phone asleep?).'",
+          until("(__t.one('#imready') || {}).textContent === \"You're ready. Waiting for Host (phone asleep?).\"", 4000), cdp.js("(__t.one('#imready') || {}).textContent"))
+    ctl(calloff="The Inn closed for the night.")
+    check("a ready check called off by the game: 'Called off' with the reason, not 'Someone said no'",
+          until("!!__t.one('#plate')", 4000) and cdp.js(plate) == "Called off Carrying on The Inn closed for the night.", cdp.js(plate))
+    back_to("lobby", 4500)
+    ctl(hostquiet=0)
+    d = open_decision("fork2")
+    ctl(gamerefused="the road is blocked.")
+    check("agreed, but the game refused the choice: the plate says that and why, never 'Agreed'",
+          until("!!__t.one('#plate')", 4000) and cdp.js(plate) == "The game refused this choice Left road the road is blocked. The host decides on the Shared Screen."
+          and "Agreed" not in cdp.js("document.getElementById('live2').textContent"), [cdp.js(plate), cdp.js("document.getElementById('live2').textContent")])
+    metrics("refused choice")
+    back_to("lobby", 4500)
+    # Rolling…: the press is seen at once, and a second press is not taken.
+    d = open_decision("fork2", dice="7:7,14:9", rollms=500)
+    ctl(hostpick="0")
+    cdp.js("__t.opt('1').click()")
+    until("!!__t.one('#rolldice')", 4000)
+    # A line that is not open: the page's send() says no before anything is sealed.
+    cdp.js("window.__rs = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'readyState'); Object.defineProperty(WebSocket.prototype, 'readyState', { configurable: true, get() { return 3; } }); __t.one('#rolldice').click(); 1")
+    check("Roll with a dead line: 'Not connected' under the button, which can be pressed again",
+          cdp.js("(document.getElementById('rollfail') || {}).textContent") == "Not connected. Try again in a moment." and cdp.js("!__t.one('#rolldice').disabled && __t.one('#rolldice').textContent === 'Roll the dice'"),
+          cdp.js("__t.one('#rollcard').innerText"))
+    cdp.js("Object.defineProperty(WebSocket.prototype, 'readyState', window.__rs); 1")
+    ctl(clear=1)
+    now = cdp.js("(() => { __t.one('#rolldice').click(); const b = __t.one('#rolldice'); b.click(); return [b.disabled, b.textContent, !!document.getElementById('rollfail')]; })()")
+    time.sleep(0.3)
+    rolls = [m for m in log()["other"] if m.get("type") == "roll"]
+    check("Roll the dice: 'Rolling…' at once, disabled, and a double press sends one roll", now == [True, "Rolling…", False] and len(rolls) == 1, [now, rolls])
+    # A tie that waits for a press, and the decision leaves the views (the phone missed its last seconds): the dice go too.
+    check("... the tie lands and waits for 'Roll again'", until("!!__t.dice() && __t.dice().stage === 'tie' && !!__t.one('#rolldice') && !__t.one('#rolldice').disabled", 6000), cdp.js("__t.dice()"))
+    ctl(decide="off")
+    check("dice waiting for a press do not stick: when the decision is gone from the view, the Play tab returns", back_to("lobby", 2500), [cdp.js("__t.scr()"), cdp.js("__t.dice()")])
+    d = open_decision("fork2", dice="7:7,14:9", rollms=500)
+    ctl(hostpick="0")
+    cdp.js("__t.opt('1').click()")
+    until("!!__t.one('#rolldice')", 4000)
+    cdp.js("__t.one('#rolldice').click()")
+    until("!!__t.dice() && __t.dice().stage === 'tie' && !!__t.one('#rolldice')", 6000)
+    ctl(drop=1)
+    check("... and after a reconnect the dice are rebuilt from the new view (the tie lies there, 'Roll again' works)",
+          until("__t.scr() === 'decision' && !!__t.dice() && __t.dice().stage === 'tie' && !!__t.one('#rolldice')", 12000), [cdp.js("__t.scr()"), cdp.js("__t.dice()")])
+    cdp.js("__t.one('#rolldice').click()")
+    check("... through to the result", until("!!__t.dice() && __t.dice().stage === 'done'", 8000) and back_to("lobby", 6000), cdp.js("__t.dice()"))
+    # Ashmata, 2026-12-11: an away player's die is thrown by the host only, on the first throw as after a tie. My press
+    # throws the dice of the players who are here; the host's phone gets "Roll for <name>"; a guest's phone only waits.
+    held = "(document.getElementById('diceheld') || {textContent: ''}).textContent"
+    ctl(clear=1, hostquiet=1, tiedonly="1")
+    d = open_decision("fork2", dice="7:7,14:9", rollms=500)
+    ctl(hostpick="0")
+    cdp.js("__t.opt('1').click()")
+    check("first throw, the other player's phone is asleep: the roll card names them and says who can throw their die",
+          until("!!__t.one('#rolldice') && !!__t.one('#rollheld')", 4000)
+          and cdp.js("__t.one('#rollheld').innerText.replace(/\\s+/g, ' ').trim()") == "The dice also wait for 1 Host (phone asleep?) ."
+          and cdp.js(held) == "The dice wait until they are back, or until the host presses Roll for them on the Shared Screen.",
+          [cdp.js("(__t.one('#rollheld') || {}).innerText"), cdp.js(held)])
+    cdp.js("__t.one('#rolldice').click()")
+    check("... my press throws my die only: it lands with its number, the other die still lies there as '?', no result",
+          until("!!__t.dice() && __t.dice().stage === 'part'", 6000) and cdp.js("__t.dice().values") == ["2:7", "1:?"]
+          and cdp.js("document.getElementById('dhead').getAttribute('data-state')") == "roll", cdp.js("__t.dice()"))
+    check("... I am a guest: no Roll button, 'Waiting for Host (phone asleep?) to roll.' and the host-acts sentence",
+          cdp.js("!__t.one('#rolldice')") and cdp.js("(t => /^Waiting for .*Host.*\\(phone asleep\\?\\).* to roll\\.$/.test(t))((__t.one('#rerollwait') || {}).textContent || '')")
+          and cdp.js(held) == "The dice wait until they are back, or until the host presses Roll for them on the Shared Screen."
+          and cdp.js("__t.dice().status") == "The dice wait for Host (phone asleep?)", [cdp.js("(__t.one('#reroll') || {}).innerText"), cdp.js("__t.dice()")])
+    metrics("dice waiting for an away player")
+    shots_dec.append(shot("decision-dice-wait-away.png"))
+    time.sleep(1.5)
+    check("... and it stays that way: nothing rolls by itself", cdp.js("__t.dice().stage") == "part" and cdp.js("__t.dice().values") == ["2:7", "1:?"], cdp.js("__t.dice()"))
+    ctl(youhost=1)
+    check("... the same on the host's phone: a 'Roll for Host' button, and the sentence says 'you'",
+          until("!!__t.one('#rolldice') && __t.one('#rolldice').textContent === 'Roll for Host'", 4000)
+          and cdp.js(held) == "The dice wait until they are back, or until you press Roll for them.", [cdp.js("(__t.one('#reroll') || {}).innerText"), cdp.js(held)])
+    shots_dec.append(shot("decision-dice-roll-for.png"))
+    n_roll = len([m for m in log()["other"] if m.get("type") == "roll"])
+    cdp.js("__t.one('#rolldice').click()")
+    check("... pressing it throws that die: the round is complete, a tie, and the tied away player needs 'Roll for Host' again",
+          until("!!__t.dice() && __t.dice().stage === 'tie' && !!__t.one('#rolldice') && __t.one('#rolldice').textContent === 'Roll for Host'", 8000)
+          and cdp.js("__t.dice().values") == ["2:7", "1:7"] and cdp.js("(t => /^Waiting for .*Host.*\\(phone asleep\\?\\).* to roll again\\.$/.test(t))((__t.one('#rerollwait') || {}).textContent || '')"),
+          [cdp.js("__t.dice()"), cdp.js("(__t.one('#reroll') || {}).innerText")])
+    cdp.js("__t.one('#rolldice').click()")
+    check("... and that throws the next round", until("!!__t.dice() && __t.dice().stage === 'done'", 8000)
+          and [m for m in log()["other"] if m.get("type") == "roll"][n_roll:] == [{"type": "roll", "decision": d["id"]}] * 2, [cdp.js("__t.dice()"), log()["other"][-2:]])
+    ctl(youhost=0, hostquiet=0, tiedonly="off")
+    back_to("lobby", 6000)
+    # The away player comes back before the host rolls: their die is no longer held; a reload shows the thrown dice lying there.
+    ctl(clear=1, hostquiet=1)
+    d = open_decision("fork2", dice="3:14", rollms=500)
+    ctl(hostpick="0")
+    cdp.js("__t.opt('1').click()")
+    until("!!__t.one('#rolldice')", 4000)
+    cdp.js("__t.one('#rolldice').click()")
+    until("!!__t.dice() && __t.dice().stage === 'part'", 6000)
+    ctl(drop=1)
+    check("dice waiting for an away player survive a reconnect: my die lies there with its number, theirs as '?'",
+          until("__t.scr() === 'decision' && !!__t.dice() && __t.dice().stage === 'part'", 12000) and cdp.js("__t.dice().values") == ["2:14", "1:?"], [cdp.js("__t.scr()"), cdp.js("__t.dice()")])
+    ctl(hostquiet=0)
+    check("the away player is back: no more 'phone asleep?' and no host-acts sentence, just 'Waiting for Host to roll.'",
+          until("!document.getElementById('diceheld') && (t => /^Waiting for .*Host to roll\\.$/.test(t.replace(/\\s+/g, ' ')))((__t.one('#rerollwait') || {}).textContent || '')", 4000),
+          cdp.js("(__t.one('#reroll') || {}).innerText"))
+    ctl(hostroll=1)
+    check("... they throw their own die and the roll settles", until("!!__t.dice() && __t.dice().stage === 'done'", 8000) and cdp.js("__t.dice().values") == ["2:14", "1:3"], cdp.js("__t.dice()"))
+    ctl(youhost=0, hostquiet=0, tiedonly="off")
+    back_to("lobby", 6000)
+    ctl(dice="")
+    # "Keep holding" belongs to the circle it was said on.
+    d = open_decision("embark")
+    cdp.js("__t.press('#ready', 'pointerdown')")
+    time.sleep(0.2)
+    cdp.js("__t.press('#ready', 'pointerup')")
+    kept = until("document.getElementById('holdhint').textContent.includes('Keep holding')", 2000)
+    d = open_decision("rest")
+    check("'Keep holding until the ring is full' does not carry over to the next ready circle", kept and "Keep holding" not in cdp.js("document.getElementById('holdhint').textContent"),
+          cdp.js("document.getElementById('holdhint').textContent"))
+    ctl(decide="off")
+    back_to("lobby")
 
     # ---------- node vote with proposing heroes, region vote, odd input ----------
     d = open_decision("node")
@@ -193,7 +349,7 @@ def run(t):
     ctl(goto="hero:271")
     check("my turn and a decision at once: both bars, decision first, not overlapping",
           until("!__t.one('#turnbar').hidden && !__t.one('#decbar').hidden") and cdp.js(
-              "__t.one('#decbar').getBoundingClientRect().bottom <= __t.one('#turnbar').getBoundingClientRect().top && __t.one('#turnbar').innerText.includes('Your turn — Vann')"))
+              "__t.one('#decbar').getBoundingClientRect().bottom <= __t.one('#turnbar').getBoundingClientRect().top && __t.one('#turnbar').innerText.includes('Your turn: Vann')"))
     metrics("Heroes tab with both bars")
     cdp.js("__t.one('#decbar').click()")
     check("tapping the decision bar jumps to it; the decision outranks my turn on the Play tab", until("__t.scr() === 'decision'") and cdp.js("__t.one('#bars').hidden"))

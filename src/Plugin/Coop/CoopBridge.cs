@@ -35,7 +35,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private const string Prefix = "[Dd2CouchCoopPlus][coop] ";
         private const float SubscribeRetrySeconds = 2f;
         private const long ToggleDebounceMs = 250;
-        private const long MessageMs = 4000;
+        /// <summary>A red message at the bottom of F8 stays this long; a long one stays longer (see FlashMs).</summary>
+        private const long MessageMs = 8000;
+        /// <summary>While F8 is open the home-network addresses are read again this often (and once when it opens).</summary>
+        private const float HomeScanSeconds = 5f;
         private const string PanelPrefix = "[Dd2CouchCoopPlus][panel] ";
         private const string RemotePrefix = "[Dd2CouchCoopPlus][remote] ";
         /// <summary>SHA-256 of the bundled helper\cloudflared.exe. Empty = not checked (development builds).</summary>
@@ -70,10 +73,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private float _nextSubscribeTry;
         private bool _subscribeFailureLogged;
 
+        // The home-network (LAN) addresses a phone can reach; never 127.0.0.1. _urls holds the join link of each.
+        private readonly HomeAddresses _homeList = new HomeAddresses();
         private readonly List<string> _urls = new List<string>();
-        private readonly List<string> _urlNotes = new List<string>();
-        private int _urlIndex;
-        private string _status = "not started";
+        private int _homePort;
+        private float _nextHomeScan;
+        private int _homeScanBusy;                                   // 1 while a scan runs on a worker thread
+        private volatile List<NetInfo.Candidate> _homeScanned;       // a finished scan, taken by Update
+        private string _status = HostFlow.GettingReady;
 
         // UI state. Button presses are queued here and carried out in Update, never in the middle of drawing.
         private readonly List<Action> _uiActions = new List<Action>();
@@ -98,6 +105,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private ConfigEntry<bool> _cfgSpend, _cfgDrive;
         private ConfigEntry<WatchGate> _cfgWatchGate;            // screen share: what a watcher must pass
         private ShareBrowser _shareBrowser;
+        private ShareTitleLock _shareTitle;                     // the game window's unique title while a share starts
+        private bool _shareRetried;                             // the one automatic retry after "not the game" was used
         private readonly HostPanelModel _frame = new HostPanelModel();
         private bool _frameReady, _framePlain, _frameSkip, _nextFontAsked;
         private string _copied;
@@ -179,13 +188,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
         private void Start()
         {
+            StartUpdates(); // one background check, before anything else can fail (Bridge/Updates.cs)
             try
             {
                 var page = ExperimentSession.LoadPage(typeof(CoopBridge).Assembly);
                 if (page == null)
                 {
-                    _status = "controller page missing from the plugin file";
-                    Log("ERROR " + _status);
+                    _status = HostFlow.PageMissing;
+                    Log("ERROR controller page missing from the plugin file");
                     return;
                 }
 
@@ -264,19 +274,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 var notes = new List<string>();
                 var candidates = NetInfo.FindLanAddresses(notes);
                 foreach (var n in notes) Log("network note: " + n);
-                if (candidates.Count == 0) Log("no home-network address found; only this PC can connect");
-                // The link is the secret (its #k= part), so it is never logged: the panel's QR code and Copy link carry it.
-                foreach (var c in candidates)
-                {
-                    _urls.Add(hub.BuildJoinUrl("http://" + c.Address + ":" + server.Port));
-                    _urlNotes.Add(c.Name);
-                    if (_lanAddress == null) { _lanAddress = c.Address; hub.LanAddress = c.Address; }
-                    Log("address http://" + c.Address + ":" + server.Port + "/  (" + c.Name + ")");
-                }
-                _urls.Add(hub.BuildJoinUrl("http://127.0.0.1:" + server.Port));
-                _urlNotes.Add("this PC only");
-                _status = "running on port " + server.Port;
-                Log("ready on port " + server.Port + ", link key id " + hub.KeyId + ". F8 shows the host panel; click the link there to copy it");
+                _homePort = server.Port;
+                // 127.0.0.1 (this PC only) is never in the list: a phone cannot open it, so no QR code is made from it.
+                // The server still answers on it, for the mod's own share window and a browser on this PC.
+                ApplyHomeScan(hub, candidates, true);
+                _status = HostFlow.GettingReady;
+                Log("ready on port " + server.Port + ", link key id " + hub.KeyId + ". F8 shows the F8 panel with the QR code to scan");
 
                 // The host's own mouse may only change the host's heroes on the game's screens (or a taken-over player's).
                 NativeInputGuard.HostMayManageHero = HostMayManage;
@@ -288,12 +291,13 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     return h != null && h.OnNativeDecision(kind.ToString(), optionId, NativeInputGuard.DecisionDialogType);
                 };
                 NativeInputGuard.LastDecisionNotice = () => { var h = _hub; return h == null ? null : h.DecisionNotice(); };
+                hub.VoteGaps = () => NativeInputGuard.VoteGapsLine; // F8's bottom line names the votes a game update switched off
                 SetupRemote(server.Port);
             }
             catch (Exception e)
             {
-                _status = "failed to start: " + e.GetType().Name + " " + e.Message;
-                Log("ERROR " + _status);
+                _status = HostFlow.StartFailed(HostFlow.StartProblem(e is System.Net.Sockets.SocketException, e.Message));
+                Log("ERROR failed to start: " + e.GetType().Name + " " + e.Message);
                 StopAll();
             }
         }
@@ -309,6 +313,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             {
                 EnsureSubscribed();
                 PanelKeysViaInputSystem();
+                PumpHomeScan(hub);
                 if (!_greeted && Adapter.Journey.GameJourneyApi.AtMainMenu && !TitleScreen.Opening && Connected()) { _greeted = true; _showPanel = true; Log("panel shown (main menu)"); }
                 var panel = _panel;
                 if (panel != null) panel.Tick(Time.unscaledTime);
@@ -332,6 +337,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 if (share != null)
                 {
                     share.Keep();                                    // off screen, and the focus stays with the game
+                    PumpShareTitle(hub, share);                      // the unique title goes back; one retry if another window was picked
                     // It could not pick the game window by itself (or picked something else): close it, never a picker.
                     if (hub.ShareProblem != null && share.Running) { share.Close(); Log("screen share window closed: " + hub.ShareProblem); }
                 }
@@ -341,6 +347,52 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             {
                 Log("update error: " + e.GetType().Name + " " + e.Message);
             }
+        }
+
+        /// <summary>
+        /// The home-network addresses are read again when F8 opens and every few seconds while it stays open, so a PC
+        /// that got Wi-Fi after the game started (or changed network) shows a link that works. The scan runs on a
+        /// worker thread; this only starts it and takes the answer, so a frame costs two comparisons.
+        /// </summary>
+        private void PumpHomeScan(CoopHub hub)
+        {
+            var done = _homeScanned;
+            if (done != null)
+            {
+                _homeScanned = null;
+                ApplyHomeScan(hub, done, false);
+            }
+            if (!_showPanel) { _nextHomeScan = 0f; return; }   // the next opening scans at once
+            if (Time.unscaledTime < _nextHomeScan || Interlocked.CompareExchange(ref _homeScanBusy, 1, 0) != 0) return;
+            _nextHomeScan = Time.unscaledTime + HomeScanSeconds;
+            Task.Run(() =>
+            {
+                try { _homeScanned = NetInfo.FindLanAddresses(new List<string>()); }
+                catch (Exception) { }
+                finally { Interlocked.Exchange(ref _homeScanBusy, 0); }
+            });
+        }
+
+        /// <summary>Takes a scan. When the addresses changed, the links are made again (the QR code follows the link by itself).</summary>
+        private void ApplyHomeScan(CoopHub hub, List<NetInfo.Candidate> found, bool first)
+        {
+            var addresses = new List<string>();
+            var names = new List<string>();
+            foreach (var c in found) { addresses.Add(c.Address); names.Add(c.Name); }
+            if (!_homeList.Update(addresses, names) && !first) return;
+            _urls.Clear();
+            // The link is the secret (its #k= part), so it is never logged: the panel's QR code and Copy link carry it.
+            for (int i = 0; i < _homeList.Count; i++)
+            {
+                _urls.Add(hub.BuildJoinUrl("http://" + _homeList.Address(i) + ":" + _homePort));
+                Log("address http://" + _homeList.Address(i) + ":" + _homePort + "/  (" + _homeList.Name(i) + ")");
+            }
+            _lanAddress = _homeList.Best;
+            hub.LanAddress = _lanAddress;
+            _asideFor = -1;
+            _remoteGen++;                                       // the router steps name this PC's address
+            if (_homeList.Count == 0) Log("no home-network address found" + (first ? "" : " any more") + "; phones in the room can join through remote play only");
+            else if (!first) Log("the home-network addresses changed; the links and the QR code were made again");
         }
 
         /// <summary>After the hub read the fight: tell the icon harvester what is on the table and let it do a little work.</summary>

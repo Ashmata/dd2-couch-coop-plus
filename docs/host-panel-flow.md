@@ -48,9 +48,9 @@ gold number and a gold bar beside it and shows its controls; steps still to come
 | # | Step | Open shows | Done when |
 |---|---|---|---|
 | (1) | Turn on remote play (internet play) | Only when there is no QR code to show (Same Wi-Fi switched off or no network, and remote play off): why, the relay sentence, **Turn On Remote Play** | remote play is on |
-| 1 | Scan this QR code with your phone's camera | The QR code, and which link it is: "the remote play join link: it works on any network" or "the same-Wi-Fi join link: the phone must be on this PC's Wi-Fi" | a phone is waiting at the top |
+| 1 | Scan this QR code with your phone's camera | The QR code, and which link it is: "the remote play join link: it works on any network" or "the same-Wi-Fi join link: the phone must be on the same Wi-Fi (home network) as this PC" | a phone is waiting at the top |
 | 2 | Type the PIN on the phone **123 456** | The PIN is on the title line, always visible (no step when no PIN is needed: Same Wi-Fi with remote play off) | a phone is waiting |
-| 3 | Let them in at the top of this panel | "Their request is at the top of this panel now…" | (repeats for each person) |
+| 3 | Press Let Them In at the top of this panel | "Their request is at the top of this panel now…" | (repeats for each person) |
 
 The QR code follows the settings: the remote play join link (player link) while remote play is on, else the
 same-Wi-Fi link. After someone joined: "Someone has joined. Anyone else follows the same steps."
@@ -61,10 +61,10 @@ the local-network help line.
 
 | # | Step | Open shows | Done when |
 |---|---|---|---|
-| 1 | Turn on remote play (internet play) | Off: what it is and the relay it connects to, **Turn On Remote Play**. Starting: the step text, **Cancel**. Failed: the reason in red, **Try Again**, **Turn Off**, where the other ways are | remote play is on |
+| 1 | Turn on remote play (internet play) | Off: what it is and the relay it connects to, **Turn On Remote Play**, "It stays on until you press Stop, and starts again with the game next time." Starting: the step text, **Cancel**. Failed: the reason in red, **Try Again**, **Turn Off**, where the other ways are | remote play is on |
 | 2 | Start screen share of the game window | What screen share shares (the game window and its sound only), **Share My Screen**; once its window is open: the status and sound, **Restart**, **Stop**, the **quality** (Auto, Light, Normal, Sharp, Sharp 60, 4K, 4K 60), what goes out, a warning, one line per watcher (what reaches them), a problem in red (not the game window; the window could not pick the game by itself). It can be skipped | screen share is on, or skipped |
-| 3 | Send each player the watch link and PIN | QR code of the **watch link**, the PIN right under it, **Copy Invite (Watch Link + PIN)** (a sentence, the link and the PIN, ready to paste), what the watch link is | Copy Invite was pressed, or someone is waiting or has joined |
-| 4 | Accept their join request at the top of this panel | where their request shows | someone came in over the internet (or a watcher was let in) and nobody is waiting |
+| 3 | Send each player the watch link and PIN | QR code of the **watch link**, the PIN right under it, **Copy Invite (Watch Link + PIN)** (a sentence, the link and the PIN, ready to paste), what the watch link is | the invite really reached the clipboard (the tick reads "Invite copied"; a New PIN clears it), or someone is waiting or has joined |
+| 4 | Press Let Them In at the top of this panel | where their request shows | someone came in over the internet (or a watcher was let in) and nobody is waiting |
 
 The same screen share block is on Players & Settings while the share window is open, sharing or has a problem.
 There is no "share in my own browser" any more (2026-12-11): only the game window, only through the mod's own
@@ -125,7 +125,7 @@ screen share. The typed code under More options is the same (it stands for the l
 
 ## Players & Settings tab
 
-Who's Here (Play for Them / Give Back / Disconnect), **Invite Someone (Connect)**, Watching (Remove), Heroes (click to
+Who's Here (Play for Them / Give Back / Remove), **Invite Someone (Connect)**, Watching (Remove), Heroes (click to
 pass), then Guests May, My Mouse and Keys, **Remote Play: How It Connects** (the way chooser: Auto Relay, router
 (UPnP / NAT-PMP), own port forward, Cloudflare tunnel; its switch, plain and technical words, the address field and
 router steps), Same Wi-Fi, About.
@@ -138,7 +138,7 @@ router steps), Same Wi-Fi, About.
   join (player) link, because those people play; far away it is the watch link, whose page has the join button.
 - **Copy Link + Copy PIN** → **Copy Invite (Watch Link + PIN)**. The PIN is still shown big under the code.
 - **New PIN, typed code, player link, Stop, own-browser share** → More options, each with one line.
-- **Connection Options** → Players & Settings, "Remote Play: How It Connects".
+- The connection choices (once "Connection Options") → Players & Settings, "Remote Play: How It Connects".
 - **Status** → the lines above the tabs, each with Stop, on both tabs.
 
 ## Plain panel (Shift+F8)
@@ -191,5 +191,5 @@ link + PIN), Share my screen, New PIN, Stop remote play), then who's here, heroe
 | players-06-host-on-phone | the host's seat: "This PC and your phone", Replace Phone |
 
 ## Order and QR labels (Ashmata, 2026-12-10)
-Online: 1. Turn on remote play → 2. Start screen share (or "Skip screen share") → 3. Send each player the watch link and PIN → 4. Accept their join request. Screen share comes before the invite, so a watcher's first sight is the game.
+Online: 1. Turn on remote play → 2. Start screen share (or "Skip screen share") → 3. Send each player the watch link and PIN (ticked "Invite copied" only when the copy reached the clipboard; a New PIN clears it) → 4. Press Let Them In. Screen share comes before the invite, so a watcher's first sight is the game.
 Every QR code has a label above it: **SCREEN SHARE QR (watch link)** in gold, or **CONTROLLER QR (player link)** in green, with one line on what opening it does. The watch page's own code is headed **CONTROLLER QR (player link)**.

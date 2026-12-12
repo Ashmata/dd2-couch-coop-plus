@@ -502,7 +502,11 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Journey
         private static string DistanceLine()
         {
             if (!SingletonMonoBehaviour<MapMgrBhv>.HasInstance(false)) return null;
-            ProgressInfo info = SingletonMonoBehaviour<MapMgrBhv>.Instance.GetProgress();
+            MapMgrBhv map = SingletonMonoBehaviour<MapMgrBhv>.Instance;
+            // GetProgress asks where the coach is (MapMgrBhv.GetCarriagePos): with no region loaded or no coach on the
+            // road yet it threw a NullReferenceException on every read (play-test log 2026-12-11).
+            if (!map.IsBiomeSet() || !map.HasSpawnedCarriage()) return null;
+            ProgressInfo info = map.GetProgress();
             if (!info.IsValid || info.GetRowCount() <= 0) return null;
             int left = Math.Max(0, info.GetRowCount() - 1 - info.GetRowIndex());
             return left == 0 ? "Last stop of this region" : left == 1 ? "1 stop to the end of this region" : left + " stops to the end of this region";

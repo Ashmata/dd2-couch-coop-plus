@@ -286,7 +286,8 @@ def main():
 
         # ================= the checks, one file per feature (page_checks_*.py), in this order =================
         # They share this browser and these mocks; t carries the helpers above, and screenshot paths on to the summary.
-        import types, page_checks_play, page_checks_screens, page_checks_manage, page_checks_decisions, page_checks_comfort, page_checks_extras, page_checks_typed_code, page_checks_sealed, page_checks_host_claim, page_checks_lan
+        import types, page_checks_play, page_checks_screens, page_checks_manage, page_checks_decisions, page_checks_comfort, page_checks_extras, page_checks_typed_code, page_checks_sealed, page_checks_host_claim, page_checks_lan, page_checks_words
+        page_checks_words.run(check)
         t = types.SimpleNamespace(CSP=CSP, HELPERS=HELPERS, KEY=KEY, base=base, cdp=cdp, check=check, csp_ok=csp_ok, ctl=ctl, ctl_at=ctl_at,
                                   go=go, key=key, log=log, metrics=metrics, my_turn=my_turn, shot=shot, timings=timings, until=until, viewport=viewport, wait_acts=wait_acts)
         page_checks_play.run(t)
@@ -379,7 +380,7 @@ def main():
         cdp.js("__t.skill('Wicked Slice').click()")
         cdp.js("__t.target(279).click()")
         acts = wait_acts(1)
-        check("legacy: order goes through", until("__t.text().includes('Done — watch the screen')") and len(acts) == 1 and acts[0]["target"] == 279, acts)
+        check("legacy: order goes through", until("__t.text().includes('Done. Watch the Shared Screen')") and len(acts) == 1 and acts[0]["target"] == 279, acts)
         ctl(goto="hero:274")
         cdp.call("Page.reload")
         time.sleep(0.8)

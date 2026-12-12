@@ -27,14 +27,14 @@ def run(t):
     shot("controller-phone-title.png")
     cdp.js("document.getElementById('name').value = 'Quinn'; document.getElementById('join').click()")
     check("pending screen asks the host to accept 'Quinn'",
-          until("__t.scr() === 'pending'", 3000) and "Waiting for Host to accept Quinn…" in cdp.js("__t.text()"), cdp.js("__t.text()"))
+          until("__t.scr() === 'pending'", 3000) and "Waiting for the host to let Quinn in…" in cdp.js("__t.text()"), cdp.js("__t.text()"))
     shot("controller-phone-pending.png")
     check("approved -> lobby", until("__t.scr() === 'lobby'", 5000), cdp.js("__t.scr()"))
     txt = cdp.js("__t.text()")
     check("lobby says to look at the Shared Screen and shows the seat", "Look at the Shared Screen" in txt and "seat 2" in txt, txt)
     check("lobby shows my two heroes with hp and stress",
           cdp.js("__t.q('.card').length") == 2 and "Vann" in txt and "HP 35/35" in txt and "Stress 3" in txt, txt)
-    check("lobby lists the other seat with its state", "Seat 1 · Host — connected" in txt, txt)
+    check("lobby lists the other seat with its state", "Seat 1 · Host: connected" in txt, txt)
     h = log()["hellos"]
     check("exactly one hello, with the name", len(h) == 1 and h[0]["name"] == "Quinn" and h[0]["token"] == "", h)
     check("v3: the hello was sealed and carried the host's connection id; nothing failed to open",
@@ -71,7 +71,9 @@ def run(t):
     sending = cdp.js("document.getElementById('state') ? document.getElementById('state').textContent : ''")
     enabled = cdp.js("__t.q('#screen button:not(:disabled):not([data-order])').map(b => b.id || b.textContent)")
     check("while waiting: 'Sending…' and every control disabled", sending == "Sending…" and enabled == [], [sending, enabled])
-    check("ok -> 'Done — watch the screen'", until("__t.text().includes('Done — watch the screen')", 4000), cdp.js("__t.text()"))
+    check("ok -> 'Done. Watch the Shared Screen'", until("__t.text().includes('Done. Watch the Shared Screen')", 4000), cdp.js("__t.text()"))
+    done_fit = cdp.js("(e => e ? [e.id || e.className || e.tagName, e.scrollWidth, e.clientWidth] : null)([...document.querySelectorAll('#screen *')].find(e => !e.children.length && e.textContent.includes('Done. Watch the Shared Screen')))")
+    check("... and the line fits where it is shown at 360 px (not cut off)", bool(done_fit) and done_fit[1] <= done_fit[2], done_fit)
     acts = log()["acts"]
     a0 = acts[0] if acts else {}
     check("double tap sent exactly one act", len(acts) == 1, acts)
@@ -100,7 +102,7 @@ def run(t):
     ctl(mode="ok", clear=1)
     cdp.js("if (!__t.target(280)) __t.skill('Pistol Shot').click()")
     cdp.js("__t.target(280).click()")
-    check("recovery: the next order goes through", until("__t.text().includes('Done — watch the screen')")
+    check("recovery: the next order goes through", until("__t.text().includes('Done. Watch the Shared Screen')")
           and len(log()["acts"]) == 1 and cdp.js("!document.getElementById('banner')"), log()["acts"])
 
     # ---------- no answer -> resend the same id once ----------
@@ -109,10 +111,13 @@ def run(t):
     cdp.js("__t.skill('Take Aim').click()")
     check("self-only skill shows one 'Use on self' button and no target buttons",
           cdp.js("!!document.getElementById('self') && __t.q('button[data-target]').length === 0"))
+    cdp.js("__t.press('#self', 'pointerdown'); __t.press('#self', 'pointerup')")
+    check("a short tap on 'Hold to use' sends nothing and says 'Keep holding…'", until("(document.getElementById('pickedHow') || {}).textContent === 'Keep holding…'", 2000) and len(log()["acts"]) == 0,
+          [cdp.js("(document.getElementById('pickedHow') || {}).textContent"), log()["acts"]])
     cdp.js("document.getElementById('self').click()")
     time.sleep(1.5)
     check("no answer yet: still 'Sending…', one act so far", "Sending…" in cdp.js("__t.text()") and len(log()["acts"]) == 1)
-    check("resend is answered -> done", until("__t.text().includes('Done — watch the screen')", 6000), cdp.js("__t.text()"))
+    check("resend is answered -> done", until("__t.text().includes('Done. Watch the Shared Screen')", 6000), cdp.js("__t.text()"))
     acts = log()["acts"]
     gap = acts[1]["at"] - acts[0]["at"] if len(acts) > 1 else -1
     check("same id resent once after about 3 s (%.1f s)" % gap, len(acts) == 2 and acts[0]["id"] == acts[1]["id"]
@@ -133,7 +138,7 @@ def run(t):
     check("first tap on pass only arms it", "Tap again to pass" in cdp.js("document.getElementById('pass').innerText") and len(log()["acts"]) == 0)
     time.sleep(0.45)
     cdp.js("document.getElementById('pass').click()")
-    check("second tap passes", until("__t.text().includes('Done — watch the screen')"))
+    check("second tap passes", until("__t.text().includes('Done. Watch the Shared Screen')"))
     acts = log()["acts"]
     check("pass act is correct", len(acts) == 1 and acts[0]["kind"] == "pass" and acts[0]["hero"] == 274 and "skill" not in acts[0], acts)
     my_turn(274, "Odile")
@@ -232,7 +237,7 @@ def run(t):
     check("the first press on a target only looks", len(log()["acts"]) == 0)
     key("2", "Digit2", 50)
     acts = log()["acts"]
-    check("keys 2 then 2: Pistol Shot on enemy rank 2", until("__t.text().includes('Done — watch the screen')") and len(acts) == 1
+    check("keys 2 then 2: Pistol Shot on enemy rank 2", until("__t.text().includes('Done. Watch the Shared Screen')") and len(acts) == 1
           and acts[0]["skill"] == "hwm_pistol_shot" and acts[0]["target"] == 280, acts)
     my_turn()
     key("4", "Digit4", 52)
@@ -254,6 +259,12 @@ def run(t):
     check("P P passes", len(acts) == 1 and acts[0]["kind"] == "pass", acts)
 
     # ---------- takeover, bad input, rename ----------
+    # The host plays my hero ("Play for Them" on my seat): say so, instead of "Waiting for the game…" (review 2026-12-11).
+    ctl(metaken=1, goto="hero:271")
+    check("the host plays my hero for me: 'The host is playing Vann for you'", until("__t.scr() === 'wait' && document.getElementById('calm').innerText.includes('The host is playing Vann for you')", 4000),
+          cdp.js("__t.text()")[:200])
+    metrics("the host plays my hero")
+    ctl(metaken=0)
     ctl(takeover=1, goto="partner")
     check("host takeover is labelled 'Acting for Host'", until("__t.scr() === 'turn' && !!document.getElementById('takeover')")
           and cdp.js("document.getElementById('takeover').textContent") == "Acting for Host", cdp.js("__t.text()"))

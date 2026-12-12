@@ -7,7 +7,7 @@ message, the watch link's page (no seat, the join code), the share page refusing
 """
 import json, os, time, urllib.request
 
-BLOCKED = "Your network blocks direct video; use a voice/video call for now."
+BLOCKED = "Your network blocks direct video; use Discord or a call for now."
 # Headless Chrome does not enter real full screen. This stand-in does what a browser does: a stack of full-screen
 # elements (a new request goes on top, exit returns to the one below), "fullscreenchange" on each change, and full
 # screen ends when its element is taken out of the page, even if it is put straight back.
@@ -216,7 +216,7 @@ def run(t):
         # ---------- a network that blocks direct connections ----------
         ctl(shareblock=1)
         cdp.js("document.getElementById('tvBtn').click()")
-        check("blocked network: after 20 s the guest is told to use a voice/video call, and the box closes",
+        check("blocked network: after 20 s the guest is told to use Discord or a call, and the box closes",
               until("document.getElementById('pings').innerText.includes(%s) && document.getElementById('tv').hidden" % json.dumps(BLOCKED), 26000),
               cdp.js("document.getElementById('pings').innerText"))
         ctl(shareblock=0)

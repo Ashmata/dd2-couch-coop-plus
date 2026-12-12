@@ -41,13 +41,26 @@ def run(t):
     cards({"kind": "runEnd", "key": "runEnd:1", "title": "The party has fallen", "text": "The results are on the Shared Screen.", "lines": ["Score: 120"], "ready": [], "waiting": [1, 2], "may": True, "button": "Ready"})
     check("run end: everyone's names are waited for and Ready is offered",
           until("__t.scr() === 'screen' && document.getElementById('scard').getAttribute('data-kind') === 'runEnd' && document.getElementById('swait').textContent === 'Waiting for Host, you'")
-          and cdp.js("document.getElementById('sready').textContent") == "Ready" and "Score: 120" in cdp.js("__t.text()"), cdp.js("__t.text()"))
+          and cdp.js("document.querySelector('#ready .hl').textContent") == "Ready" and "Score: 120" in cdp.js("__t.text()"), cdp.js("__t.text()"))
     shot("screen-run-end.png")
-    check("Ready sends ready", tap_sends("document.getElementById('sready').click()") and sent_screens()[-1] == {"type": "screen", "key": "runEnd:1", "verb": "ready", "option": ""}, sent_screens()[n:])
+    # Ashmata, 2026-12-11: the run-end Ready is the hold circle, like every other ready-up.
+    check("run end: Ready is the round press-and-hold circle", cdp.js("(b => b.classList.contains('holdbtn') && b.getAttribute('data-hold') === '1' && b.innerText.toLowerCase().includes('press and hold'))(document.getElementById('ready'))"))
+    n = len(sent_screens())
+    cdp.js("__t.press('#ready', 'pointerdown')")
+    time.sleep(0.25)
+    cdp.js("__t.press('#ready', 'pointerup')")
+    time.sleep(0.3)
+    check("run end: a short tap sends nothing and says to keep holding", len(sent_screens()) == n and "Keep holding" in cdp.js("document.getElementById('swait').textContent"),
+          [sent_screens()[n:], cdp.js("document.getElementById('swait').textContent")])
+    cdp.js("__t.press('#ready', 'pointerdown')")
+    check("Ready, held until the ring is full, sends ready once", (lambda: (time.sleep(1.3), len(sent_screens()) == n + 1)[1])() and sent_screens()[-1] == {"type": "screen", "key": "runEnd:1", "verb": "ready", "option": ""}, sent_screens()[n:])
+    cdp.js("__t.press('#ready', 'pointerup')")
     cards({"kind": "runEnd", "key": "runEnd:1", "title": "The party has fallen", "text": "", "lines": [], "ready": [2], "waiting": [1], "may": True, "button": "Ready"})
-    check("once ready: 'Waiting for Host' and the button takes it back", until("document.getElementById('swait').textContent === 'Waiting for Host' && document.getElementById('sready').textContent === 'Not ready yet'"),
+    check("once ready: 'Waiting for Host' and the circle reads 'Ready · tap to undo'", until("document.getElementById('swait').textContent === 'Waiting for Host' && !!document.getElementById('undo') && document.getElementById('undo').innerText.toLowerCase().includes('tap to undo')"),
           cdp.js("__t.text()"))
-    check("'Not ready yet' sends unready", tap_sends("document.getElementById('sready').click()") and sent_screens()[-1]["verb"] == "unready", sent_screens()[-1:])
+    metrics("run end, ready")
+    time.sleep(0.6)   # right after a hold, a tap does not undo
+    check("a tap on the circle takes it back (sends unready)", tap_sends("document.getElementById('undo').click()") and sent_screens()[-1]["verb"] == "unready", sent_screens()[-1:])
 
     mem = {"kind": "memory", "key": "memory:271", "title": "Choose a memory for Vann", "text": "The memory goes with this hero.", "lines": [], "hero": 271, "heroName": "Vann",
            "chooser": 1, "chooserName": "Host", "may": False, "options": [{"id": "0:mem_a", "name": "Old Wound", "desc": "+5 HP"}, {"id": "1:mem_b", "name": "Lost Love", "desc": "-stress"}]}
@@ -186,5 +199,16 @@ def run(t):
     cdp.js("document.getElementById('again').click()")
     check("'Try again' clears the stored device token and asks afresh", until("__t.scr() === 'turn'", 6000)
           and log()["hellos"][0]["token"] == "" and cdp.js("localStorage.getItem('dd2ss.token')") not in ("", None), log()["hellos"])
+    # The host's Accept can find the request gone (rules of 2026-12-11): nobody said no, so the page says that and offers to ask again.
+    ctl(forget=1, reject=1, rejectmsg="That device is no longer waiting.", clear=1)
+    ctl(drop=1)
+    check("'That device is no longer waiting.' after an Accept: shown in full, not as 'Not this time', with 'Ask again'",
+          until("__t.scr() === 'rejected'", 6000) and "That device is no longer waiting. Ask again and the host can let you in." in cdp.js("__t.text()")
+          and "You are not in yet" in cdp.js("__t.text()") and "Not this time" not in cdp.js("__t.text()")
+          and cdp.js("document.getElementById('again').textContent") == "Ask again", cdp.js("__t.text()"))
+    metrics("no longer waiting screen")
+    ctl(reject=0, rejectmsg="", clear=1)
+    cdp.js("document.getElementById('again').click()")
+    check("... 'Ask again' asks afresh and gets in", until("__t.scr() === 'turn'", 6000) and log()["hellos"][0]["token"] == "", log()["hellos"])
     # for the checks after this file and the summary at the end of check_page.py
     t.icon_shot = icon_shot

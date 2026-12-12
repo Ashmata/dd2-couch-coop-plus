@@ -57,9 +57,23 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         public const string FightOver = "The fight is over.";
         public const string LeftInn = "The party left the Inn.";
         public const string SetOut = "The coach has set out.";
-        public const string HostAlone = "Everyone else is away, so the host decides.";
+        public const string HostAlone = "Nobody else is playing, so the host decides.";
+        /// <summary>
+        /// Menu and quit questions are the host's alone (Ashmata, 2026-12-11): never a vote, and the host's click goes
+        /// straight to the game even while another vote is open. By the game's own dialog type
+        /// (CommonUiBhv.ConfirmationDialogType): leaving to the main menu or to the desktop, from a run or from the main
+        /// menu. <see cref="HostMenuDialogType"/> is the adapter's name for an untyped dialog ("Default",
+        /// "HotkeyCloseable") shown while the pause menu, the options or the main menu is open (resolution, feedback,
+        /// delete a save, ...). "AbandonRun", "DiscardItem" and every dialog not named here stay votes.
+        /// </summary>
+        public const string HostMenuDialogType = "HostMenu";
+        public static readonly HashSet<string> HostOnlyDialogTypes = new HashSet<string>(StringComparer.Ordinal)
+            { "AbandonRunMainMenu", "AbandonRunExitGame", "MainMenuExitGame", HostMenuDialogType };
+        public static bool IsHostOnlyDialog(string dialogType) { return dialogType != null && HostOnlyDialogTypes.Contains(dialogType); }
         public const string NotHere = "That cannot be suggested here.";
         public const string Dialog = "dialog", DialogGone = "Answered on the Shared Screen.";
+        /// <summary>Banner after the host pressed Yes on a question from the game while another decision is open.</summary>
+        public const string FinishFirst = "Finish the open vote first";
         /// <summary>How long a "Retreat?" stays open, and how soon the same player may ask again.</summary>
         public const int RetreatAskMs = 30000, RetreatAgainMs = 20000;
         private readonly Dictionary<int, long> _retreatAsked = new Dictionary<int, long>();
@@ -107,6 +121,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         /// <summary>Whose click on the PC this is (a guest can use the PC's mouse from a phone). Null = the host's.</summary>
         public Func<int> Clicker;
         private int ClickSeat { get { return Clicker == null ? Session.HostSeat : Clicker(); } }
+        /// <summary>A sentence for the banner after a swallowed click that is not a vote ("Finish the open vote first"), for two seconds.</summary>
+        private string _clickNote;
+        private long _clickNoteUntil;
+        public const int ClickNoteMs = 2000;
         private JourneySnapshot _snap;
         private long _lastPollMs = long.MinValue / 2;
         private int _lastTick = int.MinValue;
@@ -183,13 +201,39 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             }
 
             JourneySnapshot snap = _snap;
-            bool guests = _session.AnyGuestPresent;
+            // "Counted", not "connected": every seated guest gets the vote and holds it, away or not, until the host
+            // presses Play for Them or Remove (the core's rule: Session.AnyGuestCounted, VoteSeats).
+            bool guests = _session.AnyGuestCounted;
             Active a = _active;
+            ForgetGoneSeats();
+            if (_clickNote != null && now >= _clickNoteUntil) { _clickNote = null; _rev++; }
+            // What was dealt with is forgotten as soon as the game shows something else, guests or no guests: otherwise
+            // the next Lair prompt or expedition screen got no vote when the guest was away in between.
+            if (snap != null && _handledKey != null && (a == null || a.Done) && MomentKey(snap) != _handledKey) { _handledKey = null; _fallbackKey = null; }
             if (IsRolling)
             {
                 string gone = WhyGone(a, snap, inCombat);
                 if (gone != null) CallOff(a, gone);
-                else if (a.Dice.Waiting && (now >= a.RollUntil || !guests)) Throw(a, now, guests ? "nobody pressed Roll" : "no guest is here");
+                else if (DropRemovedRollers(a, now)) { }
+                else if (a.Dice.Waiting && !_session.AnyGuestCounted) Throw(a, now, "no guest is left");
+                else if (a.Dice.Waiting && now >= a.RollUntil)
+                {
+                    // Nobody pressed Roll for 45 s. The dice of the players who are here and simply not pressing roll by
+                    // themselves. The die of someone who is away never does: it waits for the host's "Roll for <name>",
+                    // and the clock starts again.
+                    List<int> here = PresentRollers(a.Dice);
+                    if (here.Count > 0) Cast(a, here, now, "nobody pressed Roll");
+                    else { a.RollUntil = now + HostDice.AutoRollMs; _session.KeepParty(a.RollUntil + 1000); }
+                }
+                else if (!a.Dice.Waiting && a.Dice.Thrown < a.Dice.Rounds.Count && now >= a.RollUntil)
+                {
+                    // A tie has landed: the tied players roll again from their phones (or the Shared Screen).
+                    a.Dice.Waiting = true;
+                    a.Dice.StartMs = now;
+                    a.RollUntil = now + HostDice.AutoRollMs;
+                    _session.KeepParty(a.RollUntil + 1000);
+                    _rev++;
+                }
                 else if (!a.Dice.Waiting && now >= a.RollUntil)
                 {
                     Instruction settled = a.Rolling;
@@ -205,17 +249,15 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                 if (gone != null) CallOff(a, gone);
                 else
                 {
-                    ActionResult r = _session.ResolveIfComplete(); // a seat that left is not waited for
+                    ActionResult r = _session.ResolveIfComplete(); // a seat that was removed or is played for is not waited for
                     if (r.Instruction != null) Handle(r.Instruction, now);
-                    else if (!guests) CallOff(a, HostAlone);
+                    else if (!_session.AnyGuestCounted) CallOff(a, HostAlone); // the last guest was removed
                 }
                 if (!a.Done && a.Moment == Retreat && now - a.OpenedMs >= RetreatAskMs) CallOff(a, "Not everyone answered, so the party fights on.");
                 if (!a.Done && a.CoachHold && now - _holdAt >= HoldRefreshMs) Hold(now, a.Title);
             }
             else if (guests && !_session.PartyOpen && snap != null)
             {
-                string key = MomentKey(snap);
-                if (_handledKey != null && key != _handledKey) { _handledKey = null; _fallbackKey = null; }
                 bool opened = _leave == Leave.None && (!inCombat || snap.Moment == MomentKinds.Lair) && OpenForMoment(snap, MomentName(snap), false, now);
                 if (_afterFight && !inCombat)
                 {
@@ -236,6 +278,26 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             StepEmbark(snap, now);
             StepRetreat(inCombat, now);
             RefreshPlace(snap, inCombat);
+            if (IsRolling) Brief(_active.Dice);
+        }
+
+        /// <summary>
+        /// A removed player's "ready to set out", region wish and retreat pause go with them: the next player to get
+        /// that seat number starts clean. The hub calls this when it removes a seat; Update sweeps as well.
+        /// </summary>
+        public void ForgetSeat(int seat)
+        {
+            bool had = _resting.Remove(seat);
+            had |= _where.Remove(seat);
+            _retreatAsked.Remove(seat);
+            if (had) _rev++;
+            if (IsRolling && !_session.SeatExists(seat)) DropRemovedRollers(_active, _clock.NowMs);
+        }
+
+        private void ForgetGoneSeats()
+        {
+            if (_resting.Count == 0 && _where.Count == 0 && _retreatAsked.Count == 0) return;
+            for (int i = 1; i <= Session.MaxSeats; i++) if (!_session.SeatExists(i)) ForgetSeat(i);
         }
 
         private void Read(long now)
@@ -314,7 +376,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                 case Confession: return s.Confession != null ? null : ChoiceGone;
                 case Region: return s.Region != null && s.Region.Options.Count > 0 ? null : LeftInn;
                 case Lair: return s.Dialog != null && s.Dialog.Kind == "lair" ? null : ChoiceGone;
-                case Dialog: return s.Dialog != null && s.Dialog.Kind == "confirm" ? null : DialogGone;
+                case Dialog: return s.Dialog != null && s.Dialog.Kind == "confirm" && a.Key == DialogKey(s.Dialog) ? null : DialogGone; // another question is another vote
                 case Embark: return s.Embark != null && s.Embark.ScreenUp ? null : SetOut;
                 case Inn: return s.Inn != null ? null : LeftInn;
                 case MoveOn: return IsMajor(s) ? null : MovedOn;
@@ -384,10 +446,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                 case Dialog:
                 {
                     // Any other question the game asks (discard, abandon, a first-time notice): phones can answer it too.
-                    // A click on the Shared Screen always wins. On the phones a "yes" needs everyone; any "no" is a no.
+                    // A "yes" needs everyone; any "no" is a no. The host's click on the game's own Yes or No is the host's
+                    // vote, not the answer (see Native, DialogYes). Only a notice with one button goes straight to the game.
                     DialogInfo q = s.Dialog;
                     string key = DialogKey(q);
-                    if (q == null || q.Kind != "confirm" || key == _handledKey || q.Type == InnLeaveDialogType) return false;
+                    if (q == null || q.Kind != "confirm" || key == _handledKey || q.Type == InnLeaveDialogType || IsHostOnlyDialog(q.Type)) return false;
                     var answers = new List<Opt> { new Opt { Id = "yes", Label = Cut(TextClean.Plain(q.ConfirmLabel, q.HasDecline ? "Yes" : "Continue"), 80) } };
                     if (q.HasDecline) answers.Add(new Opt { Id = "no", Label = Cut(TextClean.Plain(q.DeclineLabel, "No"), 80) });
                     OpenVote(Dialog, key, Cut(TextClean.Plain(q.Title, "The game asks"), 80), Cut(TextClean.Plain(q.Body), 160), answers, false, now);
@@ -476,7 +539,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             foreach (Opt o in options) core.Add(new VoteOption(o.Id, o.Label));
             ReleaseHold();
             int id = _session.OpenVote(title, core);
-            _active = new Active { CoreId = id, Moment = moment, Key = key, Title = title, Subtitle = subtitle ?? "", Vote = true, Options = options, CoachHold = coachHold, Single = options.Count == 1, OpenedMs = now };
+            _active = new Active { CoreId = id, Moment = moment, Key = key, Title = title, Subtitle = subtitle ?? "", Vote = true, Options = options, CoachHold = coachHold, Single = options.Count == 1 && moment != Confession, OpenedMs = now };
+            // The expedition decides the whole run: even with one unlocked (a new game offers only Denial) every player
+            // present confirms it, so it is never chosen by one player alone (play test 2026-12-10).
             _rev++;
             _log("decision d" + id + " opened: " + moment + " vote, " + options.Count + " options");
             if (coachHold) Hold(now, title);
@@ -488,7 +553,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         {
             ReleaseHold();
             ActionResult r;
-            bool asked = proposer != 0 && _session.StateOf(proposer) == SeatState.Connected;
+            // Whoever asks is there, also a host whose own phone went quiet and who pressed Retreat on the PC.
+            bool asked = proposer != 0 && _session.SeatExists(proposer);
             if (asked)
             {
                 r = _session.Submit(new ActionRequest
@@ -527,28 +593,117 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             return option;
         }
 
-        /// <summary>Someone pressed Roll. <paramref name="decision"/> is the id in the views; null = whatever is waiting (the Shared Screen's button).</summary>
+        /// <summary>
+        /// Someone pressed Roll. <paramref name="decision"/> is the id in the views; null = whatever is waiting (the Shared
+        /// Screen's button). A press throws the dice of the players who are here: anyone's press on the first throw, a
+        /// tied player's after a tie. The die of a player who is away or played for is thrown by the host's press only
+        /// (Ashmata, 2026-12-11), once the host has no die of the present players left to throw: "Roll for Quinn".
+        /// The round is thrown, and the roll goes on, when every die of it has been.
+        /// </summary>
         public bool Roll(int seat, string decision)
         {
             if (!IsRolling || !_active.Dice.Waiting || decision != null && decision != "d" + _active.CoreId.ToString(CultureInfo.InvariantCulture)) return false;
-            Throw(_active, _clock.NowMs, "seat " + seat + " pressed Roll");
+            Active a = _active;
+            HostDice dice = a.Dice;
+            if (dice.Thrown >= dice.Rounds.Count) return false;
+            if (seat != Session.HostSeat)
+            {
+                if (!_session.SeatExists(seat) || _session.IsTakenOver(seat)) return false; // the host rolls for a seat they play for
+                _session.Touch(seat);                                                       // pressing Roll shows the player is here
+            }
+            List<int> here = PresentRollers(dice), away = AwayRollers(dice);
+            bool mayThrow = dice.Thrown == 0 || dice.Rounds[dice.Thrown].Exists(d => d.Seat == seat); // after a tie only the tied players
+            long now = _clock.NowMs;
+            if (mayThrow && here.Count > 0) Cast(a, here, now, "seat " + seat + " pressed Roll");
+            else if (seat == Session.HostSeat && away.Count > 0) Cast(a, away, now, "the host rolled for seat " + string.Join(", ", away));
+            else return false;
+            return true;
+        }
+
+        private long _lastRollMs = long.MinValue / 2;
+
+        /// <summary>Throws these seats' dice of the round being thrown; the round itself when none is left lying.</summary>
+        private void Cast(Active a, List<int> seats, long now, string why)
+        {
+            HostDice dice = a.Dice;
+            foreach (HostDice.Die die in dice.Rounds[dice.Thrown]) if (die.CastMs == 0 && seats.Contains(die.Seat)) die.CastMs = now;
+            _lastRollMs = now;
+            if (dice.NextSeats().Count == 0) { Throw(a, now, why); return; }
+            a.RollUntil = now + HostDice.AutoRollMs;           // the others get their 45 s from here
+            _session.KeepParty(a.RollUntil + 1000);
+            _rev++;
+            Brief(dice);
+            _log("decision d" + a.CoreId + " round " + (dice.Thrown + 1) + " (" + why + "): the dice of seat " + string.Join(", ", seats) + " are thrown; still lying: seat " + string.Join(", ", dice.NextSeats()));
+        }
+
+        /// <summary>A die only the host throws: its player (never the host) is away or played for.</summary>
+        private bool HostThrows(int seat) { return seat != Session.HostSeat && (_session.StateOf(seat) != SeatState.Connected || _session.IsTakenOver(seat)); }
+
+        /// <summary>Seats whose die still lies there and which only the host can throw.</summary>
+        private List<int> AwayRollers(HostDice dice) { return dice.NextSeats().FindAll(HostThrows); }
+
+        /// <summary>Seats whose die still lies there and whose player is here.</summary>
+        private List<int> PresentRollers(HostDice dice) { return dice.NextSeats().FindAll(s => !HostThrows(s)); }
+
+        private string Names(List<int> seats, HostDice dice)
+        {
+            return string.Join(" and ", seats.ConvertAll(n => _session.SeatExists(n) ? _session.NameOf(n) : dice.Rounds[0].Find(d => d.Seat == n) == null ? _session.NameOf(n) : dice.Rounds[0].Find(d => d.Seat == n).Name).ToArray());
+        }
+
+        /// <summary>What the Shared Screen's dice plate offers the host right now (HostDice.HostPress) or says instead (HostDice.Note).</summary>
+        private void Brief(HostDice dice)
+        {
+            string press = null, note = null;
+            if (dice.Waiting && dice.Thrown < dice.Rounds.Count)
+            {
+                List<int> here = PresentRollers(dice), away = AwayRollers(dice);
+                bool mayThrow = dice.Thrown == 0 || dice.Rounds[dice.Thrown].Exists(d => d.Seat == Session.HostSeat);
+                if (mayThrow && here.Count > 0) press = dice.Thrown == 0 ? "Roll the dice" : "Roll again";
+                else if (away.Count > 0) press = "Roll for " + Names(away, dice);
+                else note = dice.Thrown > 0 && !dice.Partial ? "Tie! Roll again on your phones." : "Waiting for " + Names(here, dice) + " to roll.";
+            }
+            dice.HostPress = press;
+            dice.Note = note;
+        }
+
+        public const string RolledAgain = " was removed, so the dice are rolled again without them.";
+
+        /// <summary>
+        /// A player whose die is in this roll was removed before the roll was thrown to the end: they drop out at once. The
+        /// vote is settled again from the picks that are left: one option left = agreed, otherwise the dice come out again.
+        /// </summary>
+        private bool DropRemovedRollers(Active a, long now)
+        {
+            HostDice dice = a.Dice;
+            if (dice == null || dice.Thrown >= dice.Rounds.Count) return false; // thrown to the end: the result stands
+            HostDice.Die gone = dice.Rounds[0].Find(d => !_session.SeatExists(d.Seat));
+            if (gone == null) return false;
+            Instruction again = _session.RerollWithout(gone.Seat);
+            if (again == null) return false;
+            _log("decision d" + a.CoreId + ": seat " + gone.Seat + " was removed mid-roll; settled again without it");
+            _session.AddNotice(gone.Name + RolledAgain);
+            a.Rolling = null;
+            a.Dice = null;
+            _rev++;
+            Handle(again, now);
             return true;
         }
 
         private void Throw(Active a, long now, string why)
         {
+            foreach (HostDice.Die die in a.Dice.Rounds[a.Dice.Thrown]) if (die.CastMs == 0) die.CastMs = now; // whatever still lay there
             a.Dice.Waiting = false;
             a.Dice.StartMs = now;
-            a.RollUntil = now + HostDice.TotalMs(a.Dice.Rounds.Count);
+            a.Dice.Thrown++;
+            bool last = a.Dice.Thrown >= a.Dice.Rounds.Count;
+            // One round per press. A tie lands, pauses, then waits for the tied players; the last round is read, then acted on.
+            a.RollUntil = now + HostDice.TumbleMs + (last ? HostDice.ReadMs : HostDice.TiePauseMs);
             _session.KeepParty(a.RollUntil + 1000);
             _rev++;
             var rolls = new StringBuilder();
-            foreach (var row in a.Dice.Rounds)
-            {
-                foreach (var die in row) rolls.Append(" seat ").Append(die.Seat).Append('=').Append(die.Value);
-                rolls.Append(';');
-            }
-            _log("decision d" + a.CoreId + " rolls (" + why + "):" + rolls + " seat " + a.Dice.WinnerSeat + " wins (highest); the game waits " + (a.RollUntil - now) + " ms");
+            foreach (var die in a.Dice.Rounds[a.Dice.Thrown - 1]) rolls.Append(" seat ").Append(die.Seat).Append('=').Append(die.Value);
+            _log("decision d" + a.CoreId + " round " + a.Dice.Thrown + " of " + a.Dice.Rounds.Count + " (" + why + "):" + rolls
+                 + (last ? "; seat " + a.Dice.WinnerSeat + " wins (highest); the game waits " + (a.RollUntil - now) + " ms" : "; a tie, the tied players roll again"));
         }
 
         /// <summary>A settled decision is carried out at once, except a dice roll: one player presses Roll and the dice land on every screen first.</summary>
@@ -569,7 +724,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                 CarryOut(ins, now);
                 return;
             }
-            var dice = new HostDice { Title = a.Title, StartMs = now, Waiting = true, WinnerSeat = ins.Party.WinningSeat };
+            var dice = new HostDice { Title = a.Title, StartMs = now, Waiting = true, WinnerSeat = ins.Party.WinningSeat, Stepwise = true };
             dice.WinnerText = _session.NameOf(ins.Party.WinningSeat) + " wins the roll: " + LabelOf(a, ins.Party.OptionId);
             foreach (DiceRound round in ins.Party.Rounds)
             {
@@ -582,6 +737,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             a.RollUntil = now + HostDice.AutoRollMs;
             _session.KeepParty(a.RollUntil + 1000);
             _rev++;
+            Brief(dice);
             _log("decision d" + a.CoreId + ": the picks differ, waiting for someone to press Roll");
         }
 
@@ -626,12 +782,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                         a.ResultText = "Next region: " + label + ".";
                         break;
                     case Dialog:
-                        ok = _journey.TryConfirmDialog(option == "yes", out error);
-                        a.ResultText = "Answered: " + label + ".";
-                        break;
                     case Lair:
+                        // Look once more: the answer must reach the question it was given to, never the next one.
+                        Read(now);
+                        DialogInfo up = _snap == null ? null : _snap.Dialog;
+                        if (up == null || up.Kind != (a.Moment == Lair ? "lair" : "confirm") || a.Moment == Dialog && DialogKey(up) != a.Key)
+                        {
+                            a.ResultText = a.Moment == Lair ? ChoiceGone : DialogGone;
+                            _session.AddNotice(a.ResultText);
+                            _log("decision d" + a.CoreId + " settled (" + a.Moment + " -> " + option + ") but that question is no longer on screen: nothing pressed");
+                            return;
+                        }
                         ok = _journey.TryConfirmDialog(option == "yes", out error);
-                        a.ResultText = "The party chose: " + label + ".";
+                        a.ResultText = a.Moment == Lair ? "The party chose: " + label + "." : "Answered: " + label + ".";
                         break;
                     case MoveOn:
                         a.ResultText = "Everyone is ready. On we go."; // nothing to press: letting go of the coach is the whole act
@@ -697,12 +860,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
 
         // ------------------------------------------------------------ leaving the Inn, retreat
 
-        /// <summary>The host and every connected guest the host does not play for, minus who is ready to rest.</summary>
+        /// <summary>The host and every guest a ready check waits for (connected, or dropped less than ten seconds ago; not played for), minus who is ready to rest.</summary>
         public List<int> NotResting()
         {
             var list = new List<int>();
             for (int i = 1; i <= Session.MaxSeats; i++)
-                if (!_resting.Contains(i) && _session.SeatExists(i) && (_session.StateOf(i) == SeatState.Connected && (i == Session.HostSeat || !_session.IsTakenOver(i)))) list.Add(i);
+                if (!_resting.Contains(i) && _session.SeatExists(i) && (i == Session.HostSeat ? _session.StateOf(i) == SeatState.Connected || _session.HoldsReadyCheck(i) : _session.HoldsReadyCheck(i))) list.Add(i);
             return list;
         }
 
@@ -801,7 +964,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             }
             // Who has no wish goes along with the first one. Wishes of players who left only count when nobody else has one.
             var seats = new List<int>();
-            for (int i = 1; i <= Session.MaxSeats; i++) if (_session.SeatExists(i) && (i == Session.HostSeat || _session.StateOf(i) == SeatState.Connected)) seats.Add(i);
+            // A seat the host plays for casts no pick: a pick is "the player did something", which would end Play for Them.
+            for (int i = 1; i <= Session.MaxSeats; i++)
+                if (_session.SeatExists(i) && (i == Session.HostSeat || _session.StateOf(i) == SeatState.Connected && !_session.IsTakenOver(i))) seats.Add(i);
             string follow = null, wish;
             foreach (int i in seats) if (follow == null && _where.TryGetValue(i, out wish)) follow = wish;
             foreach (string w in _where.Values) follow = follow ?? w;
@@ -817,6 +982,13 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                     Seat = i, ActionId = "director:" + (++_seq).ToString(CultureInfo.InvariantCulture), BasedOnVersion = _session.Version,
                     Kind = ActionKind.VotePick, DecisionId = vote, OptionId = _where.TryGetValue(i, out wish) ? wish : follow
                 });
+            // Everyone who had to say "set out" has. The vote would still wait for a phone that just dropped (a vote
+            // waits for those, a ready check does not): settle it now from the wishes that are in.
+            if (_active != null && _active.CoreId == vote && !_active.Done && _active.Rolling == null && _session.PartyOpen)
+            {
+                ActionResult settled = _session.ResolveVoteNow();
+                if (settled.Instruction != null) Handle(settled.Instruction, now);
+            }
             return null;
         }
 
@@ -1065,14 +1237,16 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         {
             if (_journey.IsReplaying) return false;        // our own call into the game's handler
             // A host on a gamepad has no mouse for the Roll button: choosing again rolls too (not the click that brought the dice out).
-            if (IsRolling && _active.Dice.Waiting && _clock.NowMs - _active.Dice.StartMs > 800 && (kind == "Fork" || kind == "NodeOption" || kind == "Region" || kind == "Confession"))
+            if (IsRolling && _active.Dice.Waiting && _clock.NowMs - Math.Max(_active.Dice.StartMs, _lastRollMs) > 800 && (kind == "Fork" || kind == "NodeOption" || kind == "Region" || kind == "Confession"))
             {
                 Roll(ClickSeat, null);
                 return true;
             }
-            if (IsRolling) return !(optionId == "confirm" && (kind == "DialogYes" || kind == "DialogNo")); // decided already: clicks wait for the dice
-            if (!_session.AnyGuestPresent) return false;   // the host plays alone
             long now = _clock.NowMs;
+            bool question = optionId == "confirm" && (kind == "DialogYes" || kind == "DialogNo");
+            if (question && IsHostOnlyDialog(dialogType)) return false; // quit and menu questions are the host's alone, whatever is open
+            if (IsRolling) return !question || OtherVoteOpen(kind, dialogType, now); // decided already: clicks wait for the dice
+            if (!_session.AnyGuestCounted) return false;   // the host plays alone; a phone gone quiet still counts
             Active a = Open();
             switch (kind)
             {
@@ -1087,14 +1261,24 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                     Wish(ClickSeat, optionId, null); // the same as choosing it on a phone; the game is told once everyone is ready
                     return true;
                 case "Confession": return NativeVote(Confession, optionId, now);
-                case "ConfessionConfirm": return a != null && a.Moment == Confession; // the signature waits for the vote
+                case "ConfessionConfirm": return a != null; // the signature waits for the vote, and for any other open decision
                 case "DialogYes":
                 case "DialogNo":
                     if (optionId == "confirm")
                     {
-                        // The game's general yes/no dialog serves dozens of screens. Only the Inn's "leave?" is ours,
-                        // and only while the director is about to answer it for the party.
-                        return dialogType == InnLeaveDialogType && _leave == Leave.WaitDialog;
+                        // The game's general yes/no dialog serves dozens of screens. The Inn's "leave?" is ours only
+                        // while the director is about to answer it for the party.
+                        if (dialogType == InnLeaveDialogType && (_leave == Leave.WaitDialog || a == null)) return _leave == Leave.WaitDialog;
+                        // A real yes/no question the phones are voting on (abandon the run, discard, ...): the host's
+                        // click is the host's vote, never the answer, or the host alone would decide for everyone
+                        // (play test 2026-12-10: "only Player 1's vote was needed to abandon the run"). A plain notice
+                        // with one button is not voted on and still goes straight to the game.
+                        Read(now);
+                        if (a == null) { OpenForMoment(_snap, Dialog, true, now); a = Open(); }
+                        DialogInfo shown = ClickedDialog(dialogType);
+                        if (a == null || shown == null || !shown.HasDecline) return false;
+                        if (a.Moment == Dialog && a.Key == DialogKey(shown)) return NativeVote(Dialog, kind == "DialogYes" ? "yes" : "no", now);
+                        return OtherVoteOpen(kind, dialogType, now);
                     }
                     if (a == null) { Read(now); OpenForMoment(_snap, Lair, true, now); a = Open(); }
                     if (a == null || a.Moment != Lair) return false;
@@ -1121,6 +1305,32 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                     return OpenReady(Retreat, Retreat, "Retreat?", "The party flees this fight.", "Retreat", false, true, ClickSeat, null, now).Ok;
             }
             return false;
+        }
+
+        /// <summary>The yes/no question on screen, if it is the one that was clicked (the game's dialog type agrees, where both are known).</summary>
+        private DialogInfo ClickedDialog(string dialogType)
+        {
+            DialogInfo shown = _snap == null ? null : _snap.Dialog;
+            if (shown == null || shown.Kind != "confirm" || IsHostOnlyDialog(shown.Type)) return null; // the host's own (quit, menu): not ours
+            return shown.Type != null && dialogType != null && shown.Type != dialogType ? null : shown;
+        }
+
+        /// <summary>
+        /// The host answered a question from the game while a DIFFERENT decision is open (or its dice are rolling). Yes on
+        /// a question that also has a No is swallowed, or the host alone could abandon the run past the open vote; No
+        /// and one-button notices pass. True = swallow.
+        /// </summary>
+        private bool OtherVoteOpen(string kind, string dialogType, long now)
+        {
+            if (kind != "DialogYes") return false;
+            Read(now);
+            DialogInfo shown = ClickedDialog(dialogType);
+            if (shown == null || !shown.HasDecline) return false;
+            _clickNote = FinishFirst;
+            _clickNoteUntil = now + ClickNoteMs;
+            _rev++;
+            _log("the host's Yes on a question from the game waits: another decision is open");
+            return true;
         }
 
         /// <summary>
@@ -1297,15 +1507,41 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             }
         }
 
-        private static void WriteDecision(JsonOut j, Active a, PartyView pv, IIconIndex icons)
+        private void WriteDecision(JsonOut j, Active a, PartyView pv, IIconIndex icons)
         {
             bool toRoll = a.Rolling != null && a.Dice.Waiting;   // nobody sees the numbers before someone rolls
-            PartyResult res = toRoll ? null : pv.Result;
+            bool midRoll = a.Rolling != null && !a.Dice.Waiting && a.Dice.Thrown < a.Dice.Rounds.Count; // a tie round is in the air
+            PartyResult res = toRoll || midRoll ? null : pv.Result;
             bool cancelled = res != null && (res.Outcome == PartyOutcome.Cancelled || res.Outcome == PartyOutcome.Declined || res.Outcome == PartyOutcome.NoPick);
             j.Key("decision").Obj()
              .Str("id", "d" + pv.DecisionId.ToString(CultureInfo.InvariantCulture)).Num("v", pv.OpenedAtVersion)
              .Str("shape", a.Vote ? "vote" : "ready").Str("moment", a.Moment).Str("title", a.Title).Str("subtitle", a.Subtitle)
-             .Str("state", toRoll ? "roll" : res == null ? "open" : cancelled ? "cancelled" : "resolved");
+             .Str("state", toRoll ? "roll" : midRoll ? "rolling" : res == null ? "open" : cancelled ? "cancelled" : "resolved");
+            bool part = a.Rolling != null && toRoll && a.Dice.Partial;
+            if (a.Rolling != null && (a.Dice.Thrown > 0 || part) && (toRoll || midRoll))
+            {
+                // The rounds thrown so far, then the dice already thrown of the round that is still waiting for others
+                // ("part"), and after a tie who rolls next (only they get the button).
+                j.Key("dice").Arr();
+                for (int i = 0; i < a.Dice.Thrown + (part ? 1 : 0) && i < a.Dice.Rounds.Count; i++)
+                {
+                    j.Obj().Key("rolls").Arr();
+                    foreach (HostDice.Die die in a.Dice.Rounds[i]) if (die.CastMs != 0) j.Obj().Num("seat", die.Seat).Num("value", die.Value).EndObj();
+                    j.EndArr().EndObj();
+                }
+                j.EndArr();
+                if (part) j.Bool("part", true);
+                j.Key("tied").Arr();
+                if (toRoll && a.Dice.Thrown > 0) foreach (int seat in a.Dice.NextSeats()) j.Val((long)seat);
+                j.EndArr();
+            }
+            if (toRoll)
+            {
+                // Dice still lying whose player is away or played for: only the host throws those ("Roll for Quinn").
+                j.Key("held").Arr();
+                foreach (int seat in a.Dice.NextSeats()) if (HostThrows(seat)) j.Val((long)seat);
+                j.EndArr();
+            }
 
             j.Key("waitingOn").Arr();
             if (res == null && !toRoll) foreach (int seat in pv.WaitingOnSeats) j.Val((long)seat);
@@ -1360,11 +1596,21 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         /// </summary>
         public string BannerLine()
         {
+            if (_clickNote != null && _clock.NowMs < _clickNoteUntil) return _clickNote;
             Active a = _active;
             if (a == null) return null;
             PartyView pv = _session.GetViewFor(Session.HostSeat).Party;
             if (pv == null || pv.DecisionId != a.CoreId) return null;
-            if (a.Rolling != null) return a.Title + (a.Dice.Waiting ? " The picks differ. Anyone can press Roll." : " The picks differ. The dice decide.");
+            if (a.Rolling != null)
+            {
+                if (!a.Dice.Waiting) return a.Title + " The picks differ. The dice decide.";
+                // An away player's die is thrown by the host only: the line says whose, on the first throw as after a tie.
+                List<int> gone = AwayRollers(a.Dice), here = PresentRollers(a.Dice);
+                return a.Title + (a.Dice.Thrown > 0 ? " Tie! " + Names(a.Dice.NextSeats(), a.Dice) + (a.Dice.NextSeats().Count == 1 ? " rolls again." : " roll again.")
+                        : !a.Dice.Partial ? " The picks differ. Anyone can press Roll."
+                        : here.Count > 0 ? " The picks differ. Waiting for " + Names(here, a.Dice) + " to roll." : " The picks differ.")
+                    + (gone.Count == 0 ? "" : " " + Names(gone, a.Dice) + (gone.Count == 1 ? " is" : " are") + " away: press Roll for them.");
+            }
             if (pv.Result != null)
             {
                 var done = new StringBuilder(a.Title).Append(' ').Append(a.ResultText ?? "Settled.");
@@ -1387,12 +1633,42 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             }
             else sb.Append(pv.YouAreReady ? "ready" : "not ready yet");
             sb.Append('.');
+            // An away player holds a vote until the host acts: never a dead end the host cannot see.
             var others = new List<string>();
-            foreach (int seat in pv.WaitingOnSeats) if (seat != Session.HostSeat) others.Add(_session.NameOf(seat));
-            if (others.Count > 0) sb.Append(" Waiting for ").Append(string.Join(", ", others)).Append('.');
+            int away = 0;
+            foreach (int seat in pv.WaitingOnSeats)
+            {
+                if (seat == Session.HostSeat) continue;
+                bool gone = _session.StateOf(seat) != SeatState.Connected;
+                if (gone) away++;
+                others.Add(_session.NameOf(seat) + (gone ? " (away)" : ""));
+            }
+            if (others.Count > 0) sb.Append(" Waiting for ").Append(string.Join(", ", others)).Append(away == 0 ? "." : away == 1 ? ": press F8 to play for them." : ": press F8 to play for those away.");
             else if (pv.WaitingOnSeats.Count > 0) sb.Append(" Everyone else has answered.");
             if (a.CanDecline) sb.Append(" F8 to say no.");
             return sb.ToString();
+        }
+
+        public const string AwayHoldsTail = " Play for Them or Remove lets the others go on.";
+
+        /// <summary>For F8's bottom line: "The vote waits for Quinn, who is away. Play for Them or Remove lets the others go on." Null when no away player holds a decision.</summary>
+        public string AwayHoldLine()
+        {
+            Active a = Open();
+            var names = new List<string>();
+            if (a != null)
+            {
+                PartyView pv = _session.GetViewFor(Session.HostSeat).Party;
+                if (pv != null && pv.DecisionId == a.CoreId)
+                    foreach (int seat in pv.WaitingOnSeats)
+                        if (seat != Session.HostSeat && _session.StateOf(seat) != SeatState.Connected) names.Add(_session.NameOf(seat));
+            }
+            else if (IsRolling && _active.Dice.Waiting)
+                foreach (int seat in AwayRollers(_active.Dice)) if (!_session.IsTakenOver(seat)) names.Add(_session.NameOf(seat));
+            if (names.Count == 0) return null;
+            string who = string.Join(" and ", names.ToArray());
+            if (a == null) return "The dice wait for " + who + (names.Count == 1 ? ", who is away." : ", who are away.") + " Press Roll for " + who + " on the Shared Screen.";
+            return (a.Vote ? "The vote waits for " : "The others wait a moment for ") + who + (names.Count == 1 ? ", who is away." : ", who are away.") + (a.Vote ? AwayHoldsTail : "");
         }
 
         // ------------------------------------------------------------ words

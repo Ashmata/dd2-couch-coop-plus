@@ -253,7 +253,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             r.Say(20, new { type = "watch", on = false });
             r.Say(20, new { type = "watch", on = true });
             r.Hub.Pump();
-            Assert.Contains("2 watchers", r.Net.Last(20, "sharenote").GetProperty("text").GetString());
+            Assert.Contains("2 devices are watching already", r.Net.Last(20, "sharenote").GetProperty("text").GetString());
         }
 
         [Fact]
@@ -386,6 +386,24 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal(CoopHub.AutoPickFailed, r.Hub.ShareProblem);
             r.Hub.ClearShareProblem();                                               // Restart in F8
             Assert.Null(r.Hub.ShareProblem);
+        }
+
+        [Fact]
+        public void The_check_compares_window_ids_not_titles_and_remembers_the_refused_id_for_the_log()
+        {
+            var r = Seated();
+            OpenShare(r, on: false);
+            // A look-alike window named like the game (title text is never trusted): refused by its id.
+            r.Say(ShareConn, new { type = "state", on = true, audio = true, app = true, surface = "window", src = "window:778:0", title = "Darkest Dungeon II" });
+            r.Hub.Pump();
+            Assert.False(r.Hub.ShareState.On);
+            Assert.Equal(CoopHub.NotTheGame, r.Hub.ShareProblem);
+            Assert.Equal("window:778:0", r.Hub.RefusedSource);
+            r.Hub.ClearShareProblem();                                               // the automatic retry
+            Assert.Null(r.Hub.RefusedSource);
+            r.Hub.SetShareProblem(CoopHub.PickedOther);                              // the retry gave up
+            Assert.Equal(CoopHub.PickedOther, r.Hub.ShareState.Problem);
+            Assert.Contains("press Share My Screen again", CoopHub.PickedOther);   // the share window is closed by then: there is no Restart button
         }
 
         [Fact]

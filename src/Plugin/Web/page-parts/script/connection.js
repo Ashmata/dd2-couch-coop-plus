@@ -92,7 +92,8 @@
       clearTimeout(connectTimer);
       dbg((opened ? 'connection closed' : 'could not connect') + ' (code ' + ev.code + ')');
       if (!opened && LAN_PAGE && ++lanFails === 2) dbg('the socket to the PC never opened twice: the local network may be blocked');
-      if (c.chan ? !c.hi : !opened) {    // turned away before the host said anything (an old ?t= link: before it even opened)
+      if (ev.code === 4503) noteFull(true);   // the relay: the link is good, the room has no free place (or is busy) right now
+      else if (c.chan ? !c.hi : !opened) {    // turned away before the host said anything (an old ?t= link: before it even opened)
         if (c.chan && ev.code === 1008) noteRefused(); else if (!opened) probeRefused();
       }
       if (ui.pinAsk && !pinValue) { render(); return; }   // waiting for the PIN: we connect again when it is entered
@@ -110,7 +111,7 @@
       render();
       return;
     }
-    c.hi = true; c.sid = msg.sid; refused = 0;
+    c.hi = true; c.sid = msg.sid; refused = 0; fullSeen = 0; gameFull = false;
     if (store(K_K) !== linkText) { store(K_K, linkText, true); store(K_K, linkText); }   // the link is good (again): keep it
     rememberRoom();
     dbg('< hi' + (msg.pin === true ? ' (PIN in use)' : ''));
@@ -135,6 +136,7 @@
   }
   // The host answers, but not to this link: after three in a row, stop and say so instead of retrying forever.
   function noteRefused() {
+    gameFull = false;
     if (++refused < 3 || stopped) return;
     dbg('the host refused this link three times');
     store(K_K, '', true); store(K_K, ''); store(K_T, '', true); store(K_T, '');   // a refused link is useless after a reload; it stays in memory for "Try again"
@@ -142,10 +144,27 @@
     render();
   }
   // A refused upgrade (403) looks to a page exactly like "nobody there". Tell them apart by asking for the page itself.
+  // On the relay a full room is turned away the same way (503 "full" or "busy", which a page cannot read either). There
+  // the relay also says whether this link is still the game's (/here: 204 yes, 410 no): yes, and still no way in, twice
+  // in a row = the game is full. Newer relays say it outright: the line opens and closes with code 4503.
+  // Nothing is forgotten and nothing stops: the page says so and keeps asking by itself until there is room.
+  let fullSeen = 0, gameFull = false;
   function probeRefused() {
+    const still = () => !live && !(conn && conn.hi) && !stopped;
     try {
-      fetch(location.pathname, { cache: 'no-store' }).then(r => { if (r.ok && !live && !(conn && conn.hi)) noteRefused(); }, () => {});
+      fetch(location.pathname, { cache: 'no-store' }).then(r => {
+        if (!r.ok || !still()) return;
+        if (!ROOM_PAGE || mode !== 'v3') { noteRefused(); return; }
+        fetch(AT + 'here?kid=' + linkKid, { cache: 'no-store' }).then(q => { if (!still()) return; if (q.status === 204) noteFull(); else noteRefused(); }, () => { if (still()) noteRefused(); });
+      }, () => {});
     } catch (e) {}
+  }
+  function noteFull(told) {
+    refused = 0;
+    if (!told && ++fullSeen < 2 || gameFull) return;
+    dbg('the link is good but nobody is let in: the game is full');
+    gameFull = true;
+    render();
   }
 
   // Forget the current socket right away; a half-dead phone connection can take ages to close itself.
@@ -163,7 +182,7 @@
     if (retryTimer || ws || stopped) return;
     const base = Math.min(BACKOFF_MAX, BACKOFF_MIN * Math.pow(2, Math.max(0, attempt - 1)));
     const wait = Math.round(base * (0.75 + Math.random() * 0.5));
-    connNote = attempt >= 4 ? 'Still trying. If the game was restarted, scan the new code on the Shared Screen.' : everLive ? 'Your seat is saved.' : 'Trying again…';
+    connNote = attempt >= 4 ? 'Still trying. If the game was restarted, scan the new code on the Shared Screen or ask the host for a new link.' : everLive ? 'Your seat is saved.' : 'Trying again…';
     retryTimer = setTimeout(() => { retryTimer = 0; connect(); }, wait);
   }
 
@@ -175,7 +194,7 @@
   }
   function connectAgain() {
     if (stopped && stopped.kind === 'rejected') { deviceToken = ''; store(K_TOKEN, ''); }   // ask as a new device
-    stopped = null; attempt = 0; refused = 0; verifyFails = 0; connect(); render();
+    stopped = null; attempt = 0; refused = 0; fullSeen = 0; gameFull = false; verifyFails = 0; connect(); render();
   }
 
   function ping() {
@@ -194,7 +213,7 @@
   function wake(why) {
     dbg(why);
     syncWake();
-    if (stopped && stopped.kind === 'badlink') { connectAgain(); return; }   // the host may simply have been out of reach
+    if (stopped && stopped.kind === 'badlink' || gameFull && !live && !stopped) { connectAgain(); return; }   // the host may simply have been out of reach, or a place came free
     if (stopped) return;
     if (live) {
       ping();
@@ -237,9 +256,13 @@
         // Always keep the token from the latest welcome: the host forgets old ones every game launch.
         if (typeof msg.token === 'string') { deviceToken = msg.token.slice(0, 256); store(K_TOKEN, deviceToken); }
         dbg('< welcome ' + status + (seat ? ' seat ' + seat : ''));
-        if (status === 'rejected') stop('rejected', 'Not this time', welcomeNote || 'The host did not accept this controller.', 'Try again');
+        // "That device is no longer waiting.": the host's answer found no request any more (this phone had dropped off
+        // meanwhile). Nobody said no: say so, and offer to ask again.
+        if (status === 'rejected' && /no longer waiting/i.test(welcomeNote)) stop('rejected', 'You are not in yet', welcomeNote + ' Ask again and the host can let you in.', 'Ask again');
+        else if (status === 'rejected') stop('rejected', 'Not this time', welcomeNote || 'The host did not accept this controller.', 'Try again');
         inn.told = '';
         view = null;   // never act on a picture from before the (re)connect; a fresh view follows
+        if (ui.dec) endDecision(ui.dec.id, true);   // and never keep a vote or dice from before it: the next view brings what is still open
         ping();
         render();
         break;
@@ -315,6 +338,8 @@
     }
     if (ui.msettle) { ui.msettle = false; clearTimeout(settleTimer); }
     if (ui.dpend && ui.dpend.sock !== ws) { clearD(); dropWishes(); }   // reconnected: the views say where things stand
+    // Another player's suggestion (the dashed gold edge) is for one turn: gone once that hero's order is in or the turn moves on.
+    if (ext.hint && prev && prev.turn.actor === ext.hint.hero && (t.actor !== ext.hint.hero || t.v !== prev.turn.v || t.phase !== 'choose')) ext.hint = null;
     try { trackDecision(nv.decision); } catch (e) { dbg('error following the decision: ' + e.message); ui.dec = null; }
     if (ui.doneV !== null && ui.doneV !== t.v) ui.doneV = null;
     if (t.phase !== 'acting' || t.actor !== ui.doneHero) { if (t.phase !== 'choose' || ui.doneV === null) ui.doneHero = null; }
@@ -349,6 +374,7 @@
     clearPend();
     if (code === 'ok') {
       ui.doneV = p.v; ui.doneHero = p.m.hero; ui.skill = null; ui.banner = '';
+      if (ext.hint && ext.hint.hero === p.m.hero) ext.hint = null;
       clearTimeout(doneTimer);
       // Safety net: if the same choice is still open long after "ok", let the player try again.
       doneTimer = setTimeout(() => { if (ui.doneV === p.v) { ui.doneV = null; render(); } }, DONE_HOLD);

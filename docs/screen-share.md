@@ -59,7 +59,7 @@ window stays off screen, and every control and status is in F8.
   only for a watcher the host let in. It is the normal player link `…/#k=<link key>`: the watcher already
   holds that key, so the code gives nothing new. PIN and Accept still apply when they join as a player.
 - The F8 panel's invite for friends far away is the **watch link**: its QR code, the PIN under it, and **Copy Invite
-  (Watch Link + PIN)** (a sentence, the link and the PIN). "Copy Player Link Only" is under More options. The plain
+  (Watch Link + PIN)** (a sentence, the link and the PIN). "Copy Player Link Only" is under More Options. The plain
   panel has "Copy invite (watch link + PIN)". The room's QR code is the controller link (docs/host-panel-flow.md).
 
 ### Does watching need Accept and/or the PIN? (setting "Screen share / Watchers need")
@@ -431,7 +431,7 @@ on the same Wi-Fi it is no problem. The share page shows:
 ## The viewer
 
 - **Watch page** (watch link): the picture with **Full screen**, **Mute** and **volume**, the status line
-  ("Watching as Sam · game sound"), and the "Play too?" box with the player code, link and Copy. No game tabs,
+  ("Watching as Sam · game sound"), and the "CONTROLLER QR (player link)" box with the player code, link and Copy. No game tabs,
   no seat. If the host stops, it says "The host stopped sharing." and the picture returns when they share
   again. After a blocked network or a removal it waits for **Watch again**.
 - **Watch box for players:** a **Watch** button in the footer while the host shares. A **small box** floats in

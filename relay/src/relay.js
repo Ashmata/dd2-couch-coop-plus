@@ -12,6 +12,7 @@ const ASK_AFTER = 1024 * 1024, BEHIND = 4 * 1024 * 1024, MAX_TEXTS_PER_10S = 100
 // A room is closed after a day, or after an hour with no guest in it; a real game just calls again and keeps its address.
 // Tests shorten both with the variables ROOM_AGE_MS and ROOM_IDLE_MS (wrangler dev --var); online they are not set.
 const MAX_HOST_BYTES = 1024 * 1024, MAX_HOST_PER_10S = 3000, ROOM_AGE_MS = 24 * 60 * 60 * 1000, ROOM_IDLE_MS = 60 * 60 * 1000;
+const FULL = 4503;   // close code for a guest: the room is full, or too many typed-code guests at once (the page says "The game is full right now.")
 const TOO_OLD = 4408, NO_GUEST = 4410;   // close codes for the host: the room is a day old / nobody joined for an hour
 // Typed codes (docs/typed-code.md): the first half finds the room for 10 minutes; at most 3 code guests at once per room.
 const CODE_MS = 10 * 60 * 1000, MAX_CODE_GUESTS = 3, CLAIM_GAP_MS = 1000, CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -81,7 +82,7 @@ export default {
     }
     if (path !== '') return plain(404, 'not found');
     const page = await (await ask('/page')).text();
-    if (!known(page)) return say(503, 'The host is not here yet', 'Ask them to start the game, then open this link again.<br><br><a href="/">Start screen</a>');
+    if (!known(page)) return say(503, 'The host\'s game is not connected', 'If they restarted the game, this link is old: ask them for a new one. Otherwise ask them to turn remote play on, then reload this page.<br><br><a href="/">Start screen</a>');
     // The page comes from here, never from the host. Only its own scripts may run; it may start the app's service worker.
     const file = await env.PAGES.fetch(new URL('/' + page + '.html', url));
     if (!file.ok) return plain(500, 'page missing');
@@ -125,13 +126,13 @@ export class Room extends DurableObject {
       await this.wake(theirs, false);
     } else {
       const code = url.searchParams.get('code');
-      // A page cannot read an HTTP status, so a code guest hears "no such code" as a close code (4404).
+      // A page cannot read an HTTP status, so a guest hears "no such code" (4404) and "full" or "busy" (4503) as close codes.
       if (code !== null && (host?.deserializeAttachment().half !== code || Date.now() > host.deserializeAttachment().halfUntil)) return turnAway(4404, 'no such code');
       if (!host) return plain(503, 'no host');
       const at = host.deserializeAttachment();
       if (code === null && at.kid !== url.searchParams.get('kid')) return plain(403, 'old link');   // the host never hears of it
-      if (this.ctx.getWebSockets('guest').length >= MAX_GUESTS) return plain(503, 'full');
-      if (code !== null && this.ctx.getWebSockets('code').length >= MAX_CODE_GUESTS) return plain(503, 'busy');
+      if (this.ctx.getWebSockets('guest').length >= MAX_GUESTS) return turnAway(FULL, 'full');
+      if (code !== null && this.ctx.getWebSockets('code').length >= MAX_CODE_GUESTS) return turnAway(FULL, 'busy');
       const id = this.number();
       this.ctx.acceptWebSocket(theirs, code === null ? ['guest', 'g' + id] : ['guest', 'g' + id, 'code']);
       theirs.serializeAttachment({ id });

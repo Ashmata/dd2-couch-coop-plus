@@ -272,6 +272,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private long _nextPointer;
         private string _hostAt;
         private bool _hostMarked;
+        private string _mouseMark; // what the PC mouse last marked for seat 1; a tap on Player 1's phone replaces it
+        /// <summary>
+        /// True when seat 1's mark came from the PC mouse (the host sees their own cursor, so the Shared Screen leaves it
+        /// out). A mark from Player 1's phone is false and is drawn like everyone else's.
+        /// </summary>
+        public bool HostMarkIsMouse { get { return _hostMarked && _mouseMark != null && Pointers.At(Session.HostSeat) == _mouseMark; } }
         private string _pickFor;
         private int _unpicked;
         /// <summary>The loot window; null = none.</summary>

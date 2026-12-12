@@ -29,6 +29,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private void StopAll()
         {
             try { if (_shareBrowser != null) _shareBrowser.Close(); } catch { }   // the screen share window ends with the mod
+            try { if (_shareTitle != null && _shareTitle.Active) { _shareTitle.Restore(); Log("game window title restored"); } } catch { }
             try { _listeners.Unsubscribe(); } catch { }
             try { NativeInputGuard.SetBlocked(false, null); } catch { }
             try { NativeInputGuard.HostMayManageHero = null; NativeInputGuard.OwnerNameForHero = null; } catch { }
@@ -84,6 +85,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private void OnApplicationQuit()
         {
             StopAll();
+            InstallUpdateOnQuit(); // last: a checked Setup starts and waits for the game to be gone
         }
     }
 }

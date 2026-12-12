@@ -21,7 +21,24 @@ def run(t):
 
     # ---- comfort settings ----
     my_turn()
+    # a short phone (360 x 584): the info frame must end above the footer, never slide under it
+    under_js = "(r => [Math.round(r('info').bottom), Math.round(r('dock').top)])(id => document.getElementById(id).getBoundingClientRect())"
+    for tall in (568, 584, 600, 620):
+        t.viewport(360, tall, True)
+        time.sleep(0.25)
+        edge = cdp.js(under_js)
+        check("fight on a %d px tall phone: the info frame ends above the footer (or the page scrolls)" % tall,
+              edge[0] <= edge[1] or cdp.js("getComputedStyle(document.body).position") != "fixed", edge)
+    t.viewport(360, 640, True)
+    time.sleep(0.25)
     menu_open()
+    # Settings buttons: with every one showing (F8 menu, Full screen, Install app, Join another game, Debug) no label takes three lines
+    acts_js = ("(() => { const ids = ['panelBtn', 'fullBtn', 'installBtn', 'startBtn', 'debugBtn'], was = ids.map(i => document.getElementById(i).hidden);"
+               " ids.forEach(i => document.getElementById(i).hidden = false);"
+               " const bad = ids.map(i => document.getElementById(i)).filter(b => { const r = document.createRange(); r.selectNodeContents(b);"
+               " return new Set([...r.getClientRects()].map(q => Math.round(q.top))).size > 2 || b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > innerWidth; }).map(b => b.textContent);"
+               " ids.forEach((i, n) => document.getElementById(i).hidden = was[n]); return bad; })()")
+    check("Settings at 360 px: all five buttons fit, none on three lines or off the edge", cdp.js(acts_js) == [], cdp.js(acts_js))
     sw = cdp.js("__t.q('#comfortBox [role=switch]').map(b => b.id + '=' + b.getAttribute('aria-checked'))")
     check("comfort: Settings has text size and the switches (left hand, contrast, less motion, vibration), all off but vibration",
           sw[:4] == ["cf-left=false", "cf-contrast=false", "cf-motion=false", "cf-haptics=true"]
@@ -64,7 +81,12 @@ def run(t):
           cdp.js(sizes_js) == ["15px", "17.25px", "19.5px"] and cdp.js(spill_js) == [], [cdp.js(sizes_js), cdp.js(spill_js)])
     cdp.js("document.getElementById('menu').scrollTop = document.getElementById('comfortBox').offsetTop - 40")
     shot("controller-phone-text-size-larger.png")
+    check("Settings at Larger text: the five buttons still fit", cdp.js(acts_js) == [], cdp.js(acts_js))
     menu_open(False)
+    armed_js = "(b => { b.textContent = 'Tap again to suggest retreat'; return [b.scrollWidth, b.clientWidth, b.scrollHeight, b.clientHeight]; })(document.getElementById('retreat'))"
+    armed = cdp.js(armed_js)
+    check("text size Larger: 'Tap again to suggest retreat' stays inside its button", armed[0] <= armed[1] + 1 and armed[2] <= armed[3] + 1, armed)
+    cdp.js("document.getElementById('retreat').textContent = 'Suggest retreat'")
     metrics("comfort: my turn with larger text, left-handed, high contrast")
     comfort_shot = shot("controller-phone-comfort.png")
     cdp.call("Page.reload")
@@ -123,6 +145,8 @@ def run(t):
     check("glossary: a character's effects and resistances can be tapped (an unknown mark with no words cannot)",
           until("__t.q('#info li[data-gloss]').length === 1") and cdp.js("__t.q('#info [data-gloss]').map(x => x.getAttribute('data-gloss')).filter(x => /resist$/.test(x)).length") == 8
           and cdp.js("__t.q('#info li').some(x => x.textContent === 'Gloom' && !x.hasAttribute('data-gloss'))"), cdp.js("__t.q('#info li').map(x => x.textContent)"))
+    sizes = cdp.js("[__t.q('#info li[data-gloss]').map(x => x.getBoundingClientRect().height), __t.q('#info .ustats [data-gloss]').map(x => x.getBoundingClientRect().height)]")
+    check("glossary: the lines and stat cells that can be tapped are at least 36 px tall", min(sizes[0]) >= 36 and min(sizes[1]) >= 36, sizes)
     cdp.js("__t.q('#info li[data-gloss]')[0].click()")
     sh = cdp.js("__t.sheet()") or ""
     check("glossary: tapping 'Block x2' shows the game's own words first, then a plain note marked as the mod's",
@@ -172,6 +196,14 @@ def run(t):
     check("pointers: what partners point at glows softly from the top in their colours (one bar each along the top edge, no box ring round it)",
           until("(n => !!n && n.getAttribute('data-rings') === '1 3' && /inset/.test(n.style.boxShadow) && !/0px 0px 0px/.test(n.style.boxShadow))(document.querySelector('button[data-unit=\"279\"]'))"),
           cdp.js("(n => n && [n.getAttribute('data-rings'), n.style.boxShadow])(document.querySelector('button[data-unit=\"279\"]'))"))
+    # Play test 2026-12-10: Player 1's highlight did not work like Player 2's. Each alone: the same glow, in their own colour.
+    glow = "(n => n && [n.getAttribute('data-rings'), n.style.boxShadow])(document.querySelector('button[data-unit=\"279\"]'))"
+    ctl(at="1:unit:279")
+    one = until("(n => !!n && n.getAttribute('data-rings') === '1')(document.querySelector('button[data-unit=\"279\"]'))") and cdp.js(glow)
+    ctl(at="2:unit:279")
+    two = until("(n => !!n && n.getAttribute('data-rings') === '2')(document.querySelector('button[data-unit=\"279\"]'))") and cdp.js(glow)
+    check("pointers: Player 1's mark alone glows exactly like Player 2's, only the colour differs",
+          bool(one) and bool(two) and one[1].replace("--seat1", "--seat2") == two[1] and "--seat1" in one[1], [one, two])
     ctl(at="off")
     ctl(goto="lobby")
     check("legend: no button outside a fight", until("document.getElementById('legendBtn').hidden"))

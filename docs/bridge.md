@@ -12,7 +12,7 @@ The bridge joins the rules core (`src/Core`), the game access (`src/Plugin/Adapt
 | `CoopView.cs` | no | builds the per-seat `view` message (version 1 plus `manage`, `bag`, `sheet`) |
 | `CoopHub.cs` | no | fields, construction, link key, the any-thread entry points; also `PendingDetail`, `SeatDetail`, `HubServerLink`. The rest of `CoopHub` is split by area into `Hub/*.cs` (partial class): |
 | `Hub/MainThread.cs` | no | part of `CoopHub`: `Pump`, polling the game, combat details, looks, pointers, the map feed |
-| `Hub/HostActions.cs` | no | part of `CoopHub`: host panel actions (accept, reject, claim), PIN, kick, who is connecting, takeover |
+| `Hub/HostActions.cs` | no | part of `CoopHub`: host panel actions (accept, reject, claim), PIN, kick, who is connecting, Play for Them (`SetTakeover`) |
 | `Hub/Connections.cs` | no | part of `CoopHub`: connection table, sealed transport, hello, join limits, closing |
 | `Hub/Orders.cs` | no | part of `CoopHub`: orders and group decisions |
 | `Hub/Management.cs` | no | part of `CoopHub`: hero sheets and the shared bag |
@@ -118,7 +118,7 @@ Described in full in `docs/host-panel.md`. In short: a themed drawer on the left
 
 - **Links.** Every link comes from `hub.BuildJoinUrl(base)`: `http://<address>:<port>/#k=<key>`. The QR code, the address box and Copy link all use that same string. The remote link is built the same way from `RemoteStatus.BaseUrl` while remote play is on.
 - **Remote play.** The bridge owns one `RemoteAccess`. Nothing on the network changes until the host presses Start. On each status change it replaces the server's remote allow-list and keeps the PIN rule (on from the press of Start, off when stopped or failed). Stop, quit and destroy undo everything. Details and wording: `docs/host-panel.md`, "Remote play".
-- **Ownership on the game's own screens.** Once the hub exists: `NativeInputGuard.HostMayManageHero = id => hub.Session.CanManage(Session.HostSeat, id)` (the owner, or the host with takeover of the owner's seat) and `OwnerNameForHero` = the owning seat's name. Both are cleared when the bridge stops. On an error the host is let through. The "Only change my own heroes" option is `NativeInputGuard.ManagementGuardEnabled`. The refusal text is drawn by `InputGuardProbe` (bottom-left).
+- **Ownership on the game's own screens.** Once the hub exists: `NativeInputGuard.HostMayManageHero = id => hub.Session.CanManage(Session.HostSeat, id)` (the owner, or the host while Play for Them is on for the owner's seat) and `OwnerNameForHero` = the owning seat's name. Both are cleared when the bridge stops. On an error the host is let through. The "Only change my own heroes" option is `NativeInputGuard.ManagementGuardEnabled`. The refusal text is drawn by `InputGuardProbe` (bottom-left).
 
 Log prefixes: `[Dd2CouchCoopPlus][coop]`, `[panel]`, `[remote]`. The join link, its key and the PIN are never logged; startup logs each address without the key, and the key's public id (`hub.KeyId`).
 
@@ -184,7 +184,7 @@ Group decisions (nothing has run in the game; riskiest first):
 - Free actions, extra turns, forced skills, stunned heroes, a hero dying on its own turn, end of fight.
 - Whether `CurrentTurn` changes between turns as assumed, and what dead heroes and corpses look like in the actor list (team, alive flag, names).
 - Game events reach the second listener set; without them the bridge still works on the 0.2 s poll.
-- A phone and a laptop together over Wi-Fi: join, accept, lock/unlock reconnect, takeover after closing the browser.
+- A phone and a laptop together over Wi-Fi: join, accept, lock/unlock reconnect, Play for Them after closing the browser.
 - A second `EventBus` reset mid-session: the bridge does not re-subscribe the way the probe does; polling covers it.
 
 Management (nothing here has run in the game yet; `docs/experiments/s15-party-and-bag.md` is the adapter's own session):

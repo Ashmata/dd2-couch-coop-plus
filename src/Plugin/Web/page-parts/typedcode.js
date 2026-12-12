@@ -292,9 +292,10 @@ var Dd2Code = (function () {
     expired: 'That code has run out. Ask the host for a new one.',
     used: 'That code was tried too often. Ask the host for a new one.',
     slow: 'That took too long. Try again.',
+    full: 'The game is full right now. Try again in a moment.',
     network: 'Could not reach the game. Check the internet connection and try again.'
   };
-  var CLOSE = { 4401: 'wrong', 4404: 'expired', 4429: 'used', 4408: 'slow' };
+  var CLOSE = { 4401: 'wrong', 4404: 'expired', 4429: 'used', 4408: 'slow', 4503: 'full' };
 
   // Runs the code over the relay from a page at /g/<room>/ and calls done(error, key) once.
   // key: Uint8Array(32), the normal link key (store it as the page stores a key from '#k='). error: a key of messages.

@@ -204,7 +204,9 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal("HOST CONTROLLER QR (your phone)", HostFlow.QrTitle(QrLink.Host));
             Assert.NotEqual(HostFlow.QrTitle(QrLink.Player), HostFlow.QrTitle(QrLink.Host));
             Assert.NotEqual(HostFlow.QrTitle(QrLink.Watch), HostFlow.QrTitle(QrLink.Host));
-            Assert.Contains("Works once, for 2 minutes", HostFlow.QrAbout(QrLink.Host));
+            // "Works once" is said once, by the countdown under the code, not twice.
+            Assert.DoesNotContain("Works once", HostFlow.QrAbout(QrLink.Host));
+            Assert.StartsWith("Works once, for 2:00 more.", HostFlow.HostLeft(120000));
             Assert.Contains("never send it", HostFlow.QrAbout(QrLink.Host));
         }
 

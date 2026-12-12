@@ -11,6 +11,8 @@ What it does:
 3. The page calls getDisplayMedia({windowAudio: "window", ...}) like the share page. If the picker still appears,
    nobody presses it and the run times out ("picker shown").
 4. Prints what came back: the window chosen, the sound track and whether it carried the tone.
+With --decoy: proves a window titled "Darkest Dungeon II – decoy", opened first, is not picked once the game window has
+the mod's unique share title (see decoy_check).
 """
 import sys as _sys, os as _os
 _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "controller-mock"))
@@ -60,15 +62,15 @@ def tone_file():
     return path
 
 
-def window_with_tone():
+def window_with_tone(title=TITLE, tone=True, name="dd2_probe_window.py", pos="+40+40"):
     """A separate windowless process (pythonw) with a small window titled TITLE that loops a quiet 440 Hz tone, like the game.
     The title is only in a script file, never on a command line: a terminal showing the command line would match it too."""
     code = ("import tkinter, winsound\n"
-            "r = tkinter.Tk(); r.title(%r); r.geometry('360x120+40+40')\n"
-            "tkinter.Label(r, text='DD2 Couch Co-op+ picker probe: this window plays a tone. It closes by itself.', wraplength=330).pack(expand=1)\n"
-            "winsound.PlaySound(%r, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP)\n"
-            "r.after(240000, r.destroy); r.mainloop()\n") % (TITLE, tone_file())
-    script = os.path.join(tempfile.gettempdir(), "dd2_probe_window.py")
+            "r = tkinter.Tk(); r.title(%r); r.geometry('360x120%s')\n"
+            "tkinter.Label(r, text='DD2 Couch Co-op+ picker probe window. It closes by itself.', wraplength=330).pack(expand=1)\n"
+            + ("winsound.PlaySound(%r, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP)\n" % tone_file() if tone else "")
+            + "r.after(240000, r.destroy); r.mainloop()\n") % (title, pos)
+    script = os.path.join(tempfile.gettempdir(), name)
     with open(script, "w", encoding="utf-8") as f:
         f.write(code)
     pyw = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
@@ -160,10 +162,44 @@ def run(name, exe, port, flags, headless, opts=None, gesture=True):
         proc.kill()
 
 
+def decoy_check():
+    """The 2026-12-11 bug: the switch matches any title that CONTAINS the text, so a window like "Darkest Dungeon II – decoy"
+    (a browser tab, Explorer on the game folder, Steam) could be picked. The mod now gives the game window a unique title
+    ("Darkest Dungeon II - DD2CC <8 random>") while the share starts. Here the decoy opens FIRST, then the stand-in game
+    window with the unique title; every browser must capture the stand-in. A control run with the plain title shows
+    which one the loose match takes. Exit code 1 if a decoy is ever picked with the unique title."""
+    import secrets
+    unique = "Darkest Dungeon II - DD2CC " + "".join(secrets.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(8))
+    decoy = window_with_tone("Darkest Dungeon II \u2013 decoy", False, "dd2_probe_decoy.py", "+40+200")
+    time.sleep(2)
+    game = window_with_tone(unique, True, "dd2_probe_game.py", "+420+200")
+    time.sleep(3)
+    port = serve()
+    bad = 0
+    try:
+        for name, exe in BROWSERS.items():
+            if not os.path.exists(exe):
+                print("%-6s not installed" % name)
+                continue
+            for label, title in (("unique title", unique), ("control: plain title", "Darkest Dungeon II")):
+                r = run(name, exe, port, ["--auto-select-window-capture-source-by-title=" + title, "--system-audio-capture-default_checked"], False)
+                seen = r.get("window_title_seen") if isinstance(r, dict) else None
+                ok = seen == unique
+                if label == "unique title" and not ok:
+                    bad += 1
+                print("%-6s %-22s picked %r -> %s" % (name, label, seen, "game" if ok else "NOT the game" if seen else r.get("error")), flush=True)
+    finally:
+        game.kill(); decoy.kill()
+    print("\nDecoy picked with the unique title: %d time(s)" % bad)
+    return 1 if bad else 0
+
+
 def main():
     if os.name != "nt":
         print("Run this with the Windows Python.")
         return 2
+    if "--decoy" in sys.argv:
+        return decoy_check()
     sel = "--auto-select-window-capture-source-by-title=" + TITLE
     plans = [
         ("auto-select + sound on by default", [sel, "--system-audio-capture-default_checked"], False),

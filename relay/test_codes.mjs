@@ -74,7 +74,8 @@ ok('a short code is refused before anything is sent', j.err === 'format');
 
 const held = [];
 for (let i = 0; i < 3; i++) { const s = open(`${ws}/g/${room}/ws?code=${half}`); await opened(s); held.push(s); }
-ok('a fourth code guest at once is turned away', (await within(5000, closed(open(`${ws}/g/${room}/ws?code=${half}`)))) === 'refused' || false);
+// A page cannot read an HTTP status: "busy" (and a full room) arrives as close code 4503 on an opened line.
+ok('a fourth code guest at once is turned away with close code 4503', (await within(5000, closed(open(`${ws}/g/${room}/ws?code=${half}`)))) === 4503);
 held.forEach(s => s.close());
 await new Promise(res => setTimeout(res, 500));
 ok('without Origin a code guest is refused', (await within(5000, closed(new WebSocket(`${ws}/g/${room}/ws?code=${half}`)))) === 'refused');

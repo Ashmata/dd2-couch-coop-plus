@@ -72,7 +72,7 @@ def run(t):
     ctl(clear=1, mdelay=800)
     cdp.js("__t.tile('hwm_tracking_shot').click()")
     check("slots full: tapping another skill starts 'pick a skill to replace' (nothing sent yet)",
-          cdp.js("!!__t.one('#swap') && __t.one('#swap').innerText.includes('Pick a skill to replace with Tracking Shot')")
+          cdp.js("!!__t.one('#swap') && __t.one('#swap').innerText.includes('Tap an equipped skill to swap it for Tracking Shot')")
           and cdp.js("__t.tile('hwm_take_aim').classList.contains('rep') && __t.tile('hwm_tracking_shot').disabled") and len(log()["manages"]) == 0)
     metrics("heroes tab, swap mode")
     cdp.js("__t.tile('hwm_take_aim').click()")
@@ -152,6 +152,8 @@ def run(t):
           cdp.js("__t.one('#ownerlabel').textContent") == "Host's hero" and cdp.js("__t.q('#screen [data-act]').every(b => b.getAttribute('data-act') === 'slot')")
           and cdp.js("__t.tile('maa_crush').tagName") == "DIV" and cdp.js("__t.slot('trinket1').tagName") == "BUTTON"
           and cdp.js("__t.q('#tiles .info').length") == 3 and cdp.js("__t.eq()") == "2 / 5 equipped")
+    check("skill tiles: the 'i' button is a 44 px target", cdp.js("__t.q('#tiles .info').every(b => (r => r.width >= 44 && r.height >= 44)(b.getBoundingClientRect()))"),
+          cdp.js("__t.q('#tiles .info').map(b => [b.getBoundingClientRect().width, b.getBoundingClientRect().height])"))
     cdp.js("__t.slot('trinket0').click()")
     sh = cdp.js("__t.sheet()") or ""
     check("partner's item can be read but not taken", "Iron Ring" in sh and cdp.js("__t.q('#sheet [data-act]').length") == 0, sh)
@@ -195,7 +197,7 @@ def run(t):
           cdp.js("__t.one('#bagcount').textContent") == "5 / 12 slots"
           and cdp.js("__t.q('#items [data-item]').map(b => b.getAttribute('data-item'))") == ["trinket_rosary", "combat_laudanum", "inn_whiskey",
                                                                                                "stagecoach_wheel_spikes", "trinket_sharpening_stone"]
-          and all(x in cdp.js("__t.one('#items').innerText") for x in ("combat item", "inn item", "stagecoach", "trinket", "×2")),
+          and all(x in cdp.js("__t.one('#items').innerText") for x in ("combat item", "Inn item", "coach item", "trinket", "×2")),
           cdp.js("__t.one('#items').innerText"))
     metrics("bag tab")
     cdp.js("__t.one('[data-item=\"trinket_sharpening_stone\"]').click()")
@@ -232,7 +234,7 @@ def run(t):
           cdp.js("__t.q('#equipon [data-on]').map(b => +b.getAttribute('data-on'))") == [276], cdp.js("__t.sheet()"))
     cdp.js("__t.one('.veil').click()")
     cdp.js("__t.one('[data-item=\"inn_whiskey\"]').click()")
-    check("inn item is view-only", "Used at the inn." in (cdp.js("__t.sheet()") or "") and cdp.js("__t.q('#sheet [data-act]').length") == 0)
+    check("inn item is view-only", "Used at the Inn." in (cdp.js("__t.sheet()") or "") and cdp.js("__t.q('#sheet [data-act]').length") == 0)
     cdp.js("__t.one('#sheetClose').click()")
 
     # partner acts while a sheet is open: keys shift, a notice arrives
@@ -253,7 +255,7 @@ def run(t):
     check("my turn while on Heroes: Play opens by itself", until("__t.scr() === 'turn'"), cdp.js("__t.scr()"))
     cdp.js("__t.one('#tab-heroes').click()")
     check("going back to Heroes on my turn: it stays, with a bar",
-          until("!__t.one('#turnbar').hidden && __t.one('#turnbar').innerText.includes('Your turn — Vann')") and cdp.js("__t.scr()") == "heroes",
+          until("!__t.one('#turnbar').hidden && __t.one('#turnbar').innerText.includes('Your turn: Vann')") and cdp.js("__t.scr()") == "heroes",
           cdp.js("__t.scr()"))
     check("... with a dot on the Battle tab and the spoken announcement",
           cdp.js("!__t.one('#tab-battle .tdot').hidden && __t.one('#tab-battle').getAttribute('aria-label') === 'Play: your turn' && __t.one('#tab-battle').innerText.trim().startsWith('Play')")

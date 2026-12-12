@@ -63,7 +63,8 @@
   $('debugBtn').addEventListener('click', () => roll('debugPanel'));
   $('menuBtn').addEventListener('click', () => roll($('debugPanel').hidden ? 'menu' : 'debugPanel'));   // with the debug list open it closes that
   ['panelBtn', 'fullBtn', 'rename'].forEach(n => $(n).addEventListener('click', () => { if (!$('menu').hidden) roll('menu'); }));
-  document.addEventListener('pointerdown', e => { if (!$('menu').hidden && !(e.target.closest && e.target.closest('#dock'))) roll('menu'); }, true);
+  // A tap outside the footer closes whatever rolled up out of it: Settings, the log, quick reactions, the debug list.
+  document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('#dock')) return; const p = ['menu', 'noticePanel', 'reactPanel', 'debugPanel'].find(x => !$(x).hidden); if (p) roll(p); }, true);
   el.decbar.addEventListener('click', () => setTab('battle'));
 
   if (mode === 'v3') {

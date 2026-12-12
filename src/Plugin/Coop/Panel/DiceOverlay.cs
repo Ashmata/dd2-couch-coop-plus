@@ -22,7 +22,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         private readonly Dictionary<string, Texture2D> _num = new Dictionary<string, Texture2D>();
         private readonly Texture2D _glow;
         private HostDice _playing;
-        private int _thrown, _revealed; // rounds whose throw and reveal sounds have been played
+        private int _thrown, _revealed, _cast; // rounds whose throw and reveal sounds have been played
 
         /// <summary>Reads the pictures. Call while the game starts, so the first roll does not hitch.</summary>
         public DiceOverlay()
@@ -91,9 +91,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             bool wait = dice != null && dice.Waiting && dice.Rounds.Count > 0;
             Pressable = wait ? Plate(dice.Rounds[0].Count, screen) : (Rect?)null;
             DrawDice(t, dice, now, screen);
-            if (!wait) return false;
+            // The button is there when the host's press throws something: the dice of the players who are here ("Roll the
+            // dice", after a tie "Roll again" when the host is tied), or the die of a player who is away ("Roll for Quinn").
+            string press = !wait ? null : dice.Stepwise ? dice.HostPress
+                : dice.MayRoll(Dd2CouchCoopPlus.Core.Session.HostSeat) ? (dice.Rethrow ? "Roll again" : "Roll the dice") : null;
+            if (press == null) return false;
             Rect p = Pressable.Value;
-            return GUI.Button(new Rect(p.center.x - 130f, p.y + 334f, 260f, 46f), "Roll the dice", t.Primary);
+            float w = Mathf.Max(260f, t.Primary.CalcSize(new GUIContent(press)).x + 40f);
+            return GUI.Button(new Rect(p.center.x - w / 2f, p.y + 334f, w, 46f), press, t.Primary);
         }
 
         private void DrawDice(PanelTheme t, HostDice dice, long now, Vector2 screen)
@@ -104,21 +109,33 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             int round;
             float tumble;
             bool last;
-            dice.At(dice.Waiting ? dice.StartMs : now, out round, out tumble, out last);
+            bool step = dice.Stepwise, part = step && dice.Partial; // part: some dice of this round are thrown, others wait for their press
+            bool rethrow = dice.Rethrow && !part; // a tie lies on the table, waiting for the tied players
+            if (part) { round = dice.Thrown; tumble = 0f; last = false; }
+            else if (rethrow) { round = dice.Thrown - 1; tumble = 1f; last = false; }
+            else dice.At(dice.Waiting ? dice.StartMs : now, out round, out tumble, out last);
             var row = dice.Rounds[round];
             bool landed = tumble >= 1f;
             int frame = landed || PanelSettings.ReducedMotion ? HostDice.Frames - 1 : HostDice.Frame(tumble);
             // Seconds since this round's numbers appeared; the winner is named a moment after the numbers.
-            float since = landed ? (now - dice.StartMs - round * (long)(HostDice.TumbleMs + HostDice.TiePauseMs) - HostDice.TumbleMs) / 1000f : 0f;
+            float since = rethrow ? 10f : !landed ? 0f : dice.Thrown > 0 ? (now - dice.StartMs - HostDice.TumbleMs) / 1000f
+                : (now - dice.StartMs - round * (long)(HostDice.TumbleMs + HostDice.TiePauseMs) - HostDice.TumbleMs) / 1000f;
             bool named = landed && last && since > 0.6f;
             if (!ReferenceEquals(dice, _playing)) 
             {
                 _playing = dice;
-                _thrown = _revealed = 0;
+                _thrown = _revealed = _cast = 0;
                 // All numbers of this roll at once, behind the fade, so nothing hitches halfway.
                 foreach (var r in dice.Rounds) foreach (HostDice.Die d in r) if (d.Value >= 1 && d.Value <= 20) Number(d.Seat % 2 == 1 ? 0 : 1, d.Value);
             }
-            if (!dice.Waiting && _thrown <= round) { _thrown = round + 1; DiceSound.Roll(); }
+            if (step)
+            {
+                // One rattle per press, also when it throws only some of the dice.
+                int cast = 0;
+                foreach (var r in dice.Rounds) foreach (HostDice.Die d in r) if (d.CastMs != 0) cast++;
+                if (cast > _cast) { _cast = cast; DiceSound.Roll(); }
+            }
+            else if (!dice.Waiting && _thrown <= round) { _thrown = round + 1; DiceSound.Roll(); }
             if (landed && _revealed <= round) { _revealed = round + 1; DiceSound.Reveal(!last); }
 
             Rect plate = Plate(dice.Rounds[0].Count, screen);
@@ -126,7 +143,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             try
             {
                 // The game darkens while fate decides.
-                GUI.color = new Color(0f, 0f, 0f, 0.6f * (dice.Waiting ? Mathf.Clamp01((now - dice.StartMs) / 350f) : 1f));
+                GUI.color = new Color(0f, 0f, 0f, 0.6f * (dice.Waiting && !rethrow ? Mathf.Clamp01((now - dice.StartMs) / 350f) : 1f));
                 GUI.DrawTexture(new Rect(0f, 0f, screen.x, screen.y), Texture2D.whiteTexture);
                 GUI.color = old;
                 GUI.Box(plate, GUIContent.none, t.Frame);
@@ -138,6 +155,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                     int v = die.Seat % 2 == 1 ? 0 : 1;
                     float x = first + i * Slot;
                     var cell = new Rect(x - Centre[v].x * Cell, middle - Centre[v].y * Cell, Cell, Cell);
+                    // Each die tumbles from its own throw: one thrown earlier in this round already lies there with its number.
+                    bool cast = step ? die.CastMs != 0 : !dice.Waiting || rethrow;
+                    float turn = step && die.CastMs != 0 ? Mathf.Min(1f, (now - die.CastMs) / (float)HostDice.TumbleMs) : part ? 0f : tumble;
+                    bool down = step ? cast && turn >= 1f : landed;
+                    int face = down || PanelSettings.ReducedMotion ? HostDice.Frames - 1 : HostDice.Frame(turn);
+                    float lain = step && cast ? (now - die.CastMs - HostDice.TumbleMs) / 1000f : since;
                     bool lost = named && die.Seat != dice.WinnerSeat;
                     if (named && !lost)
                     {
@@ -147,22 +170,24 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                         GUI.DrawTexture(new Rect(x - r, middle - r, 2f * r, 2f * r), _glow);
                     }
                     GUI.color = new Color(old.r, old.g, old.b, lost ? old.a * 0.4f : old.a);
-                    GUI.DrawTextureWithTexCoords(cell, _roll[v], Uv(frame, 8, 5));
-                    if (!dice.Waiting && die.Value >= 1 && die.Value <= 20 && (landed || !PanelSettings.ReducedMotion)) GUI.DrawTextureWithTexCoords(cell, Number(v, die.Value), Uv(frame, 8, 5));
-                    if (landed && since < 0.45f && !PanelSettings.ReducedMotion)
+                    GUI.DrawTextureWithTexCoords(cell, _roll[v], Uv(face, 8, 5));
+                    if (cast && die.Value >= 1 && die.Value <= 20 && (down || !PanelSettings.ReducedMotion)) GUI.DrawTextureWithTexCoords(cell, Number(v, die.Value), Uv(face, 8, 5));
+                    if (down && lain >= 0f && lain < 0.45f && !PanelSettings.ReducedMotion)
                     {
                         // White flash as the die lands.
-                        float k = since / 0.45f, r = Mathf.Lerp(70f, 230f, k);
+                        float k = lain / 0.45f, r = Mathf.Lerp(70f, 230f, k);
                         GUI.color = new Color(1f, 0.95f, 0.8f, 1f - k);
                         GUI.DrawTexture(new Rect(x - r, middle - r, 2f * r, 2f * r), _glow);
                     }
                     GUI.color = old;
-                    var name = new GUIContent(PanelTokens.ElideEnd(die.Name ?? "", PanelTokens.NameMaxChars) + (landed ? " rolled " + die.Value : ""));
+                    var name = new GUIContent(PanelTokens.ElideEnd(die.Name ?? "", PanelTokens.NameMaxChars) + (down ? " rolled " + die.Value : ""));
                     float w = t.BannerText.CalcSize(name).x, all = w + PanelTokens.BadgeSize + 8f;
                     D.Badge(t, new Rect(x - all / 2f, plate.y + 296f, PanelTokens.BadgeSize, PanelTokens.BadgeSize), die.Seat);
                     GUI.Label(new Rect(x - all / 2f + PanelTokens.BadgeSize + 8f, plate.y + 296f, w + 2f, PanelTokens.BadgeSize), name, t.BannerText);
                 }
-                if (!dice.Waiting) Text(!landed ? "The picks differ. Highest roll wins." : !last ? "Tie! Rolling again" : named ? dice.WinnerText : "", t.BannerText, plate.center.x, plate.y + 346f);
+                if (step && dice.Waiting) { if (dice.HostPress == null && dice.Note != null) Text(dice.Note, t.BannerText, plate.center.x, plate.y + 346f); }
+                else if (rethrow && !dice.MayRoll(Dd2CouchCoopPlus.Core.Session.HostSeat)) Text("Tie! Roll again on your phones.", t.BannerText, plate.center.x, plate.y + 346f);
+                else if (!dice.Waiting) Text(!landed ? "The picks differ. Highest roll wins." : !last ? "Tie!" : named ? dice.WinnerText : "", t.BannerText, plate.center.x, plate.y + 346f);
             }
             finally { GUI.color = old; }
         }

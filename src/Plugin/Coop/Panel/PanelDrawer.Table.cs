@@ -9,6 +9,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
     /// <summary>The Players &amp; Settings tab, first part: who is here, the watchers and the heroes (docs/host-panel-flow.md).</summary>
     public sealed partial class PanelDrawer
     {
+        /// <summary>The seat whose Remove link was pressed and waits for "Yes, Remove"; 0 = none.</summary>
+        private int _removeAsk;
+
         private float Table(PanelTheme t, PanelModel p, HostPanelModel m, HostPanelActions a)
         {
             float y = 4f;
@@ -27,14 +30,24 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 // The host's own seat: their phone as the host controller (PanelDrawer.HostQr.cs).
                 if (!guest && B.Press(t, new Rect(Wide - 168f, y + 1f, 168f, High), m.HostOnPhone ? "Replace Phone" : "Use My Phone", true, false)) OpenHostQr(a);
                 y += 50f;
-                if (far != null)
+                if (guest)
                 {
-                    if (B.Link(t, new Rect(Wide - 110f, y - 6f, 110f, 26f), "Disconnect", true) && a.Disconnect != null) a.Disconnect(far.Seat);
+                    // Remove: the seat is freed, the heroes go to the host, votes stop waiting for this player. One confirm.
+                    if (_removeAsk != s.Seat)
+                    {
+                        if (B.Link(t, new Rect(Wide - 110f, y - 6f, 110f, 26f), "Remove", true)) _removeAsk = s.Seat;
+                    }
+                    else
+                    {
+                        GUI.Label(new Rect(46f, y - 6f, Wide - 46f - 230f, 26f), "Remove " + T.ElideEnd(s.Name, 12) + "? Their heroes go to you.", t.PanelSub);
+                        if (B.Link(t, new Rect(Wide - 220f, y - 6f, 120f, 26f), "Yes, Remove", true)) { _removeAsk = 0; if (a.Remove != null) a.Remove(s.Seat); }
+                        if (B.Link(t, new Rect(Wide - 80f, y - 6f, 80f, 26f), "Keep", true)) _removeAsk = 0;
+                    }
                     y += 24f;
                 }
                 y = Thin(y);
             }
-            y = Say(0f, y, Wide, "Play for Them lets you control a player's heroes while they step away.", t.PanelSmall) + 12f;
+            y = Say(0f, y, Wide, "Play for Them lets you control a player's heroes while they step away. A group vote waits for an away player until you press Play for Them or Remove.", t.PanelSmall) + 12f;
             if (B.Press(t, new Rect(0f, y, Wide, High), "Add Another Player (Connect Tab)", true, false)) Go(PanelTab.Connect);
             y += High;
 

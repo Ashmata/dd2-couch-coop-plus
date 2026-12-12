@@ -4,8 +4,8 @@ How controller messages are encrypted and authenticated between the page and the
 "Sealed messages" item of the security model in [remote-design.md](remote-design.md), written down exactly
 enough that the page and the server can be wired up independently.
 
-Status: **library and tests only.** Nothing calls it yet; `sealed.js` is not embedded in the plugin until the
-page integrator pastes it in.
+Status: **in use by the mod and the phone page.** Every controller connection is sealed this way; `sealed.js` is part
+of the controller page.
 
 | Side | File | Entry point |
 |---|---|---|

@@ -199,10 +199,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             return string.IsNullOrEmpty(from) || from == how ? h : h + ", " + from;
         }
 
-        /// <summary>The Accept prompt: "Quinn's phone — internet (tunnel), 73.12.x.x".</summary>
+        /// <summary>The Accept prompt: "Quinn's phone: internet (tunnel), 73.12.x.x".</summary>
         public static string PendingLine(string name, string how, string from)
         {
-            return (string.IsNullOrEmpty(name) ? "A device" : name) + " — " + WhereText(how, from);
+            return (string.IsNullOrEmpty(name) ? "A device" : name) + ": " + WhereText(how, from);
         }
 
         /// <summary>True when the device sits outside the home network (the hub's "internet (direct)" / "internet (tunnel)").</summary>

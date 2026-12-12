@@ -14,9 +14,9 @@ Include what you found, how to reproduce it, and which version you tested. We wi
 
 - The mod's code in `src/` (the hub, the locks, the web server inside the game, screen share).
 - The phone page (`src/Plugin/Web/`).
-- The relay code in `relay/` and the public relay at `play.ashmatonia.dev`.
+- The relay code in `relay-go/` (the live relay) and `relay/` (the fallback), and the public relay at `play.ashmatonia.dev`.
 
-Please do not run load or denial-of-service tests against the public relay, and do not access other players' games. Testing against your own local relay (`relay/README.md`) is fine.
+Please do not run load or denial-of-service tests against the public relay, and do not access other players' games. Testing against your own local relay is fine: `relay-go/README.md` has how to run the live one (`relay/README.md` for the fallback Worker).
 
 ## Known limits
 

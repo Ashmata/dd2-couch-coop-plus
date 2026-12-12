@@ -157,7 +157,7 @@
       row(sw('hp'), 'Bar and dots', '', 'The bar is health; the dots under a hero are stress, out of 10.', 'hp', 1),
       row(sw('grey'), 'Grey skill', '', 'Cannot be used now. Tap it to see why.', 'grey', 1),
       row(sw('next'), 'Dashed teal edge', '', 'Your hero acts next (turn order).', 'next', 1),
-      row(sw('sugg'), 'Dashed gold edge', '', 'What a partner suggested.', 'sugg', 1),
+      row(sw('sugg'), 'Dashed gold edge', '', 'What another player suggested.', 'sugg', 1),
       row(sw('reach'), 'Ember fill', '', 'Who the skill being looked at can reach.', 'reach', 1)
     ].concat(view.seats.filter(x => x.seat > 0).map(x => row(h('span', { class: 'lsw seatglow ' + seatCls(x.seat) }, h('b', null, x.seat)), 'Player ' + x.seat + ' glow', '',
       seatName(x.seat) + (x.seat === view.you.seat ? ' point' : ' points') + ' at things in this colour, here and on the Shared Screen.', 'seat' + x.seat, 1)));

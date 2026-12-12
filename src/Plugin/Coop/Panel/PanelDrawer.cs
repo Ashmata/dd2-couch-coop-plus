@@ -24,7 +24,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         private JoinWay? _way;       // how the friends join: remembered for the whole session
         private StepKind? _open;     // a finished step the host opened again
         private bool _skipShare;     // the host skipped the Online guide's screen share step
-        private bool _invited;       // Copy invite was pressed while remote play is on
+        private string _inviteAsked, _inviteCopied; // the invite Copy Invite was pressed for; the one that really reached the clipboard
+        private bool _inviteShown;   // preview pictures only: show the invite step as done
+        private float _appliedAt = -10f; // when Apply (public address) was last pressed with a usable address
         private bool _more, _seeMore, _steps, _roomHome, _typeDead, _releaseFocus;
         private string _manual = "", _pasted;
         private Action _next; // a change of tab or of what is open: done before the next frame, never in the middle of one
@@ -40,9 +42,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public void ReleaseFocus() { _releaseFocus = true; TextFocused = false; }
 
         /// <summary>For the preview pictures: the tab (null = picked by itself), the way, More options, Copy invite pressed, a scroll, a finished step opened again.</summary>
-        public void Show(PanelTab? tab, JoinWay? way, bool more, bool invited = false, float scroll = -1f, StepKind? open = null, bool hostQr = false, bool anyway = false)
+        public void Show(PanelTab? tab, JoinWay? way, bool more, bool invited = false, float scroll = -1f, StepKind? open = null, bool hostQr = false, bool anyway = false, bool notes = false)
         {
-            _next = () => { _tab = tab; _way = way; _more = _seeMore = more; _invited = invited; _scrollTo = scroll; _open = open; _openedAt = -10f; _hostQr = hostQr; _hostAnyway = anyway; };
+            _next = () => { _notes = notes; _tab = tab; _way = way; _more = _seeMore = more; _inviteShown = invited; _scrollTo = scroll; _open = open; _openedAt = -10f; _hostQr = hostQr; _hostAnyway = anyway; };
         }
 
         public void Draw(PanelTheme t, HostPanelModel m, HostPanelActions a, Texture2D mark)
@@ -65,7 +67,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             PanelModel p = m.Hub;
             if (p == null)
             {
-                Say(x, y, Wide, "Getting ready. " + (m.ServerStatus ?? ""), t.PanelText);
+                // Before the mod runs, or for good when it could not start: the reason and what to do (HostFlow.StartFailed).
+                Say(x, y, Wide, m.ServerStatus ?? HostFlow.GettingReady, t.PanelText);
                 TextFocused = false;
                 return;
             }
@@ -73,13 +76,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
 
             y = NeedsYou(t, p, m, a, x, y);
             y = StatusLines(t, m, a, x, y);
+            y = UpdateLine(t, m, a, x, y);                                                         // PanelDrawer.Update.cs
             y = Tabs(t, x, y, tab) + 14f;
             y = HostLine(t, m, a, x, y - 6f) + (m.HostOnPhone || _hostQr || _hostAsk ? 6f : 8f);   // PanelDrawer.HostQr.cs
 
-            float end = T.ReferenceHeight - Foot;
+            float end = T.ReferenceHeight - FootFor(t, m, p);
             var box = new Rect(x, y, Wide + 16f, end - y);
             _scroll = GUI.BeginScrollView(box, _scroll, new Rect(0f, 0f, Wide, Mathf.Max(_tall, 10f)), false, false, GUIStyle.none, GUIStyle.none);
-            float bottom = tab == PanelTab.Connect ? Connect(t, p, m, a) : Settings(t, p, m, a, Table(t, p, m, a));
+            float bottom = NotesOpen(m) ? Notes(t, m.Update) : tab == PanelTab.Connect ? Connect(t, p, m, a) : Settings(t, p, m, a, Table(t, p, m, a));
             GUI.EndScrollView();
             if (ev.type == EventType.Repaint)
             {
@@ -108,10 +112,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 _scroll = Vector2.zero;
                 _tab = null;
                 _open = null;
-                _more = _steps = _roomHome = false;
+                _more = _steps = _roomHome = _notes = false;
                 _hostQr = _hostAsk = _hostAnyway = false; // the host code never outlives the panel
             }
-            if (!m.RemoteOn) _invited = false; // a new remote play session needs a new invite
+            if (!m.RemoteOn) { _inviteShown = false; _inviteAsked = _inviteCopied = null; } // a new remote play session needs a new invite
+            // "Invite copied" only once the clipboard really has it (the bridge says so through CopiedText).
+            if (_inviteAsked != null && m.CopiedText == _inviteAsked) { _inviteCopied = _inviteAsked; _inviteAsked = null; }
             if (_releaseFocus) { _releaseFocus = false; GUIUtility.keyboardControl = 0; }
             if (_pasted != null) { _manual = _pasted; _pasted = null; }
             if (_next != null) { _next(); _next = null; }
@@ -127,6 +133,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 _more = false;
                 _open = null;
                 _hostQr = false;
+                _notes = false;
                 _scroll = Vector2.zero;
                 GUIUtility.keyboardControl = 0;
             };
@@ -225,13 +232,27 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
 
         // ------------------------------------------------------------ the bottom line, and small helpers
 
+        /// <summary>The bottom line's height: the usual one, or as tall as a red message needs (never more than a third of the panel).</summary>
+        private static float FootFor(PanelTheme t, HostPanelModel m, PanelModel p)
+        {
+            if (string.IsNullOrEmpty(m.Flash))
+            {
+                // A long status (the "Group votes are off for: ..." warning after a game update) gets the room it needs.
+                float usual = m.RemoteOn ? 26f : 48f;
+                float need = p == null || string.IsNullOrEmpty(p.Status) || p.Status.Length < 60 ? 0f : Height(t.PanelText, p.Status, Wide);
+                return need <= usual ? Foot : Mathf.Min(Foot + need - usual, T.ReferenceHeight / 3f);
+            }
+            return Mathf.Clamp(Height(t.PanelBad, m.Flash, Wide) + 26f, Foot, T.ReferenceHeight / 3f);
+        }
+
         private static void Footer(PanelTheme t, PanelModel p, HostPanelModel m, float x, float y)
         {
             D.Tex(new Rect(x, y + 4f, Wide, 1f), Texture2D.whiteTexture, B.Rule);
             bool bad = !string.IsNullOrEmpty(m.Flash);
-            float room = m.RemoteOn && !bad ? 26f : 48f;
+            float foot = FootFor(t, m, p), more = bad ? 0f : foot - Foot;
+            float room = bad ? foot - 14f : (m.RemoteOn ? 26f : 48f) + more;
             GUI.Label(new Rect(x, y + 12f, Wide, room), bad ? m.Flash : p.Status ?? "", bad ? t.PanelBad : t.PanelText);
-            if (m.RemoteOn && !bad) D.MarkerAt(t, new Rect(x, y + 38f, Wide, 22f), RemotePanelPresenter.MarkerText, t.PanelGood);
+            if (m.RemoteOn && !bad) D.MarkerAt(t, new Rect(x, y + 38f + more, Wide, 22f), RemotePanelPresenter.MarkerText, t.PanelGood);
         }
 
         private static float Group(PanelTheme t, float x, float y, string title)

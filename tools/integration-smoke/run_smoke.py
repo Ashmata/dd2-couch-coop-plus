@@ -206,8 +206,8 @@ def run(tag, pin, exe, shots):
             msg = a.js("(document.getElementById('pinMsg') || {innerText: ''}).innerText")
             check(T + "wrong PIN -> the real server's message with tries left, said once", ok and "4 tries left" in msg and msg.count("tries left") == 1, msg)
             a.js("__t.type('#pin', '%s')" % pin)
-        seen_pending = a.until("__t.scr() === 'pending' && __t.text().includes(\"Waiting for Host to accept Quinn…\")", 6000)
-        check(T + ("right PIN -> " if pin else "") + "pending: 'Waiting for Host to accept ...'", seen_pending, a.js("__t.text()"))
+        seen_pending = a.until("__t.scr() === 'pending' && __t.text().includes(\"Waiting for the host to let Quinn in…\")", 6000)
+        check(T + ("right PIN -> " if pin else "") + "pending: 'Waiting for the host to let ... in'", seen_pending, a.js("__t.text()"))
         check(T + "auto-accept -> seated -> lobby", a.until("__t.scr() === 'lobby'", 8000), a.js("__t.scr()"))
         check(T + "lobby: seat 2, my two heroes with hp and stress from the real view",
               a.until("__t.q('.card').length === 2", 5000) and all(x in a.js("__t.text()") for x in ("seat 2", "Vann", "Odile", "HP 35/35", "HP 22/28", "Stress 3")),
@@ -301,7 +301,7 @@ def run(tag, pin, exe, shots):
         check(T + "fight starts while on Heroes: Play opens by itself", a.until("__t.scr() === 'turn'", 6000), a.js("__t.scr()"))
         a.js("__t.one('#tab-heroes').click()")
         check(T + "going back to Heroes on my turn: it stays, with a 'Your turn' bar",
-              a.until("!__t.one('#turnbar').hidden && __t.one('#turnbar').innerText.includes('Your turn — Vann')", 6000) and a.js("__t.scr()") == "heroes", a.js("__t.scr()"))
+              a.until("!__t.one('#turnbar').hidden && __t.one('#turnbar').innerText.includes('Your turn: Vann')", 6000) and a.js("__t.scr()") == "heroes", a.js("__t.scr()"))
         check(T + "management closed with the real reason, every action disabled",
               a.until("!!__t.one('#why') && __t.one('#why').innerText.includes('In a fight')", 4000) and a.js("__t.q('#screen [data-act]').length") > 5
               and a.js("__t.q('#screen [data-act]:not(:disabled)').length") == 0, a.js("(__t.one('#why') || {innerText: ''}).innerText"))
@@ -336,7 +336,7 @@ def run(tag, pin, exe, shots):
         time.sleep(0.8)
         check(T + "a tap on a target only looks: it is marked, nothing is used", a.js("document.querySelector('[data-target=\"201\"]').classList.contains('aim')") and not h.all("hub: seat 2 order"), h.all("hub: seat 2 order"))
         a.js("(() => { const b = __t.target(201); b.click(); b.click(); })()")
-        check(T + "skill -> target -> real 'ok': 'Done — watch the screen'", a.until("__t.text().includes('Done — watch the screen')", 5000), a.js("__t.text()")[:200])
+        check(T + "skill -> target -> real 'ok': 'Done. Watch the Shared Screen'", a.until("__t.text().includes('Done. Watch the Shared Screen')", 5000), a.js("__t.text()")[:200])
         check(T + "no error banner", a.js("!document.getElementById('banner')"), a.js("(document.getElementById('banner') || {innerText: ''}).innerText"))
         check(T + "enemy turn and the host's hero turn are narrated",
               a.until("__t.scr() === 'wait' && (__t.text().includes('Enemy turn') || __t.text().includes('Host is choosing for Garrick'))", 6000), a.js("__t.text()")[:120])
@@ -367,7 +367,7 @@ def run(tag, pin, exe, shots):
         armed = "Tap again to pass" in a.js("document.getElementById('pass').innerText")
         time.sleep(0.45)
         a.js("document.getElementById('pass').click()")
-        check(T + "pass: two taps, real 'ok'", armed and a.until("__t.text().includes('Done — watch the screen') || __t.scr() === 'wait'", 5000) and
+        check(T + "pass: two taps, real 'ok'", armed and a.until("__t.text().includes('Done. Watch the Shared Screen') || __t.scr() === 'wait'", 5000) and
               cp_wait(lambda: len(h.all("game: Odile passes")) == 1, 4), h.all("Odile"))
 
         # ---------- reconnects ----------
@@ -382,7 +382,7 @@ def run(tag, pin, exe, shots):
         a.js("__t.skill('Pistol Shot').click()")
         tid = a.js("__t.legal()[0]")
         a.js("__t.target(%d).click()" % tid)
-        check(T + "... order accepted", a.until("__t.text().includes('Done — watch the screen') || __t.scr() === 'wait'", 5000) and a.js("!document.getElementById('banner')"),
+        check(T + "... order accepted", a.until("__t.text().includes('Done. Watch the Shared Screen') || __t.scr() === 'wait'", 5000) and a.js("!document.getElementById('banner')"),
               a.js("(document.getElementById('banner') || {innerText: ''}).innerText"))
 
         # ---------- a second device ----------

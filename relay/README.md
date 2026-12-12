@@ -1,20 +1,22 @@
 # The relay
 
-A relay is a server on the internet that passes messages between the game and the phones. In the game it is called **Auto Relay**. Its web address stays the same; the key in the link is new every time the game starts. It runs at `play.ashmatonia.dev`, on Cloudflare's computers (see "Online" below).
+A relay is a server on the internet that passes messages between the game and the phones. In the game it is called **Auto Relay**. Its web address stays the same; the key in the link is new every time the game starts. It runs at `play.ashmatonia.dev`. Since 2026-12-11 that is the Go program in `relay-go/` on the owner's own server, with Cloudflare in front as a proxy. The Cloudflare Worker in this folder is the same relay in its first form, kept as the fallback; this folder also holds the saved controller pages and the start screen that both are built from (see "Online" below).
 
 1. The mod calls the relay and keeps the line open. It shows a secret that only this game has, new at every launch, so an old link leads nowhere. The room name is a fingerprint of that secret, so nobody else can open the same room.
 2. The link is `<relay>/g/<room>/#k=<key>`. The part after `#` never reaches the relay.
 3. The relay hands the phone the controller page that belongs to the mod's version. A host cannot supply a page.
 4. Locked messages pass through. Pictures of skills and items pass through unlocked; they are game art, not private.
-5. For each guest the mod opens a line to its own web server, so PIN, Accept and all limits work as before.
+5. For each guest the mod opens a line to its own web server, so the PIN, Let Them In and all limits work as before.
 
-What to trust: the relay cannot read game messages, but it does hand out the page. Whoever controls the Cloudflare account could change that page. It sees every device's internet address and when and how much is sent, and passes each guest's address on to the host. The players' version of this is under "Safety and privacy" in `tools/package/README.txt`.
+When the host's game is not connected, the link shows a plain page instead of the controller: title "The host's game is not connected", body "If they restarted the game, this link is old: ask them for a new one. Otherwise ask them to turn remote play on, then reload this page.". A guest who arrives at a full room (12 guests), or while too many typed-code guests are joining at once, has the line closed with close code 4503 (reason "full" or "busy") instead of an HTTP 503, because a page cannot read an HTTP status.
 
-A room closes when nobody has been in it for an hour (close code 4410 to the mod), and in any case after a day (4408). Both are Durable Object alarms, so a quiet room can sleep. Tests shorten them with `wrangler dev --var ROOM_IDLE_MS:3000 --var ROOM_AGE_MS:9000`; online they are not set.
+What to trust: the relay cannot read game messages, but it does hand out the page. Whoever controls the server it runs on, or the Cloudflare account in front of it, could change that page. It sees every device's internet address and when and how much is sent, and passes each guest's address on to the host. The players' version of this is under "Safety and privacy" in `tools/package/README.txt`.
+
+A room closes when nobody has been in it for an hour (close code 4410 to the mod), and in any case after a day (4408). In the Worker both are Durable Object alarms, so a quiet room can sleep. Tests shorten them with `wrangler dev --var ROOM_IDLE_MS:3000 --var ROOM_AGE_MS:9000`; online they are not set.
 
 Run it here: `python build.py`, then `npx wrangler dev --ip 0.0.0.0 --port 8787`. In the mod's settings file, set "Relay address" to `http://<this PC's home address>:8787/`.
 
-Before going online: keep the pages of every released version, check that the rate limits in `wrangler.jsonc` work on the free plan, and protect the account with two-step sign-in.
+Before going online with the Worker: keep the pages of every released version, check that the rate limits in `wrangler.jsonc` work on the free plan, and protect the account with two-step sign-in.
 
 ## Typed codes
 
@@ -37,13 +39,15 @@ Limits: iPhones have no install button and no QR reader in the browser (type the
 
 ## Online
 
-The relay runs at `https://play.ashmatonia.dev` on Ashmata's Cloudflare account (approved and first put online on 2026-12-08). It is a "Worker": a small program Cloudflare runs for us, so there is no server of our own to look after.
+Since 2026-12-11 the relay at `https://play.ashmatonia.dev` is the Go program in `relay-go/`, on the owner's own server, with Cloudflare in front as a proxy. How to install and update it: `relay-go/README.md`. Step 1 below is needed for it too, because it is built from `relay/pages`.
 
-To put a new version online:
+The Worker here was the relay from 2026-12-08 (when it was approved and first put online) until then. It is a small program Cloudflare runs for us, kept on the same Cloudflare account as the fallback: if the server fails, the address can be pointed back at it.
+
+To put a new version of the Worker online (keep it current while it is the fallback):
 
 1. `python3 relay/build.py` so the controller page of the build is in `relay/pages`, then commit `relay/pages`. A mod whose page the relay does not have cannot connect.
 2. Copy `src`, `pages`, `wrangler.jsonc` and `package.json` to a Windows folder with wrangler installed (`npm install`), and run `npx wrangler deploy` there. `npx wrangler login` once per PC.
-3. Check it: `node relay/test_limits.mjs https://play.ashmatonia.dev <page id>` must print seven lines starting with `ok`.
+3. Check it: `node relay/test_limits.mjs https://play.ashmatonia.dev <page id>` must print seven lines starting with `ok`. This checks whichever relay the address points at.
 
 The full local test (`python relay/test_relay.py <folder with wrangler>`, Windows) also runs `relay/test_idle.mjs`, which checks that rooms close by themselves. It cannot run against the live relay, whose times are an hour and a day.
 
@@ -51,5 +55,5 @@ Always put the relay online before giving a new package to anyone. Old pages sta
 
 Limits that protect the bill: 60 new lines a minute per visitor address, 12 guests a room, a room closes after an hour with no guest and after a day in any case, and a host or guest who sends too much is dropped.
 
-Still to do by hand in the Cloudflare dashboard: turn on two-step sign-in for the account, and add one rate-limiting rule for `play.ashmatonia.dev` (Security, then WAF) so floods are stopped before they reach the relay.
+In the Cloudflare dashboard: two-step sign-in for the account, and one rate-limiting rule for `play.ashmatonia.dev` (Security, then WAF) so floods are stopped before they reach the relay. The rule is in place and still applies with Cloudflare as the proxy; check that two-step sign-in is on.
 

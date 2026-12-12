@@ -20,5 +20,6 @@
     <Compile Include="..\..\src\Plugin\Coop\Contracts.cs;..\..\src\Plugin\Coop\JsonOut.cs;..\..\src\Plugin\Coop\TurnTracker.cs;..\..\src\Plugin\Coop\CombatLook.cs;..\..\src\Plugin\Coop\CampFeed.cs;..\..\src\Plugin\Coop\InnFeed.cs;..\..\src\Plugin\Coop\LootFeed.cs;..\..\src\Plugin\Coop\HitLog.cs;..\..\src\Plugin\Coop\Pointers.cs;..\..\src\Plugin\Coop\PcRemote.cs;..\..\src\Plugin\Coop\CoopView.cs;..\..\src\Plugin\Coop\CoopHub.cs;..\..\src\Plugin\Coop\Hub\*.cs;..\..\src\Plugin\Coop\Screens\*.cs;..\..\src\Plugin\Coop\Decisions\*.cs" />
     <Compile Include="..\..\src\Plugin\Adapter\CombatDetail\CombatDetailModels.cs;..\..\src\Plugin\Adapter\Journey\JourneySnapshot.cs;..\..\src\Plugin\Adapter\CombatSnapshot.cs;..\..\src\Plugin\Adapter\Party\PartySnapshot.cs" />
     <Compile Include="..\..\src\Plugin\Web\MiniJson.cs;..\..\src\Plugin\Web\MiniServer.cs;..\..\src\Plugin\Web\WebSocketConnection.cs;..\..\src\Plugin\Icons\IconStore.cs;..\..\src\Plugin\Crypto\*.cs;..\..\src\Plugin\Remote\**\*.cs;..\..\src\Plugin\Qr\*.cs" />
+    <Compile Include="..\..\src\Plugin\Coop\Update\Updater.cs;..\..\src\Plugin\Coop\Update\UpdateText.cs" />
   </ItemGroup>
 </Project>

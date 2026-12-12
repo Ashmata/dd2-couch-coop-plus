@@ -135,6 +135,51 @@ namespace Dd2CouchCoopPlus.Core
             }
         }
 
+        /// <summary>
+        /// True when anyone but the host has a seat, connected or not: the party decides together. A vote waits for
+        /// every seated player UNTIL THE HOST ACTS (Ashmata, 2026-12-11): someone can step away in real life while the
+        /// others vote, and a host who needs to move on presses Play for Them or Remove. Nothing drops a seat from a
+        /// vote by itself: not going quiet, not a closed line, not time.
+        /// </summary>
+        public bool AnyGuestCounted
+        {
+            get
+            {
+                for (int i = HostSeat + 1; i <= MaxSeats; i++) if (_seats[i] != null) return true;
+                return false;
+            }
+        }
+
+        /// <summary>Every seat there is. THE one place that says who a vote waits for (a played-for seat is taken out in WaitingOn).</summary>
+        private List<int> VoteSeats()
+        {
+            var list = new List<int>();
+            for (int i = 1; i <= MaxSeats; i++) if (_seats[i] != null) list.Add(i);
+            return list;
+        }
+
+        /// <summary>
+        /// A ready check waits for this seat: it is connected, or its connection closed less than
+        /// <see cref="SessionOptions.ReadyGraceMs"/> ago. Not for a seat that does not exist or is played for.
+        /// </summary>
+        public bool HoldsReadyCheck(int seat)
+        {
+            var s = GetSeat(seat);
+            return s != null && !s.Takeover && HoldsReady(s);
+        }
+
+        private bool HoldsReady(SeatData s)
+        {
+            return IsPresent(s) || s != null && s.State == SeatState.Away && s.LinkLost && _clock.NowMs - s.LinkLostMs < _opt.ReadyGraceMs;
+        }
+
+        private List<int> ReadySeats()
+        {
+            var list = new List<int>();
+            for (int i = 1; i <= MaxSeats; i++) if (HoldsReady(_seats[i])) list.Add(i);
+            return list;
+        }
+
         private bool IsStale(ActionRequest r, ulong openedAt) { return r.BasedOnVersion < openedAt || r.BasedOnVersion > Version; }
 
         // ---------- hero action ----------
@@ -317,6 +362,21 @@ namespace Dd2CouchCoopPlus.Core
             return ResolveVote(p, actingSeat);
         }
 
+        /// <summary>
+        /// A seat that was removed while the dice of a settled vote were still being thrown: its pick is withdrawn and the
+        /// vote is settled again from the picks that are left (one option left = agreed, else a new roll). Returns the new
+        /// instruction, with the same decision id; null when no dice vote is in the views or that seat had no pick in it.
+        /// The caller must not have carried the first instruction out.
+        /// </summary>
+        public Instruction RerollWithout(int seat)
+        {
+            var p = _party;
+            if (p == null || p.Result == null || p.Kind != PartyKind.Vote || p.Result.Outcome != PartyOutcome.Dice || !p.Picks.ContainsKey(seat) || p.Picks.Count < 2) return null;
+            p.Picks.Remove(seat);
+            p.Result = null;
+            return ResolveVote(p, 0).Instruction;
+        }
+
         private int OpenParty(PartyDecision p)
         {
             Bump();
@@ -329,8 +389,9 @@ namespace Dd2CouchCoopPlus.Core
         /// <summary>Present seats that have not answered yet.</summary>
         private List<int> WaitingOn(PartyDecision p)
         {
-            // A seat the host plays for is not waited for.
-            return PresentSeats().Where(s => !_seats[s].Takeover).Where(s => p.Kind == PartyKind.Vote ? !p.Picks.ContainsKey(s) : !p.Ready.Contains(s)).ToList();
+            // A seat the host plays for is not waited for. A vote waits for every other seat, away or not, until the host
+            // acts; a ready check for the seats that are here, and ten seconds for one whose line just closed.
+            return (p.Kind == PartyKind.Vote ? VoteSeats() : ReadySeats()).Where(s => !_seats[s].Takeover).Where(s => p.Kind == PartyKind.Vote ? !p.Picks.ContainsKey(s) : !p.Ready.Contains(s)).ToList();
         }
 
         private PartyDecision OpenPartyFor(ActionRequest r, PartyKind kind, out ActionResult error)

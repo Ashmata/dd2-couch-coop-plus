@@ -108,6 +108,24 @@ namespace Dd2CouchCoopPlus.Plugin.InputGuard
             Patch(s_decideActive, s_decideMissing, typeName, method, Type.EmptyTypes, prefix, null);
         }
 
+        private static readonly List<string> s_decideUnread = new List<string>();
+
+        /// <summary>
+        /// For the F8 panel: "Group votes are off for: road forks, ... The host's click decides there. Update the mod."
+        /// when a game update left some of the game's decision controls unhooked (or unreadable), so the host's click
+        /// there goes past the vote. Null when everything is hooked. Main thread.
+        /// </summary>
+        public static string VoteGapsLine
+        {
+            get
+            {
+                if (!Installed || s_decideMissing.Count == 0 && s_decideUnread.Count == 0 && s_missing.Count == 0) return null;
+                var missing = new List<string>(s_decideMissing);
+                foreach (string name in s_missing) if (name.StartsWith("BattleInfoUiBhv.ButtonFuncAttemptRetreat", StringComparison.Ordinal)) missing.Add(name);
+                return VoteGaps.Line(missing, s_decideUnread);
+            }
+        }
+
         private static string DecisionSelfCheck()
         {
             return $"decide enabled={DecisionInterceptEnabled} handler={(TestDecisionHandler != null ? "test" : NativeDecisionHandler != null ? "bridge" : "none")} " +
@@ -257,8 +275,11 @@ namespace Dd2CouchCoopPlus.Plugin.InputGuard
 
         private static bool SwallowDialog(ConfirmationDialogBhv dialog, NativeDecisionKind kind)
         {
+            // The game's type, or "HostMenu" for an untyped question of the pause menu, options or main menu: those and
+            // the quit questions are the host's alone (DecisionDirector.HostOnlyDialogTypes), never asked about.
             string type = null;
-            try { type = dialog.DialogType.ToString(); } catch { }
+            try { type = GameJourneyApi.DialogTypeName(dialog); } catch { }
+            if (Coop.Decisions.DecisionDirector.IsHostOnlyDialog(type)) return false;
             if (!Swallow(kind, DialogOptionConfirm, type)) return false;
             // The gamepad route marks the dialog as "answered" before it presses the button. Put those marks back
             // to what the dialog sets when it opens, or a second press would be ignored.
@@ -386,6 +407,7 @@ namespace Dd2CouchCoopPlus.Plugin.InputGuard
         /// <summary>The option could not be identified: the game handles the click itself, and the log says so once.</summary>
         private static bool NoOption(string where)
         {
+            if (!s_decideUnread.Contains(where)) s_decideUnread.Add(where); // the F8 panel says votes are off there (VoteGapsLine)
             if (s_loggedErrors.Count <= 50 && s_loggedErrors.Add("no-option:" + where))
                 Warn($"could not tell which option was clicked on: {where} (logged once; NOT intercepted)");
             return true;

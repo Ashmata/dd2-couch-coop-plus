@@ -166,12 +166,34 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Journey
 
         // ---------------------------------------------------------------- dialogs
 
+        /// <summary>
+        /// The game's own type of a yes/no dialog ("InnEmbark", "AbandonRun", "MainMenuExitGame", ...). The game gives
+        /// most menu questions no type of their own ("Default"; "HotkeyCloseable"): those are named
+        /// <see cref="Coop.Decisions.DecisionDirector.HostMenuDialogType"/> while the pause menu, the options or the
+        /// main menu is open, so they stay the host's (resolution, feedback, delete a save). Null when unreadable.
+        /// The input guard uses the same name for the click, so the two always agree.
+        /// </summary>
+        public static string DialogTypeName(ConfirmationDialogBhv dialog)
+        {
+            string type = null;
+            try { type = dialog.DialogType.ToString(); } catch { }
+            if (type != null && type != "Default" && type != "HotkeyCloseable") return type;
+            try
+            {
+                if (AtMainMenu) return Coop.Decisions.DecisionDirector.HostMenuDialogType;
+                if (SingletonMonoBehaviour<CommonUiBhv>.HasInstance(false) && SingletonMonoBehaviour<CommonUiBhv>.Instance.IsPauseOrOptionsMenuActive())
+                    return Coop.Decisions.DecisionDirector.HostMenuDialogType;
+            }
+            catch (Exception e) { LogErrorOnce("dialog.menu", Describe(e)); }
+            return type;
+        }
+
         private static DialogInfo ReadDialog()
         {
             ConfirmationDialogBhv dialog = DialogWidget();
             if (dialog == null) return null;
             var d = new DialogInfo { Kind = "confirm" };
-            try { d.Type = dialog.DialogType.ToString(); } catch { }
+            d.Type = DialogTypeName(dialog);
             Lines(dialog, d.Lines, 12);
             var title = GetObj(dialog, "m_TitleText") as TMP_Text;
             if (title != null) d.Title = P(title.text);

@@ -49,6 +49,13 @@ namespace Dd2CouchCoopPlus.Core
     public sealed class SessionOptions
     {
         public int AwayAfterMs = 15000;
+        /// <summary>
+        /// A ready check (Inn "Set out", retreat, "Move on?") keeps waiting this long for a seat whose connection just
+        /// closed, so a Wi-Fi blip does not leave a player behind (Ashmata, 2026-12-11). After it, and for a seat that
+        /// only went quiet, the others go without it. Votes have no such clock: they wait until the host acts
+        /// (Session.VoteSeats).
+        /// </summary>
+        public int ReadyGraceMs = 10000;
         public int DiceSides = 20;
         public int MaxRerolls = 20;
         /// <summary>Takeover of a seat ends when that seat's player returns.</summary>

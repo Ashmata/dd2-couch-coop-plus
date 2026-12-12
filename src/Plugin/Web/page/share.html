@@ -61,7 +61,7 @@
       <table>
         <tr><td>Connection to the game</td><td id="rConn">connecting…</td></tr>
         <tr><td>Sharing</td><td id="rShare">no</td></tr>
-        <tr><td>Game sound</td><td id="rSound">—</td></tr>
+        <tr><td>Game sound</td><td id="rSound">not sharing</td></tr>
         <tr><td>Guests watching</td><td id="rCount">0</td></tr>
       </table>
       <div class="meter" role="img" aria-label="sound level being shared"><div id="meter"></div></div>
@@ -91,7 +91,7 @@
   <section>
     <h2>Watching</h2>
     <ul id="watchers"><li><span class="sub">Nobody yet.</span></li></ul>
-    <p class="sub" style="margin:8px 0 0">At most <span id="max">4</span> guests at once. Removing a player in the F8 panel stops their video at once.</p>
+    <p class="sub" style="margin:8px 0 0">At most <span id="max">6</span> guests at once. Removing a player in the F8 panel stops their video at once.</p>
   </section>
 </main>
 
@@ -1244,11 +1244,11 @@ var Dd2Sealed = (function () {
     badge.textContent = f.vLive ? 'SHARING' : 'Not sharing';
     badge.className = f.vLive ? 'on' : '';
     document.title = (f.vLive ? '● Sharing · ' : '') + 'Screen share · DD2 Couch Co-op+';
-    $('rConn').innerHTML = !S.key ? '<span class="bad">no key</span>: open this page from the F8 panel (Open Screen Share)'
+    $('rConn').innerHTML = !S.key ? '<span class="bad">no key</span>: open this page from the F8 panel (Share My Screen)'
       : S.stopped ? '<span class="bad">closed</span>' : S.ready ? '<span class="ok">ready</span>' : '<span class="warn">not connected</span> (is the game running?)';
     const what = S.surface === 'test' ? 'a test picture' : S.surface === 'window' ? 'a window' : S.surface === 'monitor' ? 'the whole screen' : S.surface === 'browser' ? 'a browser tab' : 'something';
     $('rShare').innerHTML = f.vLive ? '<span class="ok">yes</span>, ' + what + (f.vs.width ? ' (' + f.vs.width + '×' + f.vs.height + ')' : '') : 'no';
-    $('rSound').innerHTML = !f.vLive ? '—' : !f.a ? '<span class="bad">no</span>: share again and switch on "Also share application audio"'
+    $('rSound').innerHTML = !f.vLive ? 'not sharing' : !f.a ? '<span class="bad">no</span>: the game\'s sound did not come with the window. In the F8 panel, press Restart under screen share'
       : !f.aLive ? '<span class="bad">stopped</span>'
       : f.app ? '<span class="ok">yes</span>, application audio (the game only)' : '<span class="warn">yes, system audio</span>: guests hear the whole PC, voice calls too';
     const watching = [...S.peers.values()].filter(p => p.state === 'connected').length;

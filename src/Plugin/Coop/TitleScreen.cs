@@ -182,6 +182,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 events.RaycastAll(new PointerEventData(events) { position = mouse.position.ReadValue() }, hits);
                 if (hits.Count > 0)
                 {
+                    // The F8 panel is open over the menu and took the click (the guard's own blocker): nothing to learn, not logged.
+                    Transform top = hits[0].gameObject.transform;
+                    if (top.name == "Block" && top.parent != null && top.parent.name.EndsWith("Shield", StringComparison.Ordinal)) { _clicksLogged--; return; }
                     line = "";
                     for (int i = 0; i < hits.Count && i < 3; i++)
                     {
@@ -228,9 +231,34 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             catch (Exception e) { Say("no notice", e); }
         }
 
+        private GUIStyle _versionStyle;
+        private bool _versionDead;
+
+        /// <summary>
+        /// "DD2 Couch Co-op+ 1.0.1", small and dim in the bottom right corner of the main menu only (the F8 panel is on the
+        /// left). The number is the plugin's one version constant. A problem here only costs the line.
+        /// </summary>
+        private void DrawVersion()
+        {
+            if (_versionDead || Opening || !Adapter.Journey.GameJourneyApi.AtMainMenu) return;
+            try
+            {
+                int size = Mathf.Max(11, Mathf.RoundToInt(Screen.height / 68f));
+                if (_versionStyle == null) _versionStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.LowerRight, wordWrap = false };
+                _versionStyle.fontSize = size;
+                _versionStyle.normal.textColor = new Color(0.85f, 0.80f, 0.72f, 0.55f);
+                float pad = Screen.height / 60f;
+                GUI.Label(new Rect(Screen.width - 600f - pad, Screen.height - size * 2f - pad, 600f, size * 2f), Panel.HostFlow.VersionLine(Plugin.Version), _versionStyle);
+            }
+            catch (ExitGUIException) { throw; }
+            catch (Exception e) { _versionDead = true; Say("no version line on the main menu", e); }
+        }
+
         private void OnGUI()
         {
-            if (_done || _since < 0f || Event.current.type != EventType.Repaint) return;
+            if (Event.current.type != EventType.Repaint) return;
+            DrawVersion();
+            if (_done || _since < 0f) return;
             float now = Time.unscaledTime, t = now - _since;
             if (_endAt < 0f && (_menuSeen && t >= Least || t >= Most)) { _endAt = now; ShowNotice(); } // the slide is there as the logo fades
             float all = _endAt < 0f ? 1f : 1f - (now - _endAt) / FadeOut;

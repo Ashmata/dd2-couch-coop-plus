@@ -226,8 +226,8 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         [Fact]
         public void Accept_prompt_says_how_and_from_where()
         {
-            Assert.Equal("Quinn's phone — internet (tunnel), 73.12.x.x", RemotePanelPresenter.PendingLine("Quinn's phone", "internet (tunnel)", "73.12.x.x"));
-            Assert.Equal("Sofa — home network, 192.168.1.50", RemotePanelPresenter.PendingLine("Sofa", "home network", "192.168.1.50"));
+            Assert.Equal("Quinn's phone: internet (tunnel), 73.12.x.x", RemotePanelPresenter.PendingLine("Quinn's phone", "internet (tunnel)", "73.12.x.x"));
+            Assert.Equal("Sofa: home network, 192.168.1.50", RemotePanelPresenter.PendingLine("Sofa", "home network", "192.168.1.50"));
             Assert.Equal("this PC", RemotePanelPresenter.WhereText("this PC", "this PC"));
             Assert.Equal("internet (tunnel), address not reported", RemotePanelPresenter.WhereText("internet (tunnel)", "address not reported"));
             Assert.Equal("connection unknown", RemotePanelPresenter.WhereText("unknown", ""));

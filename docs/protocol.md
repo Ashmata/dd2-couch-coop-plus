@@ -57,7 +57,7 @@ Rules of the road:
 - `turn.phase`: `"idle"` (not in combat), `"choose"` (a hero is waiting for an order), `"acting"` (an order is being carried out or an animation is playing), `"enemy"` (an enemy is acting).
 - `turn.skills` is present only when `phase` is `"choose"` and `youMayAct` is true. The pass skill is not listed; use `canPass`. `kind` is `"skill"`, `"move"` or `"item"`. Names are plain text (any game markup is stripped by the server).
 - `turn.v` changes whenever a new choice opens. Send it back as `act.v`.
-- `youMayAct` is true when the acting hero is yours, or you are the host and takeover is on for its owner.
+- `youMayAct` is true when the acting hero is yours, or you are the host and Play for Them is on for its owner (the seat's `takeover` field).
 - `notices`: newest last, at most 20.
 
 ## Controller behaviour required
@@ -129,7 +129,7 @@ and each entry of `heroes[]` may carry a `sheet`:
 
 Verbs: `equipSkill`, `unequipSkill`, `equipItem` (bag to hero; if `slot` is given and occupied, the old item returns to the bag), `unequipItem` (hero to bag).
 
-The reply is a `result` with the same codes as `act`. `notYours` if the hero belongs to another seat (the host with takeover may act for that seat). `nothingToDecide` if management is closed. `failed` if the game refused (bag full, item gone, slot rule). The new state arrives in the next `view`.
+The reply is a `result` with the same codes as `act`. `notYours` if the hero belongs to another seat (the host with Play for Them on may act for that seat). `nothingToDecide` if management is closed. `failed` if the game refused (bag full, item gone, slot rule). The new state arrives in the next `view`.
 
 Rules: a player changes only their own heroes. Either player may take any item that is in the bag. An item on a partner's hero cannot be taken; the partner must unequip it first. Skills need no approval.
 
@@ -231,11 +231,11 @@ Version 1 links: `/ws?t=<token>` is accepted only while the hub's `AllowLegacyTo
 
 ## Relay (internet play, since 2026-12-08)
 
-The relay at `play.ashmatonia.dev` passes the sealed frames above between phone and mod without the key. Code: `relay/src/relay.js` (Cloudflare Worker, one Durable Object per room) and `src/Plugin/Remote/RelayLink.cs`, `RelayGuest.cs`. Plain words: `relay/README.md`.
+The relay at `play.ashmatonia.dev` passes the sealed frames above between phone and mod without the key. Code: `relay-go/` (the Go program that runs at that address since 2026-12-11, on the owner's own server with Cloudflare in front as a proxy), `relay/src/relay.js` (the earlier Cloudflare Worker, one Durable Object per room, kept as the fallback; same wire protocol) and `src/Plugin/Remote/RelayLink.cs`, `RelayGuest.cs`. Plain words: `relay/README.md`.
 
 Phone side, all under the room's own path (`<room>` = 16 characters `a-z2-7`):
-- `GET /g/<room>/` returns the controller page the relay keeps for the host's mod version (never one from the host), with a CSP that allows only that page's two scripts by hash. No host: 503.
-- `wss://<relay>/g/<room>/ws?kid=<keyId>`, `Origin` must be the relay itself. Wrong `kid`: 403; no host or 12 guests already: 503. Frames are exactly the sealed frames above.
+- `GET /g/<room>/` returns the controller page the relay keeps for the host's mod version (never one from the host), with a CSP that allows only that page's two scripts by hash. No host: 503 with a plain page, title "The host's game is not connected", body "If they restarted the game, this link is old: ask them for a new one. Otherwise ask them to turn remote play on, then reload this page.", and a link to the start screen.
+- `wss://<relay>/g/<room>/ws?kid=<keyId>`, `Origin` must be the relay itself. Wrong `kid`: 403; no host: 503. A full room (12 guests already) or too many typed-code guests at once: the line is opened and closed at once with close code 4503 (reason `full` or `busy`), because a page cannot read an HTTP status; the page says the game is full right now. Frames are exactly the sealed frames above.
 - `GET /g/<room>/icon/<a>/<b>.png` is asked from the mod; only PNG or WebP comes back, else 404.
 - Flow check: after about 1 MB to a guest the relay sends `~<random>`; the page sends it straight back. 4 MB unanswered closes the guest with 1013. A guest text over 16 KB closes with 1009, more than 1000 texts in 10 s with 1013.
 

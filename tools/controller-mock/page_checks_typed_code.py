@@ -52,6 +52,38 @@ def run(t):
     check("typed code: '#c=' from the relay's front page joins by itself and leaves the address bar",
           until(settled, 8000) and cdp.js("location.href") == room_page and cdp.js("localStorage.getItem('dd2ss.k')") == KEY
           and len(codes()) == 1, [cdp.js("location.href"), codes()])
+    # A full relay room (review 2026-12-11): the relay turns a good link away with 503 "full", which read as a dead link.
+    until("['lobby', 'turn', 'wait', 'place'].indexOf(__t.scr()) >= 0", 8000)
+    ctl(clear=1, refuse="full")
+    ctl(drop=1)
+    check("relay room full: 'The game is full right now. Try again in a moment.', not 'This link is no longer valid', and the link is kept",
+          until("__t.scr() === 'full'", 20000) and "The game is full right now." in cdp.js("__t.text()") and "Try again in a moment." in cdp.js("__t.text()")
+          and "no longer valid" not in cdp.js("__t.text()") and cdp.js("localStorage.getItem('dd2ss.k')") == KEY, [cdp.js("__t.scr()"), cdp.js("__t.text()"), log()["refused"]])
+    metrics("full room screen")
+    ctl(refuse="off")
+    cdp.js("document.getElementById('again').click()")
+    check("relay room full: 'Try again' gets in once there is room", until("['lobby', 'turn', 'wait', 'place'].indexOf(__t.scr()) >= 0", 8000), cdp.js("__t.scr()"))
+    # Newer relays (2026-12-11) say it outright: the line opens and closes with code 4503.
+    ctl(clear=1, refuse="4503")
+    ctl(drop=1)
+    check("relay close code 4503: 'The game is full right now.' at the first answer, the link is kept",
+          until("__t.scr() === 'full'", 8000) and "The game is full right now." in cdp.js("__t.text()") and "no longer valid" not in cdp.js("__t.text()")
+          and cdp.js("localStorage.getItem('dd2ss.k')") == KEY, [cdp.js("__t.scr()"), cdp.js("__t.text()"), log()["refused"]])
+    n4503 = log()["refused"].count("4503")
+    check("relay close code 4503: the page keeps asking by itself and never calls the link dead",
+          until("false", 5000) is not None and log()["refused"].count("4503") > n4503 and cdp.js("__t.scr()") == "full"
+          and cdp.js("localStorage.getItem('dd2ss.k')") == KEY, [n4503, log()["refused"], cdp.js("__t.scr()")])
+    ctl(refuse="off")
+    check("relay close code 4503: gets in by itself once there is room (nothing pressed)", until("['lobby', 'turn', 'wait', 'place'].indexOf(__t.scr()) >= 0", 40000), cdp.js("__t.scr()"))
+    # the same answer to a typed code: said under the field, asked again by itself, the code not used up
+    ctl(clear=1, refuse="4503", code="K7MP3QXE")
+    cdp.js(forget_key)
+    go(room_page + "#c=K7MP3QXE")
+    check("typed code + 4503: 'The game is full right now. Try again in a moment.' under the field",
+          until(code_msg + " === %s" % json.dumps(msgs["full"]), 8000) and msgs["full"] == "The game is full right now. Try again in a moment."
+          and cdp.js("!!document.getElementById('code')"), [cdp.js(code_msg), log()["refused"]])
+    ctl(refuse="off")
+    check("typed code + 4503: asks again by itself and joins once there is room", until(settled, 12000) and cdp.js("localStorage.getItem('dd2ss.k')") == KEY, [cdp.js("__t.scr()"), log()["refused"]])
     ctl(clear=1, code="off")
     cdp.js(forget_key)
     go(room_page + "#c=K7MP3QXE")

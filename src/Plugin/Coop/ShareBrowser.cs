@@ -37,6 +37,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
         private readonly Action<string> _log;
         private Process _proc;
+        // A Windows job object with "kill on close": Windows closes the handle when the game process ends, however it
+        // ends (a crash too), and the share window goes with it. The same as the tunnel helper (Remote/ProcessRunner.cs).
+        private IntPtr _job;
         private IntPtr _game;
         private DateTime _keepUntil, _nextLook;
         private bool _toldShown, _toldFocus;
@@ -107,6 +110,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 Directory.CreateDirectory(profileDir);
                 _proc = StartHidden(exe, Arguments(profileDir, gameTitle, url));
                 if (_proc == null) { why = "Windows did not start " + Path.GetFileName(exe); return false; }
+                _job = Remote.WindowsJob.TryContain(_proc);
+                if (_job == IntPtr.Zero) _log("screen share window: could not tie it to the game process; it closes with the game only on a normal exit");
                 _game = game;
                 _keepUntil = DateTime.UtcNow.AddSeconds(KeepSeconds);
                 _toldShown = _toldFocus = false;
@@ -163,6 +168,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         {
             var p = _proc;
             _proc = null;
+            IntPtr job = _job;
+            _job = IntPtr.Zero;
+            if (job != IntPtr.Zero) Remote.WindowsJob.Terminate(job); // the browser and every process it started
             if (p == null) return;
             try { if (!p.HasExited) p.Kill(); } catch { }
             try { p.Dispose(); } catch { }
@@ -237,6 +245,48 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         [DllImport("user32.dll")] private static extern IntPtr GetActiveWindow();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int max);
         [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] private static extern bool SetWindowTextW(IntPtr hWnd, string text);
+        [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
+
+        /// <summary>The real window titles (Win32). Used by <see cref="ShareTitleLock"/> on the game's main thread.</summary>
+        public sealed class Win32Titles : IWindowTitles
+        {
+            public string Get(long handle)
+            {
+                try
+                {
+                    var h = new IntPtr(handle);
+                    if (h == IntPtr.Zero || !IsWindow(h)) return null;
+                    var sb = new StringBuilder(512);
+                    GetWindowText(h, sb, sb.Capacity);
+                    return sb.ToString();
+                }
+                catch { return null; }
+            }
+
+            public bool Set(long handle, string title)
+            {
+                try { return handle != 0 && SetWindowTextW(new IntPtr(handle), title ?? ""); }
+                catch { return false; }
+            }
+        }
+
+        /// <summary>The title of the window a capture names ("window:&lt;handle&gt;:0"), for the log; null when unknown.</summary>
+        public static string TitleOfSource(string src)
+        {
+            long h;
+            if (!TryHandleOfSource(src, out h)) return null;
+            return new Win32Titles().Get(h);
+        }
+
+        /// <summary>"window:123:0" -> 123. Public for the tests.</summary>
+        public static bool TryHandleOfSource(string src, out long handle)
+        {
+            handle = 0;
+            if (string.IsNullOrEmpty(src) || !src.StartsWith("window:", StringComparison.Ordinal)) return false;
+            string[] p = src.Split(':');
+            return p.Length >= 2 && long.TryParse(p[1], out handle) && handle != 0;
+        }
 
         /// <summary>
         /// The game's main window: handle and title. Call on the game's main thread. The handle is what Chromium puts in

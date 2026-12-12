@@ -48,14 +48,54 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
     /// </summary>
     public static class HostFlow
     {
-        public const string InviteLead = "Join my Darkest Dungeon II co-op game (DD2 Couch Co-op+). Open this watch link on a computer or TV to see my game. To play, scan the player QR code on that page with your phone and enter the PIN. I accept you from my side.";
+        public const string InviteLead = "Join my Darkest Dungeon II co-op game (DD2 Couch Co-op+). Open this watch link on a computer or TV to see my game. To play, scan the controller QR code on that page with your phone and enter the PIN. Then I let you in from my side.";
 
-        public const string ScanTitle = "Scan this QR code with your phone's camera", PinTitle = "Type the PIN on the phone", LetInTitle = "Let them in at the top of this panel";
+        public const string ScanTitle = "Scan this QR code with your phone's camera", PinTitle = "Type the PIN on the phone", LetInTitle = "Press Let Them In at the top of this panel";
         public const string WayQuestion = "Choose the Co-op Mode";
         public const string LocalName = "Local (Couch Co-op)", OnlineName = "Online (Online Co-op)";
-        public const string LocalAbout = "Everyone watches the Shared Screen (this PC's game). Each player scans a QR code with their phone and uses it as a controller. Phones join over this PC's Wi-Fi network, or through the relay while remote play is on.";
+        public const string LocalAbout = "Everyone watches the Shared Screen (this PC's game). Each player scans a QR code with their phone and uses it as a controller. Phones join over the same Wi-Fi (home network) as this PC, or through the relay while remote play is on.";
         public const string OnlineAbout = "Players are in another place. Remote play connects your game to the relay (play.ashmatonia.dev). You send each player the watch link and PIN: they watch your game through screen share and join as a player from that page.";
         public const string SwitchMode = "Switch Local / Online";
+
+        /// <summary>The settings file (BepInEx's own name for it: the plugin's id plus .cfg), as the host finds it from the game's folder.</summary>
+        public const string SettingsFile = "BepInEx\\config\\ashmatonia.dd2couchcoopplus.cfg";
+        /// <summary>Where the phone must be for a same-Wi-Fi link: one wording everywhere.</summary>
+        public const string SameNetwork = "the same Wi-Fi (home network) as this PC";
+        /// <summary>Beside "Page will not open?": the PC's own firewall is the usual cause (Setup adds no rule).</summary>
+        public const string FirewallTip = "On this PC, Windows Firewall must allow Darkest Dungeon II (choose Allow if Windows asks).";
+        public const string NoHomeNetwork = "No home network found yet: connect this PC to Wi-Fi or a network cable. This panel looks again every few seconds.";
+        public const string HomeOffLine = "Switched off: phones join through remote play only. To switch it back on, set \"Same Wi-Fi\" to true in " + SettingsFile + " and restart the game.";
+
+        public const string NoLinkYet = "Remote play is on, but there is no link yet.";
+        /// <summary>Under Turn On Remote Play: it is remembered (settings file, "Start with the game").</summary>
+        public const string StaysOn = "It stays on until you press Stop, and starts again with the game next time.";
+        public const string ModName = "DD2 Couch Co-op+";
+
+        /// <summary>"DD2 Couch Co-op+ 1.0.1": the one wording for the version, on the main menu and under About in F8.</summary>
+        public static string VersionLine(string version)
+        {
+            return string.IsNullOrEmpty(version) ? ModName : ModName + " " + version;
+        }
+
+        // ------------------------------------------------------------ before the mod is running
+
+        public const string GettingReady = "Getting ready…";
+        public const string PageMissing = "The mod could not start: its controller page is missing from the plugin file. Run the mod's Setup again.";
+
+        /// <summary>The reason a failed start is shown with: a network port problem in plain words, else the system's own message.</summary>
+        public static string StartProblem(bool portTrouble, string message)
+        {
+            if (portTrouble) return "its network ports are already in use (often by another copy of the game) or blocked";
+            string m = (message ?? "").Trim().TrimEnd('.', '!', ' ');
+            return m.Length == 0 ? "an unexpected problem (see BepInEx\\LogOutput.log)" : m;
+        }
+
+        /// <summary>What F8 shows for good when the mod could not start: the reason and the next step.</summary>
+        public static string StartFailed(string reason)
+        {
+            return "The mod could not start: " + reason + ". Close other copies of the game and restart it.";
+        }
+
         /// <summary>
         /// Beside every same-Wi-Fi code (2026-12-11: Chrome asked on every guest phone). The remote play link is https through
         /// the relay and needs no such permission, which is why it is the code shown whenever remote play is on.
@@ -79,7 +119,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             switch (which)
             {
                 case QrLink.Watch: return "Opens your screen share on a computer or TV. It is not a controller; the controller QR is on that page.";
-                case QrLink.Host: return "Only for your own phone, never send it: it becomes your controller with your seat and heroes. Works once, for 2 minutes.";
+                case QrLink.Host: return "Only for your own phone, never send it: it becomes your controller with your seat and heroes.";
                 default: return "Turns the phone into a game controller for that player.";
             }
         }
@@ -163,13 +203,13 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             if (plan.Problem != null) g.Add(new GuideStep { Kind = StepKind.TurnOn, Title = "Turn on remote play (internet play)", DoneTitle = "Remote play is on" });
             g.Add(new GuideStep { Kind = StepKind.Scan, Title = ScanTitle, DoneTitle = "QR code scanned", Done = waiting });
             if (plan.Pin != null || plan.Problem != null) g.Add(new GuideStep { Kind = StepKind.Pin, Title = PinTitle, DoneTitle = "PIN typed", Done = waiting });
-            g.Add(new GuideStep { Kind = StepKind.LetIn, Title = LetInTitle, DoneTitle = "Let in" });
+            g.Add(new GuideStep { Kind = StepKind.LetIn, Title = LetInTitle, DoneTitle = "Player let in" });
             return Mark(g);
         }
 
         /// <summary>
         /// Online: remote play on, then screen share first (Ashmata, 2026-12-10: the watchers' first sight is the game),
-        /// then the watch link and PIN sent, then them let in. Screen share can be skipped, which ticks it as skipped.
+        /// then the invite (watch link and PIN) copied, then them let in. Screen share can be skipped, which ticks it as skipped.
         /// </summary>
         public static List<GuideStep> AwayGuide(bool on, bool inviteSent, bool waiting, bool joined, bool sharing, bool shareSkipped = false)
         {
@@ -177,8 +217,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             {
                 new GuideStep { Kind = StepKind.TurnOn, Title = "Turn on remote play (internet play)", DoneTitle = "Remote play is on", Done = on },
                 new GuideStep { Kind = StepKind.Share, Title = "Start screen share of the game window", DoneTitle = sharing ? "Screen share is on" : "Screen share skipped", Done = sharing || shareSkipped },
-                new GuideStep { Kind = StepKind.Invite, Title = "Send each player the watch link and PIN", DoneTitle = "Watch link and PIN sent", Done = on && (inviteSent || waiting || joined) },
-                new GuideStep { Kind = StepKind.LetIn, Title = "Accept their join request at the top of this panel", DoneTitle = "Player accepted", Done = on && joined && !waiting },
+                new GuideStep { Kind = StepKind.Invite, Title = "Send each player the watch link and PIN", DoneTitle = "Invite copied", Done = on && (inviteSent || waiting || joined) },
+                new GuideStep { Kind = StepKind.LetIn, Title = LetInTitle, DoneTitle = "Player let in", Done = on && joined && !waiting },
             };
             return Mark(g);
         }
@@ -239,7 +279,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             else
             {
                 r.Problem = homeOff
-                    ? "Same Wi-Fi joining is switched off in the settings file, so phones in the room join over remote play (internet play) too."
+                    ? "Same Wi-Fi joining is switched off in the settings file (" + SettingsFile + "; a change there needs a game restart), so phones in the room join over remote play (internet play) too."
                     : "No Wi-Fi network found yet, so phones in the room join over remote play (internet play) instead.";
                 return r;
             }
@@ -254,8 +294,40 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         {
             if (string.IsNullOrEmpty(link)) return null;
             string spaced = RemotePanelPresenter.SpacedPin(pin != null ? pin.Replace(" ", "") : null);
-            if (spaced == null) return "Join my Darkest Dungeon II co-op game (DD2 Couch Co-op+). Open this watch link on a computer or TV to see my game; to play, scan the player QR code on that page with your phone.\n" + link;
+            if (spaced == null) return "Join my Darkest Dungeon II co-op game (DD2 Couch Co-op+). Open this watch link on a computer or TV to see my game; to play, scan the controller QR code on that page with your phone.\n" + link;
             return InviteLead + "\n" + link + "\nPIN: " + spaced;
+        }
+
+        /// <summary>
+        /// The Online guide's "Invite copied" tick: only for an invite that really reached the clipboard, and only while
+        /// it is still the invite (a New PIN or a new link makes a new invite, which has not been copied yet).
+        /// </summary>
+        public static bool InviteCopied(string copiedInvite, string inviteNow)
+        {
+            return !string.IsNullOrEmpty(copiedInvite) && copiedInvite == inviteNow;
+        }
+
+        /// <summary>What a failed copy says: the thing that was being copied, not always "the link".</summary>
+        public static string CopyFailed(string what, string errorName)
+        {
+            return "Could not copy " + (string.IsNullOrEmpty(what) ? "that" : what) + " to the clipboard" + (string.IsNullOrEmpty(errorName) ? "" : " (" + errorName + ")") + ". Try again.";
+        }
+
+        /// <summary>What is being copied, for the message when a copy fails: the invite has a PIN line or the invite's opening words.</summary>
+        public static string CopyWhat(string text)
+        {
+            if (text != null && text.StartsWith("Join my Darkest Dungeon II", System.StringComparison.Ordinal)) return "the invite";
+            return text != null && text.IndexOf("://", System.StringComparison.Ordinal) >= 0 ? "the link" : "the text";
+        }
+
+        /// <summary>
+        /// How long a red message at the bottom of F8 stays: <paramref name="baseMs"/> for a short one, more for a long
+        /// one (about 60 ms a letter, a slow reader's pace), never over 20 seconds.
+        /// </summary>
+        public static long FlashMs(string message, long baseMs)
+        {
+            long byLength = message == null ? 0 : message.Length * 60L + 2000L;
+            return System.Math.Min(20000L, System.Math.Max(baseMs, byLength));
         }
 
         /// <summary>Under a name in "needs you now".</summary>

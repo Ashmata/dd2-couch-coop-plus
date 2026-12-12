@@ -203,7 +203,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
     }
 
     /// <summary>
-    /// The words for "the host plays for a guest" (the core calls it takeover). One place, so the themed panel, the
+    /// The words for "the host plays for a guest" (the code calls it takeover; players never see that word). One place, so the themed panel, the
     /// plain panel and the banner say the same thing.
     /// </summary>
     public static class PlayForText
@@ -214,13 +214,13 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         {
             "A seat is one player's place at the table. Seat 1 is you, on this screen. Each phone or laptop that joins gets the next seat.",
             "To give a hero to a player, press the badge beside that hero under Party. Each press hands the hero to the next seat.",
-            "\"Play for …\" lets you control that player's heroes from this PC, for when they step away. \"Give back control\" returns them; it also ends by itself when an away player comes back.",
+            "\"Play for …\" lets you control that player's heroes from this PC, for when they step away. \"Give Back\" returns them; it also ends by itself when an away player comes back.",
         };
 
         /// <summary>The button: what a press will do.</summary>
         public static string Button(string name, bool on)
         {
-            return on ? "Give back control" : "Play for " + PanelTokens.ElideEnd(name, ButtonNameChars);
+            return on ? "Give Back" : "Play for " + PanelTokens.ElideEnd(name, ButtonNameChars);
         }
 
         /// <summary>The line under a player's row; null = no line (not on, not away, not pointed at).</summary>
@@ -229,11 +229,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             string n = PanelTokens.ElideEnd(name, PanelTokens.NameMaxChars);
             if (on) return "You are controlling " + n + "'s heroes. They can still watch." + (away ? " Ends automatically when they come back." : "");
             string lets = "Lets you control " + n + "'s heroes from this PC (for when they step away).";
-            if (away) return n + " is away — Play for " + n + "?" + (pointedAt ? " " + lets : "");
+            if (away) return n + " is away: Play for " + n + "?" + (pointedAt ? " " + lets : "");
             return pointedAt ? lets : null;
         }
 
-        public static string Banner(string name) { return name + " is away — press F8 to play for them"; }
+        public static string Banner(string name) { return name + " is away: press F8 to play for them"; }
     }
 
     /// <summary>The fight banner's line, taken apart so it can be drawn with a seat badge. Pure text work.</summary>
@@ -248,7 +248,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         private const string WaitHead = "Waiting for ", WaitTail = " (away)", TurnMid = "'s turn: ";
 
         /// <summary>
-        /// Reads the two sentences CoopHub writes ("Quinn's turn: Vann", "Waiting for Quinn (away) — press F8 for takeover").
+        /// Reads the two sentences CoopHub writes ("Quinn's turn: Vann", "Waiting for Quinn (away): press F8 to play for them").
         /// Anything else is passed through unchanged with no seat.
         /// </summary>
         public static BannerParts Parse(string banner, List<PanelSeat> seats)
@@ -269,7 +269,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 {
                     b.Player = banner.Substring(0, mid);
                     b.Hero = banner.Substring(mid + TurnMid.Length);
-                    b.Text = b.Player + "'s turn — " + b.Hero;
+                    b.Text = b.Player + "'s turn: " + b.Hero;
                 }
             }
             if (b.Player != null && seats != null)

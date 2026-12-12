@@ -108,7 +108,7 @@
     const u = fol.hero === null || !fol.skill || ui.unit != null ? null : unitById(fol.hero);
     const own = u && heroMoves(u).find(x => x.id === fol.skill), s = u && (own || fol.skills.find(x => x.id === fol.skill)), to = fol.target === null ? null : unitById(fol.target);
     return s ? h('div', { class: 'about', id: 'focusabout' }, h('div', { class: 'uhead' }, h('b', null, s.name + (to ? ' on ' + to.name : '')),
-      h('span', null, view.turn.phase === 'choose' ? seatName(u.owner) + (u.owner === view.you.seat ? ' are' : ' is') + ' looking' : u.name + ' uses this')), moveLines(fol.look, own && own.desc)) : null;
+      h('span', null, view.turn.phase === 'choose' ? ((seatInfo(u.owner) || {}).takeover ? 'The host is' : seatName(u.owner) + (u.owner === view.you.seat ? ' are' : ' is')) + ' looking' : u.name + ' uses this')), moveLines(fol.look, own && own.desc)) : null;
   }
   // The moves frame: always seven places, always in the same order.
   function movesFrame(sk, lock) {
@@ -135,7 +135,7 @@
   const infos = new Map(), RESIST = ['Bleed', 'Blight', 'Burn', 'Stun', 'Move', 'Debuff', 'Disease', 'Death'];
   let askedInfo = '';
   function unitCard(u) {
-    if (!u) return h('p', { class: 'dim' }, 'Watch the screen\u2026');
+    if (!u) return h('p', { class: 'dim' }, 'Watch the Shared Screen\u2026');
     const key = JSON.stringify([u.id, u.hp, u.stress, u.status, view.turn.v, view.turn.actor]);
     if (key !== askedInfo && send({ type: 'look', actor: u.id, quiet: 1 })) askedInfo = key;
     const q = infos.get(u.id), fact = (k, v, res) => h('span', glossAttrs(res ? k + ' resist' : k), k, h('b', null, v === '' || v == null ? '\u2013' : v)), short = v => (/[-+]?\d+%/.exec(v) || [v])[0];
@@ -146,7 +146,7 @@
       h('div', { class: 'ustats' }, fact('Health', u.hp + '/' + u.hpMax), fact('Stress', u.hero ? u.stress + '/10' : ''), fact('Speed', q && q.speed), fact('Rank', u.rank || ''),
         RESIST.map(k => fact(k === 'Death' ? 'Deathblow' : k, of(k) && short(of(k).value), true)), rest.map(x => fact(x.label, short(x.value)))),
       h('h3', null, 'Effects'), effectList(q && q.lines.length ? q.lines : u.status.map(statusText)) || h('p', null, 'None'),
-      moves.length ? [h('h3', null, 'Moves'), h('ul', null, moves.map(x => h('li', null, x)))] : null, unitExtras(u));
+      moves.length ? [h('h3', null, 'Skills'), h('ul', null, moves.map(x => h('li', null, x)))] : null, unitExtras(u));
   }
   const infoBox = h('div', { id: 'info' });
   let infoKey = '', infoTop = 0;
@@ -220,7 +220,7 @@
   function pinScreen() {
     const busy = !!pinValue;
     const input = h('input', { id: 'pin', 'data-k': 'pin', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'one-time-code',
-      maxlength: 16, 'aria-label': '6 digit PIN', placeholder: '••••••', disabled: busy });
+      maxlength: 16, 'aria-label': '6-digit PIN', placeholder: '••••••', disabled: busy });
     input.value = busy ? pinValue : ui.pinDraft;
     const go = btn({ class: 'primary', id: 'pinGo', type: 'submit', disabled: busy || ui.pinDraft.length !== 6 }, busy ? 'Checking…' : 'Join');
     // Typing, pasting ("123 456") and the phone's one-time-code suggestion all end up here.
@@ -240,8 +240,8 @@
       h('p', null, 'The host can see the PIN on their screen.'),
       note ? h('p', { class: 'why', id: 'pinMsg', role: 'alert' }, note) : null,
       form,
-      LAN_PAGE && !(busy && !live && attempt > 1) ? h('p', { class: lnaDenied ? 'why' : 'dim', id: 'lnaTip' }, lnaDenied ? LNA_BLOCKED : LNA_TIP) : null,
-      busy && !live && attempt > 1 ? h('p', { class: netNote() === LNA_BLOCKED ? 'why' : 'dim' }, netNote()) : null);
+      lnaMay() && !(busy && !live && attempt > 1) ? h('p', { class: lnaDenied ? 'why' : 'dim', id: 'lnaTip' }, lnaDenied ? LNA_BLOCKED : LNA_TIP) : null,
+      busy && !live && attempt > 1 ? h('p', { class: netNote() === LNA_BLOCKED || netNote() === LAN_LOST ? 'why' : 'dim' }, netNote()) : null);
   }
 
   function saveName(value) {

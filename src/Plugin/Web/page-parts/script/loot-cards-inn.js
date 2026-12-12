@@ -23,7 +23,7 @@
   }
 
   // ---------- screens no other card covers (Coop/Screens/ScreenFeed.cs) ----------
-  // Run end: everyone says Ready, the last one moves the game on. Tutorial / "needs a click": anyone presses it.
+  // Run end: everyone holds the Ready circle, the last one moves the game on. Tutorial / "needs a click": anyone presses it.
   // Memory: the hero's owner chooses. Hero death: a card only the owner sees, on top of whatever is showing.
   const scr = { cards: [], note: '', bad: false, busy: '' };
   function onScreens(m) {
@@ -46,8 +46,9 @@
     let acts;
     if (c.kind === 'runEnd') {
       const ready = c.ready.includes(me);
-      acts = [h('p', { class: 'dim', id: 'swait' }, c.waiting.length ? 'Waiting for ' + c.waiting.map(n => n === me ? 'you' : seatName(n)).join(', ') : 'Everyone is ready'),
-        btn({ class: ready ? 'wide' : 'primary wide', id: 'sready', 'data-k': 'sready', click: () => askScreen(c, ready ? 'unready' : 'ready') }, ready ? 'Not ready yet' : c.button)];
+      // The same circle as every other ready-up: hold it until the ring is full, tap it to take it back.
+      acts = [readyCircle(c.button, ready, false, () => askScreen(c, 'ready'), () => askScreen(c, 'unready'),
+        c.waiting.length ? 'Waiting for ' + c.waiting.map(n => waitName(n, 'you')).join(', ') : 'Everyone is ready', 'swait')];
     } else if (c.kind === 'memory') {
       acts = [c.may ? null : h('p', { class: 'dim', id: 'swho' }, (c.chooserName || 'Their player') + ' chooses this memory.'),
         h('div', { id: 'sopts' }, c.options.map(o => btn({ class: 'wide', 'data-opt': o.id, 'data-k': 'so' + o.id, disabled: !c.may || busy, click: () => askScreen(c, 'choose', o.id) },
@@ -113,7 +114,7 @@
     if (c.busy) return h('p', { class: 'dim', id: 'cartbusy' }, 'Checking out on the Shared Screen.');
     return h('div', { class: 'votebox', id: 'votebox' }, n ? h('p', { id: 'cartvotes' }, (others.length ? others.join(', ') + (mineIn ? ' and you' : '') : 'You') + (others.length === 1 && !mineIn ? ' wants' : ' want') + ' to check out' + (mineIn ? '. Waiting for the others.' : '.')) : null,
       h('div', { class: 'acts' }, mineIn ? null : btn({ class: 'primary', id: 'checkout', 'data-k': 'checkout', disabled: !!c.short, click: () => askInn('vote', { cart: c.stamp }) }, c.short || 'Check out' + (c.of > 1 ? ' · ' + n + '/' + c.need : '')),
-        n ? btn({ class: 'quiet', id: 'cartwait', 'data-k': 'cartwait', click: () => askInn('wait') }, 'Not yet') : null));
+        n ? btn({ class: 'quiet', id: 'cartwait', 'data-k': 'cartwait', click: () => askInn('wait') }, mineIn ? 'Take back my vote' : 'Not yet') : null));
   }
   const count = o => h('span', { class: 'count' }, btn({ class: 'quiet', 'data-take': o.id, 'data-k': 'tk' + o.id, 'aria-label': 'Take one out', disabled: inn.d.cart.busy, click: () => askInn('take', { offer: o.id }) }, '\u2212'), h('b', null, o.n),
     btn({ class: 'quiet', 'data-more': o.id, 'data-k': 'mo' + o.id, 'aria-label': 'One more', disabled: inn.d.cart.busy || o.n >= o.qty, click: () => askInn('add', { offer: o.id }) }, '+'));
@@ -152,7 +153,7 @@
       purses(), listBtn(), inn.look ? null : innNote(),
       pick ? [h('h2', null, 'Treatments'), h('div', { class: 'faces' }, sick.map(u => face(heroPic(u.id), u.id === pick.id, () => { inn.hero = u.id; inn.look = null; render(); }))),
         heals.filter(o => o.hero === pick.id).map(o => btn({ class: 'offer' + (inn.look === o.id ? ' sel' : ''), 'data-sale': o.id, 'data-k': 'sl' + o.id, click: () => { inn.look = inn.look === o.id ? null : o.id; render(); } }, h('span', null, h('b', null, o.name), o.n ? h('small', { class: 'dim' }, 'In cart') : null), money(o.cost, o.cur)))] : null,
-      h('h2', null, 'For sale'), shelf(d.offers.filter(o => o.kind !== 'heal')), readyCircle('Done here', done, false, () => askInn('done'), () => askInn('done'), done && left.length ? 'Waiting for ' + left.map(s => s.seat === me.seat ? 'you' : s.name).join(', ') : d.offers.some(o => o.n) ? 'Check out before you leave: the cart is not paid for yet.' : 'The shop closes when everyone is done.', 'shopwait'), saleCard()];
+      h('h2', null, 'For sale'), shelf(d.offers.filter(o => o.kind !== 'heal')), readyCircle('Done here', done, false, () => askInn('done'), () => askInn('done'), done && left.length ? 'Waiting for ' + left.map(s => waitName(s.seat, 'you')).join(', ') : d.offers.some(o => o.n) ? 'Check out before you leave: the cart is not paid for yet.' : 'The shop closes when everyone is done.', 'shopwait'), saleCard()];
   }
   function trainer() {
     const d = inn.d, me = view.you, left = shareOf(d.points, me.seat).n, u = view.heroes.find(x => x.id === inn.hero && x.sheet) || view.heroes.find(x => mine(x) && x.sheet) || view.heroes.find(x => x.sheet);
@@ -163,7 +164,7 @@
         click: () => { inn.look = inn.look === key ? null : key; render(); } }, icon('ms' + k.id, k.icon, 'sk', ''), h('span', { class: 'nm' }, k.name), h('span', { class: 'star' }, k.mastered ? '★' : '')); })) : notAvailable(),
       sk ? tip(icon('tip' + sk.id, sk.icon, 'sk', ''), sk.name + (sk.mastered ? ' ★' : ''), skillFacts(Object.assign({}, sk, { desc: sk.desc || (can && can.desc) || '' })), innNote(),
         sk.mastered ? h('p', { class: 'dim' }, 'Already mastered.') : !can ? h('p', { class: 'dim' }, 'Cannot be mastered at this Inn.') : btn({ class: 'primary wide', id: 'domaster', 'data-k': 'domaster', disabled: left < can.cost, click: () => askInn('master', { hero: u.id, skill: sk.id }) },
-          left < can.cost ? 'You have no points left' : 'Master · ' + can.cost + ' ★')) : null];
+          left >= can.cost ? 'Master · ' + can.cost + ' ★' : left > 0 ? 'Not enough mastery points' : 'You have no points left')) : null];
   }
   const COACHART = { wheels: ['M12 2.500a9.500 9.500 0 1 0 .01 0zM12 9.500a2.500 2.500 0 1 0 .01 0zM12 2.500v7M12 14.500v7M2.500 12h7M14.500 12h7M5.300 5.300l4.900 4.900M13.800 13.800l4.900 4.900M18.700 5.300l-4.900 4.900M10.200 13.800l-4.900 4.900'], armor: ['M12 2.500 20 5v7c0 4.500-3 7.700-8 9.700C7 19.700 4 16.500 4 12V5z'],
     hammer: ['M3 6.500 7 2.500l5 3.500-2 2 11 11-2.500 2.500-11-11-1.500 1.500zM21 3 11.500 12.500M21 3v5l-2 .500-.500 2-2 .500-.500 2-2 .500M9.500 15 4 20.500'], general: ['M9.500 4h5v5.500H20v5h-5.500V20h-5v-5.500H4v-5h5.500z', 1], lock: ['M7 10V7.500a5 5 0 0 1 10 0V10h2.500v11h-15V10zM9.500 10h5V7.500a2.500 2.500 0 0 0-5 0z', 1],
@@ -198,14 +199,14 @@
   // The Inn itself: four rooms. Everyone walks around on their own; the tags show who is where.
   function innHub() {
     const d = inn.d, me = view.you, room = (id, line, things) => btn({ 'data-inn': id, 'data-k': 'in' + id, click: () => goRoom(id) }, pcArt(id), h('b', null, ROOM[id]), h('small', null, line), things && things.some(x => x.icon) ? h('span', { class: 'glimpse', 'aria-hidden': 'true' }, things.filter(x => x.icon).slice(0, 3).map((x, i) => icon('gl' + id + i, x.icon, 'it', ''))) : null, h('span', { class: 'here' }, there(ROOM[id]).map(x => seatPill(x.seat)))), pts = shareOf(d.points, me.seat).n, goods = d.offers.filter(o => o.kind === 'item' || o.kind === 'coach');
-    return [innNote(), purses(), h('div', { class: 'rooms', id: 'innrooms' },
+    return [innRoll(), innNote(), purses(), h('div', { class: 'rooms', id: 'innrooms' },
       room('item', goods.length + (goods.length === 1 ? ' thing' : ' things') + ' for sale', goods), room('skill', pts ? pts + (pts === 1 ? ' point' : ' points') + ' to spend' : 'No points left'),
       room('coach', 'Armor ' + d.armor + '/' + d.armorMax + ', wheels ' + d.wheels + '/' + d.wheelsMax), room('rest', d.rest.length ? d.rest.reduce((a, x) => a + x.qty, 0) + ' to use' : 'None in the bag', d.rest)), listBtn()];
   }
-  function innScreen() {
-    const d = inn.d;
-    return d.roll ? [rollCard(d.points.map(x => x.seat), 'A mastery point is left over. Highest roll gets it.', () => send({ type: 'roll' })), innRoom()] : innRoom();
-  }
+  // The odd mastery point: anyone rolls, from any page at the Inn (play test 2026-12-10: the card was only inside a room,
+  // and everyone arrives on the Inn's first page, so only the Shared Screen's Roll could be pressed).
+  const innRoll = () => inn.d && inn.d.roll ? rollCard(inn.d.points.map(x => x.seat), 'A mastery point is left over. Highest roll gets it.', 'inn', { type: 'roll' }) : null;
+  function innScreen() { return [innRoll(), innRoom()]; }
   function innRoom() {
     const d = inn.d;
     if (d.place !== 'inn') return roadShop();

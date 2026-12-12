@@ -37,6 +37,17 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (now - _lastTickMs >= TickMs)
             {
                 _lastTickMs = now;
+                TickPending(now);
+                // A seat no connection holds has lost its line, however that came about (let in while its phone was
+                // asleep, say): it shows as Away, and ready checks stop waiting for it after the ten seconds' grace.
+                // A vote still waits for it until the host acts. (Does nothing for a host at the PC, or a seat already marked.)
+                for (int seat = 1; seat <= Session.MaxSeats; seat++)
+                {
+                    if (!_session.SeatExists(seat)) continue;
+                    bool held = false;
+                    foreach (var c in _conns.Values) if (c.Seat == seat && !c.Closed) { held = true; break; }
+                    if (!held) _session.MarkAway(seat);
+                }
                 _session.Tick();
             }
             foreach (var c in _conns.Values)
@@ -254,8 +265,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     if (at != null && at == _hostAt) { Pointers.Point(mover, at, now); _guestAt = at; }
                 }
                 else if (at != null && at == _guestAt) { } // where the guest left it
-                else if (at != null && at == _hostAt) { Pointers.Point(Session.HostSeat, at, now); _hostMarked = true; _guestAt = null; }
-                else if (at == null && _hostMarked) { Pointers.Point(Session.HostSeat, null, now); _hostMarked = false; } // only takes off what the mouse put there
+                // Seat 1 is both the PC mouse and Player 1's phone. The mouse marks only when it comes to rest on something
+                // new, so a mouse left lying on a hero no longer takes over (or keeps renewing) a tap from Player 1's phone.
+                else if (at != null && at == _hostAt && (at != _mouseMark || Pointers.At(Session.HostSeat) == null || Pointers.At(Session.HostSeat) == at)) { Pointers.Point(Session.HostSeat, at, now); _hostMarked = true; _mouseMark = at; _guestAt = null; }
+                else if (at == null && _hostMarked)
+                {
+                    if (Pointers.At(Session.HostSeat) == _mouseMark) Pointers.Point(Session.HostSeat, null, now); // only takes off what the mouse put there
+                    _hostMarked = false; _mouseMark = null;
+                }
                 _hostAt = at;
                 PartyView vote = _session.GetViewFor(Session.HostSeat).Party;
                 if (guests || HostOnPhone) FollowPick();
