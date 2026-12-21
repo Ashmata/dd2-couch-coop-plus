@@ -5,17 +5,6 @@ using Dd2CouchCoopPlus.Plugin.Qr;
 
 namespace Dd2CouchCoopPlus.Plugin.Coop
 {
-    /// <summary>What a device that opened the watch link must pass before it sees the game (docs/screen-share.md, "Watchers").</summary>
-    public enum WatchGate
-    {
-        /// <summary>The PIN (when one is set) and the host's Accept: exactly what a new player passes. Recommended, the default.</summary>
-        PinAndAccept,
-        /// <summary>The host's Accept only.</summary>
-        AcceptOnly,
-        /// <summary>The PIN only (when one is set; with no PIN the link alone is enough).</summary>
-        PinOnly
-    }
-
     /// <summary>A device watching (or waiting to watch) without a seat, for the F8 panel.</summary>
     public sealed class ViewerDetail
     {
@@ -26,9 +15,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
     /// <summary>
     /// Watchers: a device that opened the watch link (the controller page with <c>&amp;w=1</c>) says hello with
-    /// <c>role:"watch"</c>. It never gets a seat, a view or any game message; once admitted (see <see cref="WatchGate"/>)
+    /// <c>role:"watch"</c>. It never gets a seat, a view or any game message; once the host has accepted it (always: no setting skips that)
     /// it may only watch the screen share and ask for the normal join link's QR code, so it can join as a player on
-    /// a phone (PIN and Accept apply there as usual). Waiting watchers sit in the same Accept list as players,
+    /// a phone (Accept applies there as usual). Waiting watchers sit in the same Accept list as players,
     /// labelled "wants to watch"; their ids start at <see cref="ViewerIdBase"/> so the two never mix up.
     /// </summary>
     public sealed partial class CoopHub
@@ -51,9 +40,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private readonly Queue<string> _viewerRefusedOrder = new Queue<string>();
         private int _nextViewer = ViewerIdBase;
         private int _viewerRev;
-
-        /// <summary>What a new watcher must pass. Default: the same as a new player (PIN when set, then Accept).</summary>
-        public WatchGate WatchGate { get; set; } = WatchGate.PinAndAccept;
 
         private static bool IsViewerId(int id) { return id > ViewerIdBase; }
 
@@ -95,13 +81,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 SendWelcome(c, "rejected", token, 0, "", "The host did not accept this device.");
                 return;
             }
-            if (WatchGate != WatchGate.AcceptOnly && !PinAdmits(c, m)) return;
+            // A new watcher always waits for the host's Accept; the link alone shows nothing.
             if (string.IsNullOrEmpty(v.Token)) v.Token = SealedChannel.KeyToText(SealedChannel.NewKey());
-            if (WatchGate == WatchGate.PinOnly)
-            {
-                Admit(v, "joined with the watch link");
-                return;
-            }
             if (v.Id == 0)
             {
                 int waiting = 0;

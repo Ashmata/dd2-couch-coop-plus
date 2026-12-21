@@ -529,6 +529,8 @@
         const cls = (air ? 'air' : !roll ? 'lying' : out ? 'out' : '') + (done ? (n === winner ? ' win' : ' lose') : '');
         return h('div', { class: 'dieslot' },
           dieEl(n, air || !roll ? '?' : roll.value, cls, roll ? { key: diceKey(d.id, i, n, roll.value), value: roll.value, t0: air ? t0 : null } : { lying: d.id + '|' + n }, rad),
+          // The number as plain text under the die, always readable (never dimmed away): a safety net, so that however a browser
+          // draws the die, the rolled number is never in doubt (play test 2026-12-11).
           h('span', { class: 'rolled' }, air || !roll ? '' : roll.value),
           seatPill(n, done && n === winner ? '★' : ''));
       }),
@@ -573,7 +575,7 @@
   // The end of an Inn visit, on the Inn's own page: where next, what is still open, and one circle for everyone.
   function setOutBox(p, busy) {
     const me = view.you.seat, on = p.resting.indexOf(me) >= 0, wait = p.awake.filter(x => x !== me).map(n => waitName(n)), ready = p.resting.filter(x => x !== me).map(seatName);
-    const mineIs = (p.wishes.find(q => q.seat === me) || { option: null }).option, pick = p.where.length > 0 && !p.wishes.length, unpaid = inn.d ? inn.d.offers.reduce((a, o) => a + o.n, 0) : 0;
+    const mineIs = (p.wishes.find(q => q.seat === me) || { option: null }).option, pick = p.where.length > 0 && mineIs === null, unpaid = inn.d ? inn.d.offers.reduce((a, o) => a + o.n, 0) : 0;
     const open = (unpaid ? [unpaid + (unpaid === 1 ? ' thing in the cart is' : ' things in the cart are') + ' not paid for.'] : []).concat(inn.d ? p.lines : []);
     return h('div', { id: 'setout' },
       p.where.length ? [h('h2', null, 'Where to next?'), h('div', { class: 'opts', id: 'where' }, p.where.map((o, i) => btn({ class: 'opt' + (o.id === mineIs ? ' mine ' + seatCls(me) : ''), 'data-where': o.id, 'data-k': 'wh' + o.id, 'aria-pressed': o.id === mineIs ? 'true' : 'false', disabled: busy, click: () => { if (o.id !== mineIs) propose('where:' + o.id); } },

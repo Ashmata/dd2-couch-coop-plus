@@ -13,22 +13,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public RoutesSummary Overall;
         /// <summary>The host has switched remote play on (and not off again). False shows "Off" whatever the library still says.</summary>
         public bool Wanted;
-        /// <summary>The route in view: its words, its switch, and the only route whose link is shown.</summary>
+        /// <summary>The route whose link is shown ("Invite link from"): the host's choice, and the only route whose link is shown.</summary>
         public RemoteRoute Route;
-        /// <summary>The switch of each route, by (int)RemoteRoute; null = only the route in view, switched on.</summary>
+        /// <summary>The switch of each route, by (int)RemoteRoute; null = only the route whose link is shown, switched on.</summary>
         public bool[] Switches;
         /// <summary>Each route's status as the host should see it, by (int)RemoteRoute; null = none.</summary>
         public RemoteStatus[] Routes;
         /// <summary>The relay's name ("play.ashmatonia.dev") when a relay address is set; else null.</summary>
         public string RelayHost;
-        /// <summary>Six digits, or null.</summary>
-        public string Pin;
-        public int JoinsPausedSeconds;
         /// <summary>The full remote join link (with its #k= key); null unless on.</summary>
         public string Link;
         /// <summary>Typed codes (docs/typed-code.md): null = not possible; "" = none yet; else "K7MP-3QXD".</summary>
         public string TypedCode;
-        /// <summary>The code was made without the relay: it works only through this PC's own address (home, own port, tunnel).</summary>
+        /// <summary>The code was made without the relay: it works only through this PC's own address (home network, router way, own port forward).</summary>
         public bool TypedCodeHomeOnly;
         public int TypedCodeSeconds;
         public bool TypedCodeWaiting;
@@ -45,11 +42,22 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
     /// </summary>
     public static class RemotePanelPresenter
     {
-        public const string OffLine = "Let a friend join over the internet. They only need the link and the PIN.";
+        public const string OffLine = "Let a friend join over the internet. They only need the link.";
         public const string Reachable = "Reachable from the internet";
         public const string QrTooLong = "Link too long for a code. Click the link to copy it:";
         public const string BadAddress = "That address does not look right. Type only the address or name, for example 93.184.216.34 or 93.184.216.34:26953.";
         public const string MarkerText = "Remote play on";
+        /// <summary>The fold that holds the two direct ways (Players &amp; Settings, "Remote Play: How It Connects"). Closed by default.</summary>
+        public const string AdvancedTitle = "Advanced: Direct Connection (Untested)";
+        /// <summary>
+        /// First thing inside the fold. Each sentence is what the code does: both ways give an http:// link to this PC's
+        /// own web server (RemoteAccess.FillDirect), which a port on the router lets the internet reach; controller
+        /// messages are sealed on every way (docs/sealed-channel.md).
+        /// </summary>
+        public const string AdvancedWarning = "Warning: these two ways need a port open on your router, so this PC can be reached from the internet. The phone page then arrives over plain http (not encrypted), so someone on the network path could change it. Game messages stay encrypted. Both ways are less tested than Auto Relay: if Auto Relay works, leave these off.";
+        /// <summary>The chooser of the way whose link the invite and the QR codes use. Shown while there is something to choose.</summary>
+        public const string ShownTitle = "Invite link from";
+        public const string ShownAbout = "The invite and the QR codes use this way's link. It only picks the link: no way is turned on or off by it.";
 
         public static string RouteLabel(RemoteRoute r)
         {
@@ -57,7 +65,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             {
                 case RemoteRoute.Router: return "Direct through your router";
                 case RemoteRoute.OwnPort: return "I forwarded a port myself";
-                case RemoteRoute.Tunnel: return "Cloudflare tunnel (your own copy)";
                 default: return "Auto Relay (Recommended)";
             }
         }
@@ -69,7 +76,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             {
                 case RemoteRoute.Router: return CoopHub.HowRouter;
                 case RemoteRoute.OwnPort: return CoopHub.HowOwnPort;
-                case RemoteRoute.Tunnel: return CoopHub.HowTunnel;
                 default: return CoopHub.HowRelay;
             }
         }
@@ -102,7 +108,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             {
                 case RemoteRoute.Router: return "Asks your router to open a port. Off unless you turn it on.";
                 case RemoteRoute.OwnPort: return "Changes nothing on your network. Uses the port you opened in your router.";
-                case RemoteRoute.Tunnel: return "Uses Cloudflare's free tunnel. You install Cloudflare's program (cloudflared) yourself; the mod does not include it. Your router is left alone.";
                 default: return "Your game and your friends' phones both connect to a relay: a server on the internet that passes messages between them. You set nothing up, and nobody needs your home internet address.";
             }
         }
@@ -114,7 +119,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             {
                 case RemoteRoute.Router: return "UPnP or NAT-PMP port mapping.";
                 case RemoteRoute.OwnPort: return "Manual TCP port forwarding.";
-                case RemoteRoute.Tunnel: return "Cloudflare quick tunnel (cloudflared). New hostname every session. " + TunnelHelper.WhereText;
                 default: return "WebSocket relay. Outbound connection only, no open ports. Game messages are encrypted end to end.";
             }
         }
@@ -132,7 +136,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             }
         }
 
-        /// <summary>The arrows go round every route, in a fixed order.</summary>
+        /// <summary>The arrows of "Invite link from" go round every route, in a fixed order.</summary>
         public static RemoteRoute StepRoute(RemoteRoute r, int step)
         {
             RemoteRoute[] all = RemoteRoutes.All;
@@ -145,7 +149,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             {
                 case RemoteMethod.DirectUpnp:
                 case RemoteMethod.DirectNatPmp: return "Direct connection through your router";
-                case RemoteMethod.Tunnel: return "Private tunnel (Cloudflare)";
                 case RemoteMethod.Relay: return "Auto Relay";
                 case RemoteMethod.Manual: return "Your own port forward";
                 default: return "";
@@ -185,13 +188,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             return u.Scheme == "https" ? "https://" + u.Authority : u.Authority;
         }
 
-        public static string SpacedPin(string pin)
-        {
-            if (string.IsNullOrEmpty(pin)) return null;
-            return pin.Length == 6 ? pin.Substring(0, 3) + " " + pin.Substring(3) : pin;
-        }
-
-        /// <summary>"internet (tunnel), 73.12.x.x"; just "home network" when there is no address worth adding.</summary>
+        /// <summary>"internet (relay), 73.12.x.x"; just "home network" when there is no address worth adding.</summary>
         public static string WhereText(string how, string from)
         {
             string h = string.IsNullOrEmpty(how) ? CoopHub.UnknownHow : how;
@@ -199,13 +196,13 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             return string.IsNullOrEmpty(from) || from == how ? h : h + ", " + from;
         }
 
-        /// <summary>The Accept prompt: "Quinn's phone: internet (tunnel), 73.12.x.x".</summary>
+        /// <summary>The Accept prompt: "Quinn's phone: internet (relay), 73.12.x.x".</summary>
         public static string PendingLine(string name, string how, string from)
         {
             return (string.IsNullOrEmpty(name) ? "A device" : name) + ": " + WhereText(how, from);
         }
 
-        /// <summary>True when the device sits outside the home network (the hub's "internet (direct)" / "internet (tunnel)").</summary>
+        /// <summary>True when the device sits outside the home network (the hub's "internet (relay)", "internet (direct)" and so on).</summary>
         public static bool IsRemote(string how)
         {
             return how != null && how.StartsWith("internet", StringComparison.Ordinal);
@@ -249,6 +246,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             return false;
         }
 
+        /// <summary>One way as Players &amp; Settings shows it: its name, switch, state and words.</summary>
+        private static RemotePanelWay Way(RemotePanelInput i, RemoteRoute r)
+        {
+            bool on = i.Switches == null ? r == i.Route : i.Switches[(int)r];
+            RemoteStatus s = i.Routes != null ? i.Routes[(int)r] : r == i.Route ? i.Status : null;
+            string state = RouteState(on, i.Wanted, s);
+            return new RemotePanelWay
+            {
+                Label = RouteLabel(r), Hint = RouteHint(r), Tech = RouteTech(r), On = on, State = state,
+                Bad = state.StartsWith("Not connected", StringComparison.Ordinal)
+            };
+        }
+
         public static RemotePanelModel Build(RemotePanelInput i)
         {
             var m = new RemotePanelModel();
@@ -261,17 +271,18 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             m.Available = true;
             bool relayOn = i.Switches == null ? i.Route == RemoteRoute.Relay : i.Switches[(int)RemoteRoute.Relay];
             m.RelayHost = relayOn ? i.RelayHost : null;
-            m.ModeLabel = RouteLabel(i.Route);
-            m.ModeHint = RouteHint(i.Route);
-            m.ModeTech = RouteTech(i.Route);
-            m.ModeIndex = Array.IndexOf(RemoteRoutes.All, i.Route);
-            m.ModeCount = RemoteRoutes.All.Length;
-            m.ModeManual = i.Route == RemoteRoute.OwnPort;
-            m.RouteOn = i.Switches == null || i.Switches[(int)i.Route];
-            m.RouteState = RouteState(m.RouteOn, i.Wanted, s);
-            if (i.Switches != null)
-                foreach (RemoteRoute r in RemoteRoutes.All)
-                    m.RouteLines.Add(RouteLabel(r) + ": " + RouteState(i.Switches[(int)r], i.Wanted, i.Routes == null ? null : i.Routes[(int)r]));
+            m.Relay = Way(i, RemoteRoute.Relay);
+            m.Router = Way(i, RemoteRoute.Router);
+            m.OwnPort = Way(i, RemoteRoute.OwnPort);
+            // A direct way that is switched on is named outside the closed "Advanced" fold: nothing that is on is hidden.
+            if (m.Router.On) m.DirectOn.Add(m.Router.Label + " (" + m.Router.State + ")");
+            if (m.OwnPort.On) m.DirectOn.Add(m.OwnPort.Label + " (" + m.OwnPort.State + ")");
+            m.ShownLabel = RouteLabel(i.Route);
+            m.ShownIndex = Array.IndexOf(RemoteRoutes.All, i.Route);
+            m.ShownCount = RemoteRoutes.All.Length;
+            // With Auto Relay alone there is nothing to choose. The chooser never moves by itself.
+            m.ShownChoice = m.DirectOn.Count > 0 || i.Route != RemoteRoute.Relay;
+            string shownState = (i.Route == RemoteRoute.Router ? m.Router : i.Route == RemoteRoute.OwnPort ? m.OwnPort : m.Relay).State;
 
             // The host's switch decides "off"; between the press and the library's first step it reads "Getting ready".
             RemotePhase all = i.Overall == null ? s.Phase : i.Overall.Phase;
@@ -294,7 +305,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                     m.State = RemotePanelState.On;
                     m.Summary = "On";
                     m.Headline = Reachable;
-                    m.Pin = SpacedPin(i.Pin);
                     if (s.Phase == RemotePhase.On)
                     {
                         // Only the route in view gives the link: never another one in its place.
@@ -305,9 +315,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                             foreach (string w in s.Warnings)
                                 if (!string.IsNullOrEmpty(w)) m.Warnings.Add(w);
                     }
-                    else m.ShownNote = "No link from " + RouteLabel(i.Route) + " (" + m.RouteState + "). Another way is connected: pick it with the arrows under Players & Settings, \"Remote Play: How It Connects\", to show its link.";
-                    if (i.JoinsPausedSeconds > 0)
-                        m.Alert = "Too many wrong PINs. New players can join again in " + i.JoinsPausedSeconds + " s.";
+                    else m.ShownNote = "No link from " + RouteLabel(i.Route) + " (" + shownState + "). Another way is connected: to show its link, pick it at \"" + ShownTitle + "\" under Players & Settings, \"Remote Play: How It Connects\".";
                     if (i.Seats != null)
                         foreach (SeatDetail d in i.Seats)
                             if (d != null && !d.IsHost && d.CanKick && d.Connected && IsRemote(d.How))

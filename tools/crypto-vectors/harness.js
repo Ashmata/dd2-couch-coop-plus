@@ -177,7 +177,7 @@ function dd2RunVectors(vectors, csGenerated) {
       key = S.randomBytes(32); nonce = S.randomBytes(24); msg = S.randomBytes(lens[i]);
       generated.secretbox.push({ key: hex(key), nonce: hex(nonce), msg: hex(msg), box: hex(S.secretbox(msg, nonce, key)) });
     }
-    var texts = ['', 'a', '{"t":"join","pin":"123456"}', 'na\u00efve \u20ac \u6f22\u5b57 \ud83d\udd25', new Array(8001).join('k')];
+    var texts = ['', 'a', '{"type":"hello","token":"","name":"Quinn"}', 'na\u00efve \u20ac \u6f22\u5b57 \ud83d\udd25', new Array(8001).join('k')];
     for (i = 0; i < 30; i++) texts.push(hex(S.randomBytes(S.randomBytes(1)[0])) + ' \u00e9 ' + i);
     [['client', true, texts], ['server', false, texts.concat([new Array(60001).join('s')])]].forEach(function (d) {
       var k = S.randomBytes(32), ch = S.channel(k, d[1]);

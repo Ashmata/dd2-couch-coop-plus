@@ -8,7 +8,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
     /// <summary>
     /// "Use My Phone as the Host Controller" (docs/host-panel-flow.md): the HOST CONTROLLER QR in its own view on the
     /// Connect tab, with a one-time code that lives while this view is on screen (at most 5 minutes). The phone that scans
-    /// it skips the PIN and waits for one "Yes, That's Me" at the top of the panel. Covered while screen share is on.
+    /// it asks for the host seat and waits for one "Yes, That's Me" at the top of the panel. Covered while screen share is on.
     /// </summary>
     public sealed partial class PanelDrawer
     {
@@ -76,12 +76,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             for (int i = 0; i < steps.Count; i++)
             {
                 GuideStep s = steps[i];
-                y = Step(t, y, i + 1, s, null, top =>
+                y = Step(t, y, i + 1, s, top =>
                 {
                     if (s.Kind == StepKind.HostConfirm)
                         return Say(Indent, top, Wide - Indent, state == HostQrState.Waiting
                             ? "Your phone is waiting at the top of this panel. Check it is yours, then press Yes, That's Me."
-                            : "No PIN needed: the code takes your phone straight to this one question on the PC.", t.PanelText);
+                            : "The code takes your phone straight to this one question on the PC.", t.PanelText);
                     if (plan == null || plan.Problem != null)
                     {
                         RemotePanelModel r = m.Remote;

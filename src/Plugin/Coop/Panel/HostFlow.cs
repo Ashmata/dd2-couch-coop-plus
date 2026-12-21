@@ -8,7 +8,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
     /// <summary>How the friends join: the host's answer on the Connect tab, remembered.</summary>
     public enum JoinWay { Room, Away }
 
-    public enum StepKind { TurnOn, Scan, Pin, Invite, LetIn, Share, HostScan, HostConfirm }
+    public enum StepKind { TurnOn, Scan, Invite, LetIn, Share, HostScan, HostConfirm }
 
     /// <summary>
     /// The HOST CONTROLLER QR (docs/host-panel-flow.md): Off = no code; Live = scannable; Waiting = a phone used it and
@@ -22,7 +22,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public StepKind Kind;
         public string Title, DoneTitle;
         public bool Done, Current, Optional;
-        /// <summary>Stays open after it is done (the invite: its PIN stays in view for the next player).</summary>
+        /// <summary>Stays open after it is done (the invite: its Copy button stays in view for the next player).</summary>
         public bool KeepOpen;
     }
 
@@ -35,8 +35,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public QrLink Qr;
         /// <summary>The link the code holds; null = no code (see <see cref="Problem"/>).</summary>
         public string Link;
-        /// <summary>The PIN to type, spaced ("123 456"); null = no PIN needed.</summary>
-        public string Pin;
         public readonly List<string> Steps = new List<string>();
         /// <summary>Why there is no code; null = there is one.</summary>
         public string Problem;
@@ -50,13 +48,15 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
     /// </summary>
     public static class HostFlow
     {
-        public const string InviteLead = "Join my Darkest Dungeon II co-op game (DD2 Couch Co-op+). Open this watch link on a computer or TV to see my game. To play, scan the controller QR code on that page with your phone and enter the PIN. Then I let you in from my side.";
+        public const string InviteLead = "Join my Darkest Dungeon II co-op game (DD2 Couch Co-op+). Open this watch link on a computer or TV to see my game. To play, scan the controller QR code on that page with your phone. Then I let you in from my side.";
 
-        public const string ScanTitle = "Scan this QR code with your phone's camera", PinTitle = "Type the PIN on the phone", LetInTitle = "Press Let Them In at the top of this panel";
+        public const string ScanTitle = "Scan this QR code with your phone's camera", LetInTitle = "Press Let Them In at the top of this panel";
+        /// <summary>More Options, both guides: a new link key (the hub's RotateKey).</summary>
+        public const string NewLink = "New Link", NewLinkAbout = "Use it if the link got out. Old links and QR codes stop working at once and every phone drops out. Send your players the new link: they are back in their seats without asking again.";
         public const string WayQuestion = "Choose the Co-op Mode";
         public const string LocalName = "Local (Couch Co-op)", OnlineName = "Online (Online Co-op)";
         public const string LocalAbout = "Everyone watches the Shared Screen (this PC's game). Each player scans a QR code with their phone and uses it as a controller. Phones join over the same Wi-Fi (home network) as this PC, or through the relay while remote play is on.";
-        public const string OnlineAbout = "Players are in another place. Remote play connects your game to the relay (play.ashmatonia.dev). You send each player the watch link and PIN: they watch your game through screen share and join as a player from that page.";
+        public const string OnlineAbout = "Players are in another place. Remote play connects your game to the relay (play.ashmatonia.dev). You send each player the watch link: they watch your game through screen share and join as a player from that page.";
         public const string SwitchMode = "Switch Local / Online";
 
         /// <summary>The settings file (BepInEx's own name for it: the plugin's id plus .cfg), as the host finds it from the game's folder.</summary>
@@ -154,7 +154,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             return used && hostOnPhone ? HostQrState.Done : HostQrState.Dead;
         }
 
-        /// <summary>Scan, then the one confirm on the PC. No PIN step: the code stands in for it.</summary>
+        /// <summary>Scan, then the one confirm on the PC.</summary>
         public static List<GuideStep> HostGuide(HostQrState state)
         {
             bool scanned = state == HostQrState.Waiting || state == HostQrState.Done;
@@ -196,7 +196,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         }
 
         /// <summary>
-        /// Here in the room. A phone waiting at the top has done the scan and the PIN; letting them in is what is left.
+        /// Here in the room. A phone waiting at the top has done the scan; letting them in is what is left.
         /// With no code to show at all (no Wi-Fi link, internet play off) turning internet play on comes first.
         /// </summary>
         public static List<GuideStep> RoomGuide(RoomPlan plan, bool waiting)
@@ -204,14 +204,13 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             var g = new List<GuideStep>();
             if (plan.Problem != null) g.Add(new GuideStep { Kind = StepKind.TurnOn, Title = "Turn on remote play (internet play)", DoneTitle = "Remote play is on" });
             g.Add(new GuideStep { Kind = StepKind.Scan, Title = ScanTitle, DoneTitle = "QR code scanned", Done = waiting });
-            if (plan.Pin != null || plan.Problem != null) g.Add(new GuideStep { Kind = StepKind.Pin, Title = PinTitle, DoneTitle = "PIN typed", Done = waiting });
             g.Add(new GuideStep { Kind = StepKind.LetIn, Title = LetInTitle, DoneTitle = "Player let in" });
             return Mark(g);
         }
 
         /// <summary>
         /// Online: remote play on, then screen share first (Ashmata, 2026-12-10: the watchers' first sight is the game),
-        /// then the invite (watch link and PIN) copied, then them let in. Screen share can be skipped, which ticks it as skipped.
+        /// then the invite (the watch link) copied, then them let in. Screen share can be skipped, which ticks it as skipped.
         /// </summary>
         public static List<GuideStep> AwayGuide(bool on, bool inviteSent, bool waiting, bool joined, bool sharing, bool shareSkipped = false)
         {
@@ -219,7 +218,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             {
                 new GuideStep { Kind = StepKind.TurnOn, Title = "Turn on remote play (internet play)", DoneTitle = "Remote play is on", Done = on },
                 new GuideStep { Kind = StepKind.Share, Title = "Start screen share of the game window", DoneTitle = sharing ? "Screen share is on" : "Screen share skipped", Done = sharing || shareSkipped },
-                new GuideStep { Kind = StepKind.Invite, Title = "Send each player the watch link and PIN", DoneTitle = "Invite copied", Done = on && (inviteSent || waiting || joined), KeepOpen = on },
+                new GuideStep { Kind = StepKind.Invite, Title = "Send each player the watch link", DoneTitle = "Invite copied", Done = on && (inviteSent || waiting || joined), KeepOpen = on },
                 new GuideStep { Kind = StepKind.LetIn, Title = LetInTitle, DoneTitle = "Player let in", Done = on && joined && !waiting },
             };
             return Mark(g);
@@ -260,22 +259,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         /// "Here in the room": while internet play has a link, its join link (it works whatever Wi-Fi the phone is on),
         /// unless the host asked for the same-Wi-Fi one; else the same-Wi-Fi link; else why not.
         /// </summary>
-        public static RoomPlan Room(string home, bool homeOff, string player, string pin, bool wantHome)
+        public static RoomPlan Room(string home, bool homeOff, string player, bool wantHome)
         {
             var r = new RoomPlan();
-            string spaced = RemotePanelPresenter.SpacedPin(pin != null ? pin.Replace(" ", "") : null);
             if (player != null && (!wantHome || home == null))
             {
                 r.Qr = QrLink.Player;
                 r.Link = player;
-                r.Pin = spaced;
                 if (home != null) r.Swap = "Show the Same-Wi-Fi Link Instead";
             }
             else if (home != null)
             {
                 r.Qr = QrLink.Home;
                 r.Link = home;
-                r.Pin = player != null ? spaced : null; // while internet play is on, every new phone needs the PIN, at home too
                 if (player != null) r.Swap = "Show the Remote Play Link Instead";
             }
             else
@@ -286,23 +282,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 return r;
             }
             r.Steps.Add(ScanTitle);
-            if (r.Pin != null) r.Steps.Add(PinTitle);
             r.Steps.Add(LetInTitle);
             return r;
         }
 
-        /// <summary>Ready to paste anywhere: one sentence, the link, the PIN.</summary>
-        public static string InviteText(string link, string pin)
+        /// <summary>Ready to paste anywhere: what to do with it, then the link.</summary>
+        public static string InviteText(string link)
         {
-            if (string.IsNullOrEmpty(link)) return null;
-            string spaced = RemotePanelPresenter.SpacedPin(pin != null ? pin.Replace(" ", "") : null);
-            if (spaced == null) return "Join my Darkest Dungeon II co-op game (DD2 Couch Co-op+). Open this watch link on a computer or TV to see my game; to play, scan the controller QR code on that page with your phone.\n" + link;
-            return InviteLead + "\n" + link + "\nPIN: " + spaced;
+            return string.IsNullOrEmpty(link) ? null : InviteLead + "\n" + link;
         }
 
         /// <summary>
         /// The Online guide's "Invite copied" tick: only for an invite that really reached the clipboard, and only while
-        /// it is still the invite (a New PIN or a new link makes a new invite, which has not been copied yet).
+        /// it is still the invite (New Link makes a new invite, which has not been copied yet).
         /// </summary>
         public static bool InviteCopied(string copiedInvite, string inviteNow)
         {
@@ -315,7 +307,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             return "Could not copy " + (string.IsNullOrEmpty(what) ? "that" : what) + " to the clipboard" + (string.IsNullOrEmpty(errorName) ? "" : " (" + errorName + ")") + ". Try again.";
         }
 
-        /// <summary>What is being copied, for the message when a copy fails: the invite has a PIN line or the invite's opening words.</summary>
+        /// <summary>What is being copied, for the message when a copy fails: the invite is known by its opening words.</summary>
         public static string CopyWhat(string text)
         {
             if (text != null && text.StartsWith("Join my Darkest Dungeon II", System.StringComparison.Ordinal)) return "the invite";
@@ -330,12 +322,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         {
             long byLength = message == null ? 0 : message.Length * 60L + 2000L;
             return System.Math.Min(20000L, System.Math.Max(baseMs, byLength));
-        }
-
-        /// <summary>Under a name in "needs you now".</summary>
-        public static string PinCheck(string pin)
-        {
-            return string.IsNullOrEmpty(pin) ? null : "They should have typed PIN " + pin;
         }
 
         /// <summary>The sound, in plain words, for the F8 panel's screen share block.</summary>

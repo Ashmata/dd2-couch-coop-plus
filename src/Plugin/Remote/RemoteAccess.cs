@@ -8,9 +8,10 @@ using System.Threading.Tasks;
 
 namespace Dd2CouchCoopPlus.Plugin.Remote
 {
-    public enum RemoteMode { Auto, DirectOnly, TunnelOnly, Manual, Relay }
+    /// <summary>How one <see cref="RemoteAccess"/> connects: the router way (UPnP or NAT-PMP port mapping), the host's own port forward, or the relay.</summary>
+    public enum RemoteMode { DirectOnly, Manual, Relay }
     public enum RemotePhase { Off, Working, On, Failed }
-    public enum RemoteMethod { None, DirectUpnp, DirectNatPmp, Tunnel, Manual, Relay }
+    public enum RemoteMethod { None, DirectUpnp, DirectNatPmp, Manual, Relay }
     public enum Reachability { NotTested, Inconclusive, LooksReachable }
 
     /// <summary>Immutable snapshot for the host panel and the web server. Poll RemoteAccess.Status each frame if you like: it is a field read.</summary>
@@ -24,14 +25,12 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
         public string[] AllowedHosts = new string[0];
         /// <summary>Exact values the web server must accept in the Origin header. Empty unless On.</summary>
         public string[] AllowedOrigins = new string[0];
-        /// <summary>Link base without any secret, e.g. "http://93.184.216.34:26953/" or "https://name.trycloudflare.com/". The caller appends "#k=...". Null unless On.</summary>
+        /// <summary>Link base without any secret, e.g. "http://93.184.216.34:26953/" or "https://play.example.dev/r/room/". The caller appends "#k=...". Null unless On.</summary>
         public string BaseUrl;
         public string[] Warnings = new string[0];
         public Reachability Reachability;
         /// <summary>Port-forwarding steps: always present in Manual mode and when Failed ("other ways to connect").</summary>
         public InstructionSet Instructions;
-        public bool HelperMissing;
-        public bool HelperTampered;
         public string LanAddress;      // this PC's home-network IPv4, if known
         public int Port;               // local TCP port
         public string PublicAddress;   // detected public IPv4, if any
@@ -42,7 +41,7 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
     public sealed class RemoteAccessOptions
     {
         public int Port = 26953;
-        public RemoteMode Mode = RemoteMode.Auto;
+        public RemoteMode Mode = RemoteMode.Relay;
         /// <summary>Manual mode: public address or hostname typed by the host. Null = use the detected public address.</summary>
         public string ManualHost;
         /// <summary>Manual mode: forwarded external port. 0 = same as Port.</summary>
@@ -66,27 +65,22 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
         public const string WarnPlainHttp = "The direct link is not encrypted by the browser (no padlock). Controller messages are still sealed with the key in the link.";
         public const string WarnUnconfirmed = "Could not confirm that the port is reachable; ask your friend to try the link.";
         public const string WarnAddressUnchecked = "Could not double-check your public internet address.";
-        public const string WarnTunnelThirdParty = "The link goes through Cloudflare's free tunnel service and changes every time you switch remote play on.";
         /// <summary>Polls (half a second each) the relay line must be away before the warning shows.</summary>
         private const int RelayAwayPolls = 6;
         public const string WarnRelayAway = "The relay is not answering right now. Trying again by itself; the link stays the same.";
         public const string RelayShut = "The relay did not answer. Guests on your Wi-Fi can still join; try again later for friends elsewhere.";
-        public const string WarnTunnelUnchecked = "Could not test the link from here. If it does not open for your friend, wait a minute and try again.";
         public const string NoRelayAddress = "No relay address is set. Put one in \"Relay address\" in the settings file, or switch Auto Relay off.";
         /// <summary>{0} = the own port forward's port, {1} = the port the router way opened instead.</summary>
         public const string WarnSkippedOwnPort = "Port {0} is your own port forward, so the router opened port {1} for this way instead. Both links work.";
-        public const string WarnTunnelNotContained = "If the game crashes, the tunnel helper may keep running until you close it in Task Manager.";
 
         private static readonly Regex HostNameRx = new Regex(@"^(?=.{1,253}\z)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\z", RegexOptions.CultureInvariant);
 
         private readonly RemoteAccessOptions _o;
         private readonly PortMapper _mapper;
         private readonly PublicAddress _pub;
-        private readonly TunnelHelper _tunnel;
         private readonly INetworkInfo _net;
         private readonly Action<string> _log;
         private readonly Func<string, int, int, bool> _tcpProbe;
-        private readonly Func<string, CancellationToken, bool> _linkWorks;
         private readonly object _gate = new object();
         private volatile RemoteStatus _status;
         private CancellationTokenSource _cts;
@@ -94,36 +88,27 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
         private int _epoch;
         private EventHandler _exitHook;
 
-        public RemoteAccess(RemoteAccessOptions options, PortMapper mapper, PublicAddress publicAddress, TunnelHelper tunnel,
-            INetworkInfo net, Action<string> log, Func<string, int, int, bool> tcpProbe = null, Func<string, CancellationToken, bool> linkWorks = null)
+        public RemoteAccess(RemoteAccessOptions options, PortMapper mapper, PublicAddress publicAddress,
+            INetworkInfo net, Action<string> log, Func<string, int, int, bool> tcpProbe = null)
         {
             _o = options ?? new RemoteAccessOptions();
-            _mapper = mapper; _pub = publicAddress; _tunnel = tunnel; _net = net;
+            _mapper = mapper; _pub = publicAddress; _net = net;
             _log = log ?? (s => { });
             _tcpProbe = tcpProbe ?? DefaultTcpProbe;
-            _linkWorks = linkWorks ?? ((h, c) => true);
             _status = new RemoteStatus { Phase = RemotePhase.Off, Port = _o.Port, Step = "Remote play is off." };
         }
 
         /// <summary>Wires up the real network implementations.</summary>
-        /// <param name="pluginFolder">Folder containing the plugin DLL (the bundled helper lives in its "helper" subfolder).</param>
-        /// <param name="pinnedHelperSha256">Hash of the bundled helper set by the packaging step; null/empty = not configured.</param>
-        public static RemoteAccess CreateDefault(RemoteAccessOptions options, string pluginFolder, string explicitHelperPath,
-            string pinnedHelperSha256, Action<string> log)
+        public static RemoteAccess CreateDefault(RemoteAccessOptions options, Action<string> log)
         {
             options = options ?? new RemoteAccessOptions();
             var mapper = PortMapper.CreateDefault(new PortMapperOptions { Port = options.Port, AvoidExternalPort = options.AvoidExternalPort }, log);
             var pub = new PublicAddress(new PublicAddressOptions(), log);
-            var tunnel = TunnelHelper.CreateDefault(new TunnelOptions
-            {
-                LocalPort = options.Port, PluginFolder = pluginFolder, ExplicitHelperPath = explicitHelperPath, PinnedSha256 = pinnedHelperSha256
-            }, log);
-            return new RemoteAccess(options, mapper, pub, tunnel, new SystemNetworkInfo(), log, null, new LinkCheck(log).Wait);
+            return new RemoteAccess(options, mapper, pub, new SystemNetworkInfo(), log);
         }
 
         public RemoteAccessOptions Options { get { return _o; } }
         public RemoteStatus Status { get { return _status; } }
-        public TunnelHelper Tunnel { get { return _tunnel; } }
         public PortMapper Mapper { get { return _mapper; } }
 
         /// <summary>Switches remote play on using Options.Mode. Returns immediately; no-op if already started.</summary>
@@ -157,7 +142,7 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
             }
         }
 
-        /// <summary>Undoes everything: closes the router port, stops the helper, clears the allow-list. Idempotent; returns within about 3 seconds.</summary>
+        /// <summary>Undoes everything: closes the router port, ends the relay line, clears the allow-list. Idempotent; returns within about 3 seconds.</summary>
         public void Stop()
         {
             try
@@ -174,8 +159,7 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
                 if (cts != null) { try { cts.Cancel(); } catch { } }
                 try { _pub.Cancel(); } catch { }
                 var a = Task.Run(() => { try { _mapper.RemoveAll(); } catch { } });
-                var b = Task.Run(() => { try { _tunnel.Stop(); } catch { } });
-                try { Task.WaitAll(new Task[] { a, b }, 3200); } catch { }
+                try { a.Wait(3200); } catch { }
                 // Give the worker a moment to notice; it is a background thread and cannot keep the game alive.
                 try { if (worker != null && worker != Thread.CurrentThread) worker.Join(300); } catch { }
             }
@@ -295,99 +279,59 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
                 if (_o.Mode == RemoteMode.Manual) { RunManual(ct, epoch, lan); return; }
                 if (_o.Mode == RemoteMode.Relay) { RunRelay(ct, epoch, lan); return; }
 
-                if (_o.Mode == RemoteMode.Auto || _o.Mode == RemoteMode.DirectOnly)
+                // The router way: ask the router for a port (UPnP, then NAT-PMP) and check the address it reports.
+                Set(epoch, Base(RemotePhase.Working, "Asking your router to open a port…", lan, null));
+                var pubTask = Task.Run(() => _pub.DiscoverBlocking(ct));
+                var map = _mapper.MapBlocking(ct);
+                if (ct.IsCancellationRequested) return;
+                Set(epoch, Base(RemotePhase.Working, "Checking your internet address…", lan, null));
+                try { pubTask.Wait(ct); pub = pubTask.Result; } catch { }
+                if (ct.IsCancellationRequested) { _mapper.RemoveAll(); return; }
+
+                if (map.State == PortMapState.Mapped)
                 {
-                    Set(epoch, Base(RemotePhase.Working, "Asking your router to open a port…", lan, null));
-                    var pubTask = Task.Run(() => _pub.DiscoverBlocking(ct));
-                    var map = _mapper.MapBlocking(ct);
-                    if (ct.IsCancellationRequested) return;
-                    Set(epoch, Base(RemotePhase.Working, "Checking your internet address…", lan, null));
-                    try { pubTask.Wait(ct); pub = pubTask.Result; } catch { }
-                    if (ct.IsCancellationRequested) { _mapper.RemoveAll(); return; }
-
-                    if (map.State == PortMapState.Mapped)
+                    var agree = pub == null ? AddressAgreement.Unknown : pub.CompareWithRouter(map.ExternalIp);
+                    if (map.AddressClass == AddressClass.Public && agree != AddressAgreement.Mismatch)
                     {
-                        var agree = pub == null ? AddressAgreement.Unknown : pub.CompareWithRouter(map.ExternalIp);
-                        if (map.AddressClass == AddressClass.Public && agree != AddressAgreement.Mismatch)
-                        {
-                            string host = map.ExternalIp.ToString();
-                            var s = Base(RemotePhase.On, "Remote play is on (direct connection through your router).", lan, pub);
-                            s.Method = map.Method == PortMapMethod.NatPmp ? RemoteMethod.DirectNatPmp : RemoteMethod.DirectUpnp;
-                            s.PublicAddress = host;
-                            FillDirect(s, host, map.ExternalPort);
-                            var w = new List<string> { WarnHomeAddressVisible, WarnPlainHttp };
-                            if (agree == AddressAgreement.Unknown) w.Add(WarnAddressUnchecked);
-                            if (map.SkippedPort > 0) w.Add(string.Format(WarnSkippedOwnPort, map.SkippedPort, map.ExternalPort));
-                            Set(epoch, Base(RemotePhase.Working, "Checking that the port can be reached…", lan, pub));
-                            s.Reachability = Hairpin(host, map.ExternalPort, ct);
-                            if (s.Reachability != Reachability.LooksReachable) w.Add(WarnUnconfirmed);
-                            s.Warnings = w.ToArray();
-                            if (ct.IsCancellationRequested) { _mapper.RemoveAll(); return; }
-                            Set(epoch, s);
-                            Monitor(ct, epoch, s, lan, pub);
-                            return;
-                        }
-                        directReason = map.AddressClass == AddressClass.Public
-                            ? "Your router opened a port, but it is not the device facing the internet (its address does not match your public address)."
-                            : map.Explanation;
-                        Log("direct connection not usable: " + map.AddressClass + ", agreement " + agree + "; removing the mapping");
-                        _mapper.RemoveAll();
-                    }
-                    else directReason = map.Explanation;
-
-                    if (_o.Mode == RemoteMode.DirectOnly)
-                    {
-                        var f = Base(RemotePhase.Failed, directReason ?? "Your router would not open a port automatically.", lan, pub);
-                        f.Instructions = Instructions(lan, pub);
-                        f.Detail = map.Detail;
-                        Set(epoch, f);
+                        string host = map.ExternalIp.ToString();
+                        var s = Base(RemotePhase.On, "Remote play is on (direct connection through your router).", lan, pub);
+                        s.Method = map.Method == PortMapMethod.NatPmp ? RemoteMethod.DirectNatPmp : RemoteMethod.DirectUpnp;
+                        s.PublicAddress = host;
+                        FillDirect(s, host, map.ExternalPort);
+                        var w = new List<string> { WarnHomeAddressVisible, WarnPlainHttp };
+                        if (agree == AddressAgreement.Unknown) w.Add(WarnAddressUnchecked);
+                        if (map.SkippedPort > 0) w.Add(string.Format(WarnSkippedOwnPort, map.SkippedPort, map.ExternalPort));
+                        Set(epoch, Base(RemotePhase.Working, "Checking that the port can be reached…", lan, pub));
+                        s.Reachability = Hairpin(host, map.ExternalPort, ct);
+                        if (s.Reachability != Reachability.LooksReachable) w.Add(WarnUnconfirmed);
+                        s.Warnings = w.ToArray();
+                        if (ct.IsCancellationRequested) { _mapper.RemoveAll(); return; }
+                        Set(epoch, s);
+                        Monitor(ct, epoch, s, lan, pub);
                         return;
                     }
+                    directReason = map.AddressClass == AddressClass.Public
+                        ? "Your router opened a port, but it is not the device facing the internet (its address does not match your public address)."
+                        : map.Explanation;
+                    Log("direct connection not usable: " + map.AddressClass + ", agreement " + agree + "; removing the mapping");
+                    _mapper.RemoveAll();
                 }
+                else directReason = map.Explanation;
 
-                // Tunnel (Auto fallback or TunnelOnly)
-                if (ct.IsCancellationRequested) return;
-                Set(epoch, Base(RemotePhase.Working, "Starting the tunnel helper…", lan, pub));
-                var tr = _tunnel.RunBlocking(ct);
-                if (ct.IsCancellationRequested) { _tunnel.Stop(); return; }
-                if (tr.State == TunnelState.Running && TunnelHelper.IsValidHostname(tr.Hostname))
-                {
-                    // The helper says "connected" a few seconds before the address exists. A phone that asks too early gets a
-                    // dead page, and its network remembers that for a while: the link is shown only once it answers.
-                    Set(epoch, Base(RemotePhase.Working, "Testing the link…", lan, pub));
-                    bool works = _linkWorks(tr.Hostname, ct);
-                    if (ct.IsCancellationRequested) { _tunnel.Stop(); return; }
-                    var s = Base(RemotePhase.On, "Remote play is on (through the tunnel helper).", lan, pub);
-                    s.Method = RemoteMethod.Tunnel;
-                    s.AllowedHosts = new[] { tr.Hostname };
-                    s.AllowedOrigins = new[] { "https://" + tr.Hostname };
-                    s.BaseUrl = "https://" + tr.Hostname + "/";
-                    var w = new List<string> { WarnTunnelThirdParty };
-                    if (!works) w.Add(WarnTunnelUnchecked);
-                    if (tr.Containment != "job") w.Add(WarnTunnelNotContained);
-                    s.Warnings = w.ToArray();
-                    Set(epoch, s);
-                    Monitor(ct, epoch, s, lan, pub);
-                    return;
-                }
-                var fail = Base(RemotePhase.Failed, tr.Explanation ?? "The tunnel could not be started.", lan, pub);
-                if (directReason != null) fail.Step = directReason + " " + fail.Step;
-                fail.HelperMissing = tr.HelperMissing;
-                fail.HelperTampered = tr.HelperTampered;
-                fail.Detail = tr.Detail;
-                fail.Instructions = Instructions(lan, pub);
-                Set(epoch, fail);
+                var f = Base(RemotePhase.Failed, directReason ?? "Your router would not open a port automatically.", lan, pub);
+                f.Instructions = Instructions(lan, pub);
+                f.Detail = map.Detail;
+                Set(epoch, f);
             }
             catch (Exception e)
             {
                 Log("remote access error: " + e.GetType().Name + " " + e.Message);
                 try { _mapper.RemoveAll(); } catch { }
-                try { _tunnel.Stop(); } catch { }
                 Set(epoch, new RemoteStatus { Phase = RemotePhase.Failed, Port = _o.Port, Step = "Remote play ran into a problem and was switched off.", Detail = e.GetType().Name });
             }
         }
 
-        /// <summary>The mod calls the relay and stays on the line. Nothing on the router changes and no helper runs.</summary>
+        /// <summary>The mod calls the relay and stays on the line. Nothing on the router changes.</summary>
         private void RunRelay(CancellationToken ct, int epoch, LocalInterface lan)
         {
             Set(epoch, Base(RemotePhase.Working, "Connecting to the relay…", lan, null));
@@ -449,7 +393,7 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
             {
                 var f = Base(RemotePhase.Failed, typed
                     ? "That address does not look right. Type only the address or name, for example 93.184.216.34."
-                    : "Could not find your public internet address. Type it in under Players & Settings, \"Remote Play: How It Connects\".", lan, pub);
+                    : "Could not find your public internet address. Type it in under Players & Settings, \"Remote Play: How It Connects\", \"Advanced\".", lan, pub);
                 f.Method = RemoteMethod.Manual;
                 f.Instructions = Instructions(lan, pub);
                 Set(epoch, f);
@@ -467,23 +411,15 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
             Set(epoch, s);
         }
 
-        /// <summary>While On: keep the router lease renewed and notice a lost mapping or a dead helper.</summary>
+        /// <summary>While On through the router: keep the lease renewed and notice a lost mapping.</summary>
         private void Monitor(CancellationToken ct, int epoch, RemoteStatus on, LocalInterface lan, PublicAddressResult pub)
         {
             while (!ct.WaitHandle.WaitOne(1000))
             {
                 string lost = null, detail = null;
-                if (on.Method == RemoteMethod.Tunnel)
-                {
-                    var t = _tunnel.Result;
-                    if (t.State != TunnelState.Running) { lost = t.Explanation ?? "The tunnel helper stopped unexpectedly."; detail = t.Detail; }
-                }
-                else
-                {
-                    _mapper.Tick();
-                    var m = _mapper.Result;
-                    if (m.State != PortMapState.Mapped) { lost = m.Explanation ?? "Your router stopped keeping the port open."; detail = m.Detail; }
-                }
+                _mapper.Tick();
+                var m = _mapper.Result;
+                if (m.State != PortMapState.Mapped) { lost = m.Explanation ?? "Your router stopped keeping the port open."; detail = m.Detail; }
                 if (lost == null) continue;
                 if (ct.IsCancellationRequested) return;
                 var f = Base(RemotePhase.Failed, lost + " Switch remote play on again to retry.", lan, pub);

@@ -167,6 +167,43 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
+        public void Unlocking_one_thing_after_another_needs_no_second_hold_while_the_reward_card_closes()
+        {
+            Open("altar");
+            _game.Candles = 9;
+            _game.BuyShows = 2;
+            Assert.Contains("Unlocked", Ask(2, "buy", "id", "w1", "entry", "table:t0", "cost", "2"));
+            // The first reward card is still up: the next two holds are kept, not refused.
+            string kept = _feed.Handle(2, new Dictionary<string, string> { ["verb"] = "buy", ["id"] = "w2", ["entry"] = "table:t1", ["cost"] = "2" }, null);
+            Assert.Contains("\"ok\":true", kept);
+            Assert.Contains(CampFeed.Queued, kept);
+            Assert.Contains(CampFeed.Queued, _feed.Handle(3, new Dictionary<string, string> { ["verb"] = "buy", ["id"] = "w3", ["entry"] = "table:t2", ["cost"] = "2" }, null));
+            Assert.Equal(1, _game.Calls.Count(x => x.StartsWith("buy ")));
+            var notes = new List<KeyValuePair<int, string>>();
+            for (int i = 0; i < 12; i++) { Step(); notes.AddRange(_feed.LateNotes()); }
+            Assert.Equal(new[] { "buy table:t0 2", "buy table:t1 2", "buy table:t2 2" }, _game.Calls.Where(x => x.StartsWith("buy ")).ToArray());   // in the order they were held
+            Assert.Equal(new[] { 2, 3 }, notes.Select(n => n.Key).ToArray());                                  // each player hears about their own, once
+            Assert.All(notes, n => Assert.Contains("Unlocked", n.Value));
+            Assert.Equal(3, _game.Candles);
+            Assert.Empty(_feed.LateNotes());
+        }
+
+        [Fact]
+        public void A_kept_purchase_gives_up_with_the_reason_when_the_reward_card_never_closes()
+        {
+            Open("altar");
+            _game.Reward = 100000;
+            Assert.Contains(CampFeed.Queued, Ask(2, "buy", "id", "n1", "entry", "table:t0", "cost", "2"));
+            var notes = new List<KeyValuePair<int, string>>();
+            for (int i = 0; i < 8; i++) { Step(); notes.AddRange(_feed.LateNotes()); }
+            Assert.Single(notes);
+            Assert.Contains("\"ok\":false", notes[0].Value);
+            Assert.Equal(5, _game.Candles);
+            Step();
+            Assert.Empty(_feed.LateNotes());                    // and it is not tried again
+        }
+
+        [Fact]
         public void One_press_never_spends_twice_and_the_host_can_turn_spending_off()
         {
             Open("altar");

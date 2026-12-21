@@ -125,9 +125,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             PlainStep(3, steps[2]);
             if (on)
             {
-                string link = _frame.WatchUrl ?? _frame.RemoteUrl, invite = HostFlow.InviteText(link, r.Pin);
-                GUILayout.Label("PIN  " + (r.Pin ?? "none"), _banner);
-                if (invite != null && GUILayout.Button(_frame.CopiedText == invite ? "Invite copied" : "Copy invite (watch link + PIN)", _button))
+                string link = _frame.WatchUrl ?? _frame.RemoteUrl, invite = HostFlow.InviteText(link);
+                if (invite != null && GUILayout.Button(_frame.CopiedText == invite ? "Invite copied" : "Copy invite (watch link)", _button))
                     _uiActions.Add(() => CopyToClipboard(invite));
                 if (!string.IsNullOrEmpty(r.ShownNote)) GUILayout.Label(r.ShownNote, _small);
                 if (!string.IsNullOrEmpty(r.Alert)) GUILayout.Label(r.Alert, _title);
@@ -137,9 +136,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (on)
             {
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("New PIN", _button, GUILayout.Width(90f))) _uiActions.Add(NewPin);
+                if (GUILayout.Button("New link", _button, GUILayout.Width(90f))) _uiActions.Add(NewLink);
                 if (GUILayout.Button("Stop remote play", _button, GUILayout.Width(150f))) _uiActions.Add(() => { RememberAuto(false); StopRemote(); });
                 GUILayout.EndHorizontal();
+                GUILayout.Label("New link: " + HostFlow.NewLinkAbout, _small);
             }
         }
 
@@ -188,7 +188,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
         private bool _plainHostAnyway;
 
-        /// <summary>"2. Send each player the watch link and PIN", with "(done)" or "(now)" after it.</summary>
+        /// <summary>"3. Send each player the watch link", with "(done)" or "(now)" after it.</summary>
         private void PlainStep(int n, GuideStep s)
         {
             GUILayout.Label(n + ". " + (s.Done ? s.DoneTitle + "  (done)" : s.Title + (s.Current ? "  (now)" : "")), s.Current ? _title : _label);
@@ -233,7 +233,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 GUILayout.EndHorizontal();
             }
             RemotePanelModel remote = _frame.Remote;
-            string pinCheck = remote != null && remote.State == RemotePanelState.On ? HostFlow.PinCheck(remote.Pin) : null;
             foreach (var pending in p.Pending)
             {
                 int id = pending.Id;
@@ -243,7 +242,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                         if (d != null && d.Id == id) { where = d; break; }
                 if (where != null && where.HostClaim)
                 {
-                    // The HOST CONTROLLER QR (Coop/Hub/HostClaim.cs): no PIN, one confirm.
+                    // The HOST CONTROLLER QR (Coop/Hub/HostClaim.cs): one confirm.
                     GUILayout.Label(HostFlow.ClaimAsk(where.Device), _title);
                     GUILayout.Label("It scanned the host controller QR. Came in over " + RemotePanelPresenter.WhereText(where.How, where.From), _small);
                     GUILayout.BeginHorizontal();
@@ -254,7 +253,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     continue;
                 }
                 GUILayout.Label(pending.Name + (pending.Watch ? " wants to watch" : " wants to join"), _title);
-                if (!pending.Watch && pinCheck != null) GUILayout.Label(pinCheck, _label);
                 if (where != null) GUILayout.Label("Came in over " + RemotePanelPresenter.WhereText(where.How, where.From), _small);
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button("Let Them In", _button))
@@ -313,7 +311,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (_plainWay == JoinWay.Away) DrawPlainAway(remote, p);
             else if (_plainWay == JoinWay.Room)
             {
-                RoomPlan room = HostFlow.Room(_home ? _frame.Url : null, !_home, _frame.RemoteUrl, remote == null ? null : remote.Pin, false);
+                RoomPlan room = HostFlow.Room(_home ? _frame.Url : null, !_home, _frame.RemoteUrl, false);
                 if (room.Problem != null)
                 {
                     GUILayout.Label(room.Problem, _small);
@@ -331,16 +329,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     else GUILayout.Label(_frame.QrNote ?? room.Link, _small);
                     if (room.Qr == QrLink.Home) GUILayout.Label(HostFlow.LocalNetworkTip, _label);
                     var guide = HostFlow.RoomGuide(room, p.Pending.Count > 0);
-                    for (int i = 0; i < guide.Count; i++)
-                    {
-                        PlainStep(i + 1, guide[i]);
-                        if (guide[i].Kind == StepKind.Pin && room.Pin != null) GUILayout.Label("PIN  " + room.Pin, _banner);
-                    }
+                    for (int i = 0; i < guide.Count; i++) PlainStep(i + 1, guide[i]);
                     GUILayout.BeginHorizontal();
                     string url = room.Link;
                     if (GUILayout.Button(_frame.CopiedText == url ? "Copied" : "Copy the join link", _button)) _uiActions.Add(() => CopyToClipboard(url));
                     if (room.Qr == QrLink.Home && _frame.UrlCount > 1 && GUILayout.Button("Try another address", _button)) _uiActions.Add(NextAddress);
+                    if (GUILayout.Button("New link", _button)) _uiActions.Add(NewLink);
                     GUILayout.EndHorizontal();
+                    GUILayout.Label("New link: " + HostFlow.NewLinkAbout, _small);
                 }
             }
 
@@ -402,17 +398,28 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (remote != null && remote.Available)
             {
                 // Emergencies only: how remote play connects (the themed panel explains each way under Players & Settings).
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Remote play way: " + remote.ModeLabel, _button)) _uiActions.Add(() => StepRemoteMode(1));
-                if (GUILayout.Button(remote.RouteOn ? "Turn this way off" : "Turn this way on", _button, GUILayout.Width(150f))) _uiActions.Add(ToggleRoute);
-                GUILayout.EndHorizontal();
-                if (!string.IsNullOrEmpty(remote.RouteState)) GUILayout.Label(remote.RouteState, _small);
+                // Auto Relay has its switch here. A direct way (router, own port forward) is turned on only on the themed
+                // panel, under "Advanced", or in the settings file; one that is on is named here and can be turned off.
+                PlainWay(remote.Relay, RemoteRoute.Relay, true);
+                PlainWay(remote.Router, RemoteRoute.Router, false);
+                PlainWay(remote.OwnPort, RemoteRoute.OwnPort, false);
+                if (remote.ShownChoice && GUILayout.Button(RemotePanelPresenter.ShownTitle + ": " + remote.ShownLabel, _button)) _uiActions.Add(() => StepShownRoute(1));
             }
             if (_frame.RemoteOn) GUILayout.Label(RemotePanelPresenter.MarkerText, _tag);
             GUILayout.Label(p.Status ?? "", _label);
             if (_frame.Flash != null) GUILayout.Label(_frame.Flash, _title);
 
             EndPlainPanel();
+        }
+
+        /// <summary>One connection way on the plain panel: its state and its switch. <paramref name="mayTurnOn"/> false = shown only while it is on.</summary>
+        private void PlainWay(RemotePanelWay w, RemoteRoute route, bool mayTurnOn)
+        {
+            if (w == null || !w.On && !mayTurnOn) return;
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(w.Label + ": " + w.State, _small);
+            if (GUILayout.Button(w.On ? "Turn off" : "Turn on", _button, GUILayout.Width(90f))) _uiActions.Add(() => ToggleRoute(route));
+            GUILayout.EndHorizontal();
         }
 
         private void Flash(string message)
@@ -430,8 +437,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (_qrTex != null) { Destroy(_qrTex); _qrTex = null; }
             try
             {
-                // A code holds QrMatrix.MaxBytes (213) bytes. Home links are about 70 and the longest tunnel link is 136
-                // ("https://" + a 63-letter name + ".trycloudflare.com" + "/#k=" + 43; see tests/Bridge/RemotePanelTests.cs).
+                // A code holds QrMatrix.MaxBytes (213) bytes. Home links are about 70 and a relay link about 100
+                // (see tests/Bridge/RemotePanelTests.cs).
                 // Only a very long typed name of the host's own can be too much: the panel then says so and Copy link still works.
                 bool[,] modules;
                 if (!QrMatrix.TryEncode(url, out modules) || modules == null)

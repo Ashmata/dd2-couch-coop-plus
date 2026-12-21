@@ -38,7 +38,7 @@ def run(t):
     h = log()["hellos"]
     check("exactly one hello, with the name", len(h) == 1 and h[0]["name"] == "Quinn" and h[0]["token"] == "", h)
     check("v3: the hello was sealed and carried the host's connection id; nothing failed to open",
-          h[0]["wire"] == "v3" and h[0].get("peer_ok") is True and h[0]["pin"] is None and log()["sealed_errors"] == [], h)
+          h[0]["wire"] == "v3" and h[0].get("peer_ok") is True and h[0]["extra"] == [] and log()["sealed_errors"] == [], h)
     check("footer shows 'Private link' (and not 'Secure page' on plain http)",
           cdp.js("!document.getElementById('lock').hidden && document.getElementById('lockText').textContent") == "Private link")
     dl = cdp.js("__t.dlog()")
@@ -54,8 +54,19 @@ def run(t):
     check("four skill buttons, move is tagged", cdp.js("__t.q('button[data-skill]').length") == 4
           and "MOVE" in cdp.js("__t.skill('Move').innerText").upper())
     metrics("my turn, skill list")
+    # New players do not know a skill needs a hold (play test 2026-12-11): one short note on the first turn, then a small caption.
+    check("first fight turn: a short note says to press and hold, with a plain 'Got it'",
+          cdp.js("(n => !!n && n.innerText.includes('Press and hold a skill to choose it. A tap only shows what it does.') && !document.getElementById('holdcap'))(document.getElementById('holdhint'))")
+          and cdp.js("!!document.getElementById('holdok')") and not cdp.js("localStorage.getItem('dd2ss.holdhint')"), cdp.js("__t.text()")[:200])
+    shot("controller-phone-hold-hint.png")
+    cdp.js("document.getElementById('holdok').click()")
+    check("'Got it' closes the note for good (this page load and this device); a small 'Hold to choose' stays",
+          until("!document.getElementById('holdhint') && (document.getElementById('holdcap') || {}).textContent === 'Hold to choose'")
+          and cdp.js("localStorage.getItem('dd2ss.holdhint')") == "1" and not cdp.js("sessionStorage.getItem('dd2ss.holdhint')"), cdp.js("__t.text()")[:200])
     v = ctl()["turn"]["v"]
     cdp.js("__t.skill('Wicked Slice').click()")
+    check("my chosen skill: thick outline in my colour and a tick (a cue that needs no colour); no tick on the others",
+          cdp.js("(() => { const b = __t.skill('Wicked Slice'), c = getComputedStyle(b); return b.classList.contains('sel') && /^s\\d$/.test(b.className.split(' ').find(x => /^s\\d$/.test(x)) || '') && !!b.querySelector('.tick') && parseFloat(c.borderTopWidth) >= 3 && __t.q('#skills .tick').length === 1; })()"), cdp.js("__t.one('#skills').innerHTML")[:300])
     check("skill picked -> only its legal targets are enabled", cdp.js("__t.legal()") == [279, 280], cdp.js("__t.legal()"))
     check("battlefield order: heroes rank 4..1, enemies rank 1..4",
           cdp.js("__t.names('#allies')") == ["Sister Maud", "Odile", "Vann", "Garrick"]
@@ -162,7 +173,10 @@ def run(t):
     check("Auto-Focus: the acting hero's picture and attacks show", len(tile) >= 1 and cdp.js("__t.one('#unit').innerText.includes('Garrick') && __t.one('#skills').children.length === 7"), tile)
     foe = cdp.js("+__t.one('#foes [data-unit]').getAttribute('data-unit')")
     ctl(tell=json.dumps({"type": "at", "marks": [{"seat": 1, "name": "skill:" + tile[0]}], "rooms": [], "picked": ""}))
-    check("... what they point at is picked out, with who it can reach", until("!!__t.one('#skills .skill.sel') && !!__t.one('#focusabout') && __t.q('#field .reach').length > 0"), cdp.js("__t.text()"))
+    check("... a partner's skill carries their number on a badge and a bar in their colour, and no tick (not mine)",
+          until("(b => !!b && b.getAttribute('data-ptn') === '1' && /seat1/.test(b.style.getPropertyValue('--pc')) && !b.querySelector('.tick') && getComputedStyle(b, '::before').content !== 'none' && getComputedStyle(b, '::after').content.includes('1'))(__t.one('#skills .skill.follow'))"),
+          cdp.js("__t.one('#skills').innerHTML")[:300])
+    check("... what they point at is picked out, with who it can reach", until("!!__t.one('#skills .skill.follow') && !__t.one('#skills .skill.sel') && !!__t.one('#focusabout') && __t.q('#field .reach').length > 0"), cdp.js("__t.text()"))
     ctl(tell=json.dumps({"type": "at", "marks": [{"seat": 1, "name": "unit:%d" % foe}], "rooms": [], "picked": tile[0]}))
     check("... then their target", until("!!__t.one('#field .aim') && __t.one('#focusabout').innerText.includes(' on ')"), cdp.js("__t.text()"))
     shot("controller-phone-follow.png")
@@ -171,8 +185,20 @@ def run(t):
         check("... reading another of their moves while following: that one is picked out, theirs is only marked (one highlight)",
               until("JSON.stringify(__t.q('#skills .skill.sel').map(b => b.getAttribute('data-off'))) === %s" % json.dumps(json.dumps([tile[1]])).replace(" ", ""))
               and cdp.js("__t.q('#skills .skill.follow').map(b => b.getAttribute('data-off'))") == [tile[0]], cdp.js("__t.q('#skills .skill').map(b => b.className)"))
+        # Reading is local (play test 2026-12-11): a partner highlighting another skill only moves their marker.
+        read_before = cdp.js("(__t.one('#offabout') || {}).innerText || ''")
+        others = cdp.js("__t.q('#skills [data-off]').map(b => b.getAttribute('data-off'))")
+        third = next((x for x in others if x not in tile[:2]), tile[0])
+        ctl(tell=json.dumps({"type": "at", "marks": [{"seat": 1, "name": "skill:" + third}], "rooms": [], "picked": ""}))
+        time.sleep(0.9)
+        check("partner picks another skill while I read mine: my card and my selection stay, only their marker moves",
+              read_before.strip() != "" and cdp.js("(__t.one('#offabout') || {}).innerText || ''") == read_before
+              and cdp.js("__t.q('#skills .skill.sel').map(b => b.getAttribute('data-off'))") == [tile[1]]
+              and cdp.js("__t.q('#skills .skill.follow').map(b => b.getAttribute('data-off'))") == [third]
+              and cdp.js("!!__t.one('#skills .skill.sel .tick') && !__t.one('#skills .skill.follow .tick')"), [read_before, cdp.js("__t.q('#skills .skill').map(b => b.className)")])
         cdp.js("__t.one('#skills [data-off=\"%s\"]').click()" % tile[1])
-        check("... and a second tap on it gives the highlight back to their pick", until("JSON.stringify(__t.q('#skills .skill.sel').map(b => b.getAttribute('data-off'))) === %s" % json.dumps(json.dumps([tile[0]])).replace(" ", "")))
+        tile[0] = third
+        check("... and a second tap on it gives the highlight back to their pick", until("JSON.stringify(__t.q('#skills .skill.follow').map(b => b.getAttribute('data-off'))) === %s && !__t.one('#skills .skill.sel')" % json.dumps(json.dumps([tile[0]])).replace(" ", "")))
     cdp.js("__t.one('#menuBtn').click()")
     time.sleep(0.4)
     shot("controller-phone-settings.png")

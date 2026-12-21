@@ -41,10 +41,12 @@ string remote = hub.BuildJoinUrl(remoteStatus.BaseUrl);                      // 
 
 - Use the result for `_urls`, the QR texture, the Copy link button and `RemotePanelModel.Link`. Remove both `"/?t=" + _session.SessionToken` concatenations.
 - The link is the secret. Log it only where the token link is logged today (the `open http://...` lines at startup), or better, log `hub.KeyId` (safe, 11 characters) and stop logging full links. Never log `hub.KeyText` on its own.
-- The link is about 14 characters longer than the old one. Check the QR still encodes (`QrMatrix.TryEncode`) for the longest case, a tunnel address (relay links are shorter).
+- The link is about 14 characters longer than the old one. Check the QR still encodes (`QrMatrix.TryEncode`) for the longest case the mod makes by itself (a relay link, about 100 characters; the Cloudflare tunnel, whose links were longer, was removed for 1.0.2).
 - `hub.RotateKey()` makes a new key: every earlier link and QR stops working, sealed connections get `bye` and are closed, seats and device tokens survive (a player who opens the new link is back in the seat with no new Accept). Rebuild `_urls` and the QR afterwards. Suggested use: a "New link" button, and when remote play is switched **off** after having been on (the link was outside the house). Not needed on switching on.
 
-## 3. Remote play: allow-list and PIN
+## 3. Remote play: allow-list
+
+PIN removed 2026-12-15 (Ashmata): this section used to set a 6-digit PIN before the remote link was shown. The hub no longer has one; a new device needs the link and the host's Accept.
 
 Poll `remote.Status` in `Update` (it is an immutable snapshot). Whenever the reference changes:
 
@@ -54,18 +56,11 @@ if (!ReferenceEquals(s, _lastRemoteStatus))
 {
     _lastRemoteStatus = s;
     _server.SetRemoteAllowList(s.AllowedHosts, s.AllowedOrigins);   // both empty unless Phase == On, so this also clears
-    bool wanted = s.Phase == RemotePhase.Working || s.Phase == RemotePhase.On;   // PIN first, link second
-    if (wanted && !_hub.PinRequired) _hub.SetPin(CoopHub.GeneratePin());
-    if (!wanted && !_localPinSetting) _hub.SetPin(null);
     // rebuild the remote link: s.Phase == RemotePhase.On ? _hub.BuildJoinUrl(s.BaseUrl) : null
 }
 ```
 
 - `SetRemoteAllowList` is thread-safe and replaces the whole list; `ClearRemoteAllowList()` is the same as passing empty lists. Call it from `StopAll` too.
-- PIN rule from the design: required while remote play is on; optional for local-only play (a setting, default off). The PIN must be on **before** the remote link is shown, hence `Working` in the snippet.
-- Show `hub.Pin` on the host panel only. Never send it anywhere.
-- `hub.JoinsPausedSeconds` > 0: show "Too many wrong PINs. New players can join again in N s." Seated players are not affected.
-- `SetPin` with a different PIN restarts the wrong-PIN counting and ends a pause. `SetPin` returns false (and changes nothing) for anything but six digits, `null` or `""`.
 - `remote.Stop()` from `OnApplicationQuit` and `OnDestroy`, as `docs/remote-library.md` says.
 
 ## 4. Accept prompt and connected devices
@@ -77,9 +72,9 @@ List<PendingDetail> waiting = hub.GetPendingDetails();   // Id, Name, How, From;
 List<SeatDetail> seats = hub.GetSeatDetails();           // Seat, Name, IsHost, Connected, How, From, CanKick
 ```
 
-- `How` is one of `this PC`, `home network`, `internet (direct)`, `internet (router)`, `internet (own port forward)`, `internet (relay)`, `internet (tunnel)`, `unknown` (`unknown` only for version 1 connections wired the old way).
-- `From` is the whole address on the home network (`192.168.1.50`), the first half for internet addresses (`203.0.x.x`, `2001:db8:x:x`), `this PC`, `address not reported` (tunnel that named nobody), or `""`.
-- Suggested Accept row: **Quinn** wants to join · internet (relay) · 198.51.x.x  [Accept] [Refuse]. For `internet (relay)` and `internet (tunnel)` the address is what the relay or tunnel reported; treat it as a hint, the PIN and the host knowing who they invited are the real check.
+- `How` is one of `this PC`, `home network`, `internet (direct)`, `internet (router)`, `internet (own port forward)`, `internet (relay)`, `internet (proxy)`, `unknown` (`unknown` only for version 1 connections wired the old way).
+- `From` is the whole address on the home network (`192.168.1.50`), the first half for internet addresses (`203.0.x.x`, `2001:db8:x:x`), `this PC`, `address not reported` (a relay or proxy line that named nobody), or `""`.
+- Suggested Accept row: **Quinn** wants to join · internet (relay) · 198.51.x.x  [Accept] [Refuse]. For `internet (relay)` and `internet (proxy)` the address is what the relay (or a reverse proxy of the host's own on this PC) reported; treat it as a hint; the host knowing who they invited is the real check.
 - Accept / Refuse stay `hub.ApprovePending(id)` / `hub.RejectPending(id)`.
 - If the panel model should carry these instead, add `How` and `From` to `PanelPending` in `Contracts.cs` and fill them in `CoopHub.Derive()` from `GetPendingDetails()`; nothing else depends on the separate methods.
 
@@ -87,7 +82,7 @@ Kick (queue it with the other panel button presses so it runs in `Update`, not w
 
 ```csharp
 hub.KickSeat(seat);                 // device gets "bye" and is closed; seat shows Away; the device MAY come back with its token
-hub.KickSeat(seat, forget: true);   // its token is no longer honoured: PIN + Accept again
+hub.KickSeat(seat, forget: true);   // its token is no longer honoured: Accept again
 ```
 
 - Returns false for the host seat and for a seat that does not exist.
@@ -107,7 +102,7 @@ tools/build.sh                                   # 0 errors, and the CS0618 warn
 "$DOTNET" run --project "$(wslpath -w tools/webhost-harness/WebHostHarness.csproj)" -- --selftest
 ```
 
-Then, in the game (needs the page that speaks version 3): the QR opens the page and the page connects; an old `?t=` link shows the page but cannot connect; the PIN appears when remote play is switched on; Accept shows where the device is coming from; Disconnect drops a phone and it can return.
+Then, in the game (needs the page that speaks version 3): the QR opens the page and the page connects; an old `?t=` link shows the page but cannot connect; Accept shows where the device is coming from; Disconnect drops a phone and it can return.
 
 Once nothing uses version 1 any more: `AllowLegacyToken`, `LegacyTokenAllowed`, the obsolete `MiniServer` constructor, `CoopHub.NetConnected(int)` and the `_session.SessionToken` argument in `Hello` can be removed in a later tidy-up. `ExperimentSession.cs` / `WebHost.cs` (the old connection experiment, used by the harness) still use them.
 

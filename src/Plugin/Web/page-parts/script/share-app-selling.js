@@ -33,9 +33,14 @@
   const tvPip = tvPipOk ? btn({ id: 'tvPip', class: 'tvwide', click: () => tvPictureInPicture() }, 'Pop out') : null;
   const tvStopBtn = btn({ id: 'tvStop', click: () => tvStop() }, 'Stop');
   // Watch page only: a small line with what really arrives (resolution, frame rate, bitrate), on and off, remembered.
-  const tvStatsLine = h('p', { class: 'stats', id: 'tvStats', 'aria-live': 'off' });
+  // The readout is plain lines (what arrives, loss/jitter/delay, the browser), refreshed every 10 s with "updated N s ago",
+  // and a Copy button puts the same text on the clipboard for a bug report. Nothing in it names an address or a key.
+  const tvStatsText = h('span', { id: 'tvStatsText' });
+  const tvStatsAge = h('span', { id: 'tvStatsAge', class: 'age' });
+  const tvStatsCopy = btn({ id: 'tvStatsCopy', click: () => tvStatsCopyNow() }, 'Copy');
+  const tvStatsLine = h('p', { class: 'stats', id: 'tvStats', 'aria-live': 'off' }, tvStatsText, tvStatsAge, tvStatsCopy);
   const tvStatsBtn = WATCH ? btn({ id: 'tvStatsBtn', 'aria-pressed': tv.stats ? 'true' : 'false', click: () => {
-    tv.stats = !tv.stats; tvKeep(); tvStatsBtn.setAttribute('aria-pressed', tv.stats ? 'true' : 'false'); tvStatsLine.hidden = !tv.stats; tvStatsTick(); } }, 'Stats') : null;
+    tv.stats = !tv.stats; tvKeep(); tvStatsBtn.setAttribute('aria-pressed', tv.stats ? 'true' : 'false'); tvStatsLine.hidden = !tv.stats; tvStatsStart(); } }, 'Stats') : null;
   tvStatsLine.hidden = !tv.stats;
   const tvBox = h('div', { class: 'tvbox', id: 'tvbox' }, h('div', { class: 'pic' }, tvVideo, tvTap, tvAgain, tvSay),
     h('div', { class: 'ctl' }, WATCH ? null : tvSize, WATCH ? null : tvSide, tvFull, tvPip, tvMute, tvVol, tvStatsBtn, WATCH ? null : tvStopBtn), WATCH ? tvStatsLine : null);
@@ -82,7 +87,13 @@
     tvMute.setAttribute('aria-pressed', tv.muted ? 'true' : 'false');
     tvTap.hidden = !tv.needTap || !tv.playing;
     tvAgain.hidden = !(WATCH && tv.held && tv.share.on);
+    // The Full screen button says what a press does now (also after Esc or the browser leaves full screen by itself).
+    const fs = tvIsFull(), fsWords = fs ? 'Exit full screen' : 'Full screen';
+    if (tvFull.textContent !== fsWords) tvFull.textContent = fsWords;
+    tvFull.setAttribute('aria-label', fsWords);
   }
+  // Esc, the browser's own exit and our own button all end up here (Safari's older name too).
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => tvApply()));
   function tvSet(text, bad) { tv.say = text || ''; tv.bad = !!bad; tvSay.textContent = tv.say; tvSay.className = 'say' + (tv.bad ? ' bad' : ''); }
   // Plays with sound where the browser allows it; otherwise muted, with "Tap for sound" on the picture.
   function tvPlay() {
@@ -116,7 +127,7 @@
   function tvClose() {
     clearTimeout(tv.timer); tv.timer = 0;
     if (tv.pc) { try { tv.pc.close(); } catch (e) {} }
-    tv.pc = null; tv.w = 0; tv.playing = false; tv.asked = false;
+    tv.pc = null; tv.w = 0; tv.playing = false; tv.asked = false; tvPrev = null;
     tvVideo.srcObject = null;
     tvApply();
   }
@@ -190,7 +201,7 @@
       pc.onconnectionstatechange = () => {
         if (tv.pc !== pc) return;
         const st = pc.connectionState;
-        if (st === 'connected') { clearTimeout(tv.timer); tvSet(''); dbg('screen share: video connected'); tvSent = null; tvView(true); }
+        if (st === 'connected') { clearTimeout(tv.timer); tvSet(''); dbg('screen share: video connected'); tvSent = null; tvView(true); if (WATCH && tv.stats) tvStatsStart(); }
         else if (st === 'failed') tvBlocked();
       };
       clearTimeout(tv.timer);
@@ -286,10 +297,16 @@
     // ms: this side's share of the delay (jitter buffer + decoding), so the host's page can show the whole delay.
     const ms = tv.lat ? Math.min(60000, Math.round(tv.lat.buf + tv.lat.dec)) : -1;
     if (s && s.show !== 0 && Math.abs(vw - s.vw) <= s.vw * 0.08 && Math.abs(vh - s.vh) <= s.vh * 0.08 &&
-      (ms < 0 || (Math.abs(ms - s.ms) < 15 && Date.now() - s.at < 10000))) return;
+      (ms < 0 || (Math.abs(ms - s.ms) < 15 && Math.abs((tv.lat ? tv.lat.fps : -1) - (s.fps == null ? -1 : s.fps)) < 4 && Date.now() - s.at < 10000))) return;
     const m = { type: 'rtc', w: tv.w, kind: 'view', vw: Math.min(8192, vw), vh: Math.min(8192, vh), show: 1 };
     if (ms >= 0) m.ms = ms;
-    if (send(m) !== false) tvSent = { w: tv.w, vw, vh, ms, at: Date.now(), show: 1 };
+    if (tv.lat) {        // what this browser decodes, for the host's game log (the hub checks and forwards each field)
+      m.fps = Math.max(0, Math.min(1000, tv.lat.fps)); m.drop = Math.min(1000000, tv.lat.drop); m.ua = tvBrowser; m.mob = tvMobile ? 1 : 0;
+      if (tv.lat.dec_) m.dec = tv.lat.dec_;
+      if (tv.lat.dhw >= 0) m.dhw = tv.lat.dhw;
+      if (tv.lat.dimpl) m.dimpl = tv.lat.dimpl;
+    }
+    if (send(m) !== false) tvSent = { w: tv.w, vw, vh, ms, at: Date.now(), show: 1, fps: tv.lat ? tv.lat.fps : -1 };
   }
   document.addEventListener('visibilitychange', () => tvView(true));
   // Every 2 s while watching: the delay this side adds (jitter buffer and decoding, per frame, over the last 2 s).
@@ -299,38 +316,95 @@
     if (!pc || pc.connectionState !== 'connected') { tvLatPrev = null; tv.lat = null; return; }
     let r; try { r = await pc.getStats(); } catch (e) { return; }
     let inb = null, pair = null, tr = null;
-    r.forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'video') inb = x; else if (x.type === 'transport') tr = x; });
+    const codecs = new Map();
+    r.forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'video') inb = x; else if (x.type === 'transport') tr = x; else if (x.type === 'codec') codecs.set(x.id, x); });
     if (tr && tr.selectedCandidatePairId) pair = r.get(tr.selectedCandidatePairId);
     if (!inb) return;
-    const now = { buf: inb.jitterBufferDelay || 0, out: inb.jitterBufferEmittedCount || 0, dec: inb.totalDecodeTime || 0, n: inb.framesDecoded || 0 };
+    // Firefox lacks some of Chrome's counters (jitterBufferEmittedCount, totalDecodeTime on older versions): fall back to frames decoded
+    // for the divisor and report no decode time rather than nothing at all (then the host never saw this side's delay).
+    const now = { t: performance.now(), buf: inb.jitterBufferDelay || 0, out: typeof inb.jitterBufferEmittedCount === 'number' ? inb.jitterBufferEmittedCount : (inb.framesDecoded || 0),
+      dec: inb.totalDecodeTime || 0, n: inb.framesDecoded || 0, drop: inb.framesDropped || 0 };
     const p = tvLatPrev; tvLatPrev = now;
     if (!p || now.out <= p.out || now.n <= p.n) return;
+    const c = inb.codecId && codecs.get(inb.codecId), mime = c ? String(c.mimeType || '').toLowerCase().replace('video/', '') : '';
     tv.lat = { buf: 1000 * (now.buf - p.buf) / (now.out - p.out), dec: 1000 * (now.dec - p.dec) / (now.n - p.n),
-      rtt: pair && typeof pair.currentRoundTripTime === 'number' ? pair.currentRoundTripTime * 1000 : 0 };
+      rtt: pair && typeof pair.currentRoundTripTime === 'number' ? pair.currentRoundTripTime * 1000 : 0,
+      // For the host's game log, through the same message: decoded frames a second, frames dropped since last time, the codec and
+      // whether the decoder is hardware (Chrome and Safari tell; Firefox does not: then the field is left out).
+      fps: Math.round(1000 * (now.n - p.n) / (now.t - p.t)), drop: Math.max(0, now.drop - p.drop),
+      dec_: ['h264', 'vp8', 'vp9', 'av1', 'h265'].includes(mime) ? mime : '', dhw: inb.powerEfficientDecoder === true ? 1 : inb.powerEfficientDecoder === false ? 0 : -1,
+      dimpl: typeof inb.decoderImplementation === 'string' ? inb.decoderImplementation.replace(/[^A-Za-z0-9._ \-]/g, '').slice(0, 32) : '' };
     tvView(true);
   }, 2000);
+  // The browser family (never the full user-agent text) for the host's log and the Stats readout.
+  const tvBrowser = (() => {
+    const u = navigator.userAgent || '';
+    return /Edg(e|A|iOS)?\//.test(u) ? 'edge' : /Firefox\/|FxiOS\//.test(u) ? 'firefox' : /Chrome\/|CriOS\//.test(u) ? 'chrome' : /Safari\//.test(u) ? 'safari' : 'other';
+  })();
+  const tvMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || '');
   try { new ResizeObserver(() => tvView()).observe(tvVideo); } catch (e) { window.addEventListener('resize', () => tvView()); }
   document.addEventListener('fullscreenchange', () => tvView());
-  // The watch page's "Stats" line: what really arrives (resolution, frame rate, bitrate, codec), once a second.
-  let tvPrev = null;
-  async function tvStatsTick() {
-    if (!tv.stats || !tv.pc) { tvStatsLine.textContent = tv.stats ? 'Stats: no picture yet.' : ''; tvPrev = null; return; }
-    let r; try { r = await tv.pc.getStats(); } catch (e) { return; }
-    let inb = null; const codecs = new Map();
-    r.forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'video') inb = x; else if (x.type === 'codec') codecs.set(x.id, x); });
-    if (!inb) { tvStatsLine.textContent = 'Stats: waiting for the picture…'; return; }
-    const now = performance.now();
-    const kbps = tvPrev && now > tvPrev.t ? Math.max(0, (inb.bytesReceived - tvPrev.b) * 8 / (now - tvPrev.t)) : 0;
-    const lost = tvPrev ? Math.max(0, (inb.framesDropped || 0) - tvPrev.d) : 0;
-    tvPrev = { t: now, b: inb.bytesReceived || 0, d: inb.framesDropped || 0 };
-    const c = inb.codecId && codecs.get(inb.codecId), dpr = window.devicePixelRatio || 1;
-    tvStatsLine.textContent = (inb.frameWidth ? inb.frameWidth + '×' + inb.frameHeight : '…') + ' · ' + Math.round(inb.framesPerSecond || 0) + ' fps · ' +
-      (kbps / 1000).toFixed(kbps < 1000 ? 2 : 1) + ' Mbit/s' + (c ? ' · ' + String(c.mimeType).replace('video/', '') : '') +
-      (inb.powerEfficientDecoder === true ? ' (hardware)' : inb.powerEfficientDecoder === false ? ' (software)' : '') +
-      (lost ? ' · ' + lost + ' frames dropped' : '') +
-      (tv.lat ? ' · delay here ' + Math.round(tv.lat.rtt / 2 + tv.lat.buf + tv.lat.dec) + ' ms (network ' + Math.round(tv.lat.rtt / 2) + ', buffer ' + Math.round(tv.lat.buf) + ', decode ' + Math.round(tv.lat.dec) + ')' : '') + ' · shown at ' + Math.round(tvVideo.clientWidth * dpr) + '×' + Math.round(tvVideo.clientHeight * dpr);
+  // The watch page's Stats readout: what really arrives (picture, codec and decoder, rate, loss, jitter, round trip, delay), the
+  // browser family. Taken every 10 s (a baseline first, the first figures 2 s later), with "updated N s ago" and a Copy button.
+  // Light on purpose: one getStats, no timers while Stats is off. Rates are over the time since the last reading.
+  const TV_STATS_MS = 10000;
+  let tvPrev = null, tvStatsTimer = 0, tvStatsAt = 0, tvStatsPlain = '';
+  function tvStatsStart() {
+    clearTimeout(tvStatsTimer); tvStatsTimer = 0; tvPrev = null; tvStatsAt = 0;
+    tvStatsAgeDraw();
+    if (!tv.stats) { tvStatsText.textContent = ''; tvStatsPlain = ''; return; }
+    tvStatsTick();
   }
-  setInterval(() => { if (tv.stats) tvStatsTick(); }, 1000);
+  function tvStatsLater(ms) { clearTimeout(tvStatsTimer); tvStatsTimer = tv.stats ? setTimeout(() => tvStatsTick(), ms) : 0; }
+  const tvFmt = (v, d) => typeof v === 'number' && isFinite(v) ? v.toFixed(d) : '?';
+  async function tvStatsTick() {
+    if (!tv.stats) return;
+    if (!tv.pc) { tvStatsText.textContent = 'Stats: no picture yet.'; tvStatsPlain = ''; tvPrev = null; tvStatsAt = 0; tvStatsAgeDraw(); tvStatsLater(2000); return; }
+    let r; try { r = await tv.pc.getStats(); } catch (e) { tvStatsLater(TV_STATS_MS); return; }
+    let inb = null, tr = null, pair = null, a = null; const codecs = new Map();
+    r.forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'video') inb = x; else if (x.type === 'inbound-rtp' && x.kind === 'audio') a = x; else if (x.type === 'codec') codecs.set(x.id, x); else if (x.type === 'transport') tr = x; });
+    if (tr && tr.selectedCandidatePairId) pair = r.get(tr.selectedCandidatePairId);
+    if (!inb) { tvStatsText.textContent = 'Stats: waiting for the picture…'; tvStatsLater(2000); return; }
+    const now = performance.now(), p = tvPrev, dt = p ? (now - p.t) / 1000 : 0;
+    const kbps = p && dt > 0 ? Math.max(0, (inb.bytesReceived - p.b) * 8 / dt / 1000) : null;
+    const fps = p && dt > 0 && typeof inb.framesDecoded === 'number' ? Math.max(0, (inb.framesDecoded - p.n) / dt) : (inb.framesPerSecond || 0);
+    const dropped = p ? Math.max(0, (inb.framesDropped || 0) - p.d) : 0;
+    const lostN = p ? Math.max(0, (inb.packetsLost || 0) - p.l) : 0, gotN = p ? Math.max(0, (inb.packetsReceived || 0) - p.pk) : 0;
+    tvPrev = { t: now, b: inb.bytesReceived || 0, n: inb.framesDecoded || 0, d: inb.framesDropped || 0, l: inb.packetsLost || 0, pk: inb.packetsReceived || 0 };
+    const c = inb.codecId && codecs.get(inb.codecId), dpr = window.devicePixelRatio || 1;
+    const name = c ? String(c.mimeType).replace('video/', '') : '';
+    const dec = inb.powerEfficientDecoder === true ? 'hardware decode' : inb.powerEfficientDecoder === false ? 'software decode' : 'decoder not reported by this browser';
+    const rtt = pair && typeof pair.currentRoundTripTime === 'number' ? pair.currentRoundTripTime * 1000 : tv.lat ? tv.lat.rtt : null;
+    const jit = typeof inb.jitter === 'number' ? inb.jitter * 1000 : null;
+    const loss = p && lostN + gotN > 0 ? 100 * lostN / (lostN + gotN) : null;
+    const l1 = (inb.frameWidth ? inb.frameWidth + '×' + inb.frameHeight : '…') + ' · ' + Math.round(fps) + ' fps · ' + (kbps == null ? '…' : (kbps / 1000).toFixed(kbps < 1000 ? 2 : 1)) + ' Mbit/s' +
+      (name ? ' · ' + name : '') + (inb.powerEfficientDecoder === true ? ' (hardware)' : inb.powerEfficientDecoder === false ? ' (software)' : '') +
+      ' · shown at ' + Math.round(tvVideo.clientWidth * dpr) + '×' + Math.round(tvVideo.clientHeight * dpr);
+    const l2 = 'Decoder: ' + dec + (inb.decoderImplementation ? ' (' + String(inb.decoderImplementation).replace(/[^A-Za-z0-9._ \-]/g, '').slice(0, 32) + ')' : '') + ' · frames dropped: ' + dropped;
+    const l3 = 'Packet loss: ' + tvFmt(loss, 1) + ' % · jitter: ' + tvFmt(jit, 0) + ' ms · round trip: ' + tvFmt(rtt, 0) + ' ms' +
+      (tv.lat ? ' · delay here ' + Math.round(tv.lat.rtt / 2 + tv.lat.buf + tv.lat.dec) + ' ms (network ' + Math.round(tv.lat.rtt / 2) + ', buffer ' + Math.round(tv.lat.buf) + ', decode ' + Math.round(tv.lat.dec) + ')' : '');
+    const l4 = 'Browser: ' + tvBrowser + (tvMobile ? ' (phone or tablet)' : ' (computer)') + (a && typeof a.packetsLost === 'number' ? ' · sound packets lost: ' + a.packetsLost : '');
+    tvStatsPlain = [l1, l2, l3, l4].join('\n');
+    tvStatsText.textContent = tvStatsPlain + '\n';
+    tvStatsAt = Date.now(); tvStatsAgeDraw();
+    tvStatsLater(p ? TV_STATS_MS : 2000);     // a baseline now, the first rates 2 s later, then every 10 s
+  }
+  function tvStatsAgeDraw() {
+    tvStatsAge.textContent = !tv.stats || !tvStatsAt ? '' : 'updated ' + Math.max(0, Math.round((Date.now() - tvStatsAt) / 1000)) + ' s ago ';
+  }
+  setInterval(() => { if (tv.stats && tvStatsAt) tvStatsAgeDraw(); }, 1000);
+  if (WATCH && tv.stats) tvStatsStart();     // remembered from last time
+  // Plain text for a bug report: the readout and the age, no addresses or keys (none of them is in it).
+  async function tvStatsCopyNow() {
+    const text = 'DD2 Couch Co-op+ watch stats\n' + (tvStatsPlain || tvStatsText.textContent.trim() || 'no readout yet') + (tvStatsAt ? '\n(updated ' + Math.max(0, Math.round((Date.now() - tvStatsAt) / 1000)) + ' s ago)' : '');
+    let ok = false;
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; } } catch (e) {}
+    if (!ok) {         // plain http on the home network is not a secure page: the older way
+      try { const ta = h('textarea', { 'aria-hidden': 'true', readonly: true, style: 'position:fixed;left:-9999px;top:0' }); ta.value = text; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e) {}
+    }
+    tvStatsCopy.textContent = ok ? 'Copied' : 'Copy failed';
+    setTimeout(() => { tvStatsCopy.textContent = 'Copy'; }, 1600);
+  }
   function tvBlocked() {
     dbg('screen share: no direct connection');
     tvClose();
@@ -385,7 +459,7 @@
     watchJoin.replaceChildren(
       q ? qrCanvas(q) : h('div', { class: 'spin', 'aria-hidden': 'true' }),
       h('div', null, h('h2', null, 'CONTROLLER QR (player link)'),
-        h('p', null, 'This page is the screen share. To play, scan this controller QR with your phone: it turns the phone into your game controller. Enter the PIN from the host, and the host accepts you.'),
+        h('p', null, 'This page is the screen share. To play, scan this controller QR with your phone: it turns the phone into your game controller. The host then lets you in.'),
         q ? h('p', { class: 'link', id: 'joinlink' }, q.link) : h('p', { class: 'dim' }, 'Getting the code…'), copy));
     if (!q && live) send({ type: 'qr', base: location.origin + AT });
     tvApply();

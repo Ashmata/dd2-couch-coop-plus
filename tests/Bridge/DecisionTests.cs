@@ -744,10 +744,46 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
+        public void At_an_Inn_where_the_run_ends_set_out_says_so_instead_of_asking_for_a_region()
+        {
+            var s = FakeJourney.AtInn();
+            s.Region = null;                                                                             // the game offers no region there
+            s.Inn.RunEnds = true;
+            var r = Make(s);
+            var res = Propose(r, Guest, "rest");
+            Assert.Equal("failed", Rig.Code(res));
+            Assert.Equal(DecisionDirector.RunEndsHere, res.GetProperty("message").GetString());
+            Assert.Empty(Seats(r, "resting"));
+            Assert.Empty(r.Journey.Calls);                                                               // nothing pressed in the game
+        }
+
+        [Fact]
+        public void Nobody_is_ready_to_set_out_before_saying_where_they_want_to_go()
+        {
+            var r = AtInnWithRegions();
+            Propose(r, Guest, "where:1");
+            Assert.Equal("ok", Rig.Code(Propose(r, Guest, "rest")));
+            Click(r, "LeaveInn", null);                                                                  // the host has not said where: not ready
+            Assert.Equal(new[] { 1 }, Seats(r, "awake"));
+            Assert.Empty(r.Journey.Calls.Where(c => c.StartsWith("region ")));
+            Click(r, "Region", "1");
+            Assert.True(Click(r, "LeaveInn", null));
+            Assert.Equal(new[] { "region 1" }, r.Journey.Calls.Where(c => c.StartsWith("region ")).ToArray());
+
+            var g = AtInnWithRegions();                                                                  // and the same for a guest
+            Click(g, "Region", "1");
+            var res = Propose(g, Guest, "rest");
+            Assert.Equal("failed", Rig.Code(res));
+            Assert.Equal(DecisionDirector.WhereFirst, res.GetProperty("message").GetString());
+            Assert.Empty(Seats(g, "resting"));
+        }
+
+        [Fact]
         public void One_ready_from_everyone_and_the_coach_leaves()
         {
             var r = AtInnWithRegions();
             Propose(r, Guest, "where:1");
+            Click(r, "Region", "1");   // the host says where too: everyone does before Set out
             Assert.Equal("ok", Rig.Code(Propose(r, Guest, "rest", "p1")));
             Assert.True(Propose(r, Guest, "rest", "p1").GetProperty("duplicate").GetBoolean());
             Assert.Equal("ok", Rig.Code(Propose(r, Guest, "rest")));                                     // twice is still one player
@@ -760,7 +796,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Propose(r, Guest, "unrest");
             Assert.Empty(Seats(r, "resting"));
 
-            Assert.True(Click(r, "LeaveInn", "needs-region"));                                           // the host has no wish and goes along
+            Assert.True(Click(r, "LeaveInn", null));
             Propose(r, Guest, "rest");
             Assert.Equal("resolved", State(r));
             Assert.Equal(new[] { "region 1" }, r.Journey.Calls);
@@ -811,6 +847,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         {
             var r = AtInnWithRegions();
             Propose(r, Guest, "where:1");
+            Click(r, "Region", "1");   // the host says where too: everyone does before Set out
             Propose(r, Guest, "rest");
             Click(r, "LeaveInn", null);
             r.Journey.Accept = false;
@@ -836,6 +873,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             int n = 0;
             r.Hub.Inn = new InnFeed(new Dd2CouchCoopPlus.Plugin.Coop.Testing.ScriptedInn { At = "inn", Stuck = "someone is choosing skills" }, r.Hub.Session, () => ++n);
             Propose(r, Guest, "where:1");
+            Click(r, "Region", "1");   // the host says where too: everyone does before Set out
             Click(r, "LeaveInn", null);
             var res = Propose(r, Guest, "rest");
             Assert.Equal("failed", Rig.Code(res));
@@ -848,6 +886,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         {
             var r = AtInnWithRegions();
             Propose(r, Guest, "where:1");
+            Click(r, "Region", "1");   // the host says where too: everyone does before Set out
             Propose(r, Guest, "rest");
             r.Journey.Accept = false;
             Click(r, "LeaveInn", null);
@@ -1133,6 +1172,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             var r = AtInnWithRegions();
             AddDana(r);
             Propose(r, Guest, "where:1");
+            Click(r, "Region", "1");   // the host says where too: everyone does before Set out
             r.Hub.NetClosed(7);                                                  // Dana's Wi-Fi blips
             r.Hub.Pump();
             Propose(r, Guest, "rest");
@@ -1150,6 +1190,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             var back = AtInnWithRegions();                                       // back within the ten seconds: waited for like anyone
             AddDana(back);
             Propose(back, Guest, "where:1");
+            Click(back, "Region", "1");   // the host says where too: everyone does before Set out
             string dana = back.Net.Last(7, "welcome").GetProperty("token").GetString();
             back.Hub.NetClosed(7);
             back.Step(5000);
@@ -1174,6 +1215,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             var played = AtInnWithRegions();                                     // a played-for seat never holds
             AddDana(played);
             Propose(played, Guest, "where:1");
+            Click(played, "Region", "1");   // the host says where too: everyone does before Set out
             played.Hub.SetTakeover(3, true);
             played.Hub.NetClosed(7);
             played.Hub.Pump();
@@ -1184,6 +1226,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             var removed = AtInnWithRegions();                                    // nor a removed one
             AddDana(removed);
             Propose(removed, Guest, "where:1");
+            Click(removed, "Region", "1");   // the host says where too: everyone does before Set out
             removed.Hub.KickSeat(3, forget: true);
             removed.Hub.Pump();
             Propose(removed, Guest, "rest");
@@ -1318,17 +1361,16 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
-        public void A_phone_that_locks_while_waiting_comes_back_to_the_same_request_without_the_pin()
+        public void A_phone_that_locks_while_waiting_comes_back_to_the_same_request()
         {
             var r = new Rig(sealedLinks: true);
-            Assert.True(r.Hub.SetPin("123456"));
-            r.Connect(7, "", "Dana", "123456");
+            r.Connect(7, "", "Dana");
             int waiting = r.S.PendingJoins()[0].PendingId;
             string token = r.Net.Last(7, "welcome").GetProperty("token").GetString();
             r.Hub.NetClosed(7);
             r.Step(1000);
             Assert.EndsWith(CoopHub.PhoneAsleep, r.Hub.Panel.Pending.Single().Name);
-            r.Connect(8, token, "Dana");                                         // the phone wakes: no PIN typed
+            r.Connect(8, token, "Dana");                                         // the phone wakes: its token is enough
             var w = r.Net.Last(8, "welcome");
             Assert.Equal("pending", w.GetProperty("status").GetString());
             Assert.Equal(waiting, r.S.PendingJoins().Single().PendingId);        // the same request, not a new one
@@ -1344,8 +1386,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         public void A_phone_accepted_while_it_was_away_walks_straight_in_when_it_wakes(bool asHost)
         {
             var r = new Rig(sealedLinks: true);
-            Assert.True(r.Hub.SetPin("123456"));
-            r.Connect(7, "", "Dana", "123456");
+            r.Connect(7, "", "Dana");
             int waiting = r.S.PendingJoins()[0].PendingId;
             string token = r.Net.Last(7, "welcome").GetProperty("token").GetString();
             r.Hub.NetClosed(7);
@@ -1354,7 +1395,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal(JoinCode.Seated, j.Code);
             Assert.Empty(r.S.PendingJoins());
             r.Step(30000);
-            r.Connect(8, token, "Dana");                                         // no PIN, no asking again
+            r.Connect(8, token, "Dana");                                         // no asking again
             var w = r.Net.Last(8, "welcome");
             Assert.Equal("seated", w.GetProperty("status").GetString());
             Assert.Equal(asHost ? 1 : 3, w.GetProperty("seat").GetInt32());
@@ -1429,6 +1470,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             var r = AtInnWithRegions();
             AddDana(r);
             Propose(r, Guest, "where:1");
+            Click(r, "Region", "1");   // the host says where too: everyone does before Set out
             r.Hub.SetTakeover(3, true);
             Propose(r, Guest, "rest");
             Assert.True(Click(r, "LeaveInn", null));
@@ -1439,6 +1481,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             var gone = AtInnWithRegions();
             AddDana(gone);
             Propose(gone, Guest, "where:1");
+            Click(gone, "Region", "1");   // the host says where too: everyone does before Set out
             gone.Hub.NetClosed(7);
             for (int i = 0; i < 11; i++) { Ping(gone, Guest); gone.Step(1000); } // past the ten seconds a dropped line is waited for
             Propose(gone, Guest, "rest");

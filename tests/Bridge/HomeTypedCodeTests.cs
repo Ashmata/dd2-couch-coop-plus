@@ -180,18 +180,18 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             var on = new RemoteStatus { Phase = RemotePhase.On, BaseUrl = link };
             return RemotePanelPresenter.Build(new RemotePanelInput
             {
-                Status = on, Wanted = true, Route = route, RelayHost = "play.example.dev", Pin = "123456", Link = link,
+                Status = on, Wanted = true, Route = route, RelayHost = "play.example.dev", Link = link,
                 TypedCode = code, TypedCodeSeconds = seconds, TypedCodeHomeOnly = homeOnly, LanAddress = "192.168.1.20", Port = 26953
             });
         }
 
         [Fact]
-        public void Own_port_and_tunnel_say_which_address_to_open()
+        public void Own_port_and_router_say_which_address_to_open()
         {
             Assert.Equal("Friend can't scan? They open 203.0.113.9:26953 and type K7MP-3QXD. Works 5 more minutes or until 5 wrong tries.",
                 Show(RemoteRoute.OwnPort, "http://203.0.113.9:26953/#k=x", "K7MP-3QXD").TypedCode);
-            Assert.Contains("They open https://calm-fox.trycloudflare.com and type K7MP-3QXD",
-                Show(RemoteRoute.Tunnel, "https://calm-fox.trycloudflare.com/#k=x", "K7MP-3QXD").TypedCode);
+            Assert.Contains("They open 203.0.113.9:26954 and type K7MP-3QXD",
+                Show(RemoteRoute.Router, "http://203.0.113.9:26954/#k=x", "K7MP-3QXD").TypedCode);
             RemotePanelModel none = Show(RemoteRoute.Router, "http://203.0.113.9:26953/#k=x", "");
             Assert.Equal("Code to Type", none.TypedCodeButton);
         }

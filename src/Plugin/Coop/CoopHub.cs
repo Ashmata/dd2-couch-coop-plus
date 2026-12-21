@@ -46,14 +46,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
         /// <summary>A sealed connection must send a valid hello this soon after the server's hi.</summary>
         public const int HelloTimeoutMs = 5000;
-        public const int MaxPinTriesPerConnection = 5;
-        /// <summary>This many wrong PINs within <see cref="PinWindowMs"/> pause new joins for <see cref="JoinPauseMs"/>.</summary>
-        public const int MaxWrongPinsTotal = 20;
-        public const int PinWindowMs = 10 * 60 * 1000;
-        public const int JoinPauseMs = 60 * 1000;
         /// <summary>Devices that may wait for the host at once (the core refuses more; the hub says so in plain words).</summary>
         public const int MaxPendingJoins = 8;
-        public const string PinPrompt = "Enter the 6-digit PIN shown on the host's screen.";
         public const string PendingFull = "Too many devices are already waiting for the host. Ask the host to accept or refuse them, then try again.";
         public const string Kicked = "The host removed this device.";
         private const int SealLogEveryMs = 5000;
@@ -81,7 +75,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             public long OpenedMs;
             public bool HelloOk;   // sealed only: a hello naming our connection id has arrived
             public bool Closed;    // we closed it; nothing more is read from or written to it
-            public int PinFails;
             public string How, From;
             public int SignalSeen = -1; // hello "signalSeen": the newest signal the page showed; -1 = not said
         }
@@ -139,12 +132,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private string _guestAt;
         private PanelModel _panel = new PanelModel();
         private string _snapshotErrorLogged;
-        // Version 3: link key, PIN, limits, where devices connect from.
+        // Version 3: link key, limits, where devices connect from.
         private volatile KeyBox _key = new KeyBox(SealedChannel.NewKey());
         private volatile bool _allowLegacy = true;
-        private string _pin;
-        private readonly Queue<long> _wrongPins = new Queue<long>();
-        private long _joinsPausedUntilMs = long.MinValue / 2;
         private readonly HashSet<string> _forgotten = new HashSet<string>();
         private readonly Queue<string> _forgottenOrder = new Queue<string>();
         private readonly Dictionary<int, Where> _pendingWhere = new Dictionary<int, Where>();
@@ -316,7 +306,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         public bool IsKnownKeyId(string kid) { return TextEquals(kid, _key.Id); }
 
         /// <summary>
-        /// The link (and QR text) for one address: "http://192.168.1.20:26953" or "https://name.trycloudflare.com/"
+        /// The link (and QR text) for one address: "http://192.168.1.20:26953" or "https://play.example.dev/g/room/"
         /// becomes ".../#k=&lt;key&gt;". A trailing slash, query or fragment on the input is dropped. Null for an empty input.
         /// </summary>
         public string BuildJoinUrl(string baseUrl)
@@ -359,7 +349,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         public bool Watch;
         public int Id;
         public string Name;
-        /// <summary>"this PC", "home network", "internet (direct)", "internet (tunnel)" or "unknown".</summary>
+        /// <summary>"this PC", "home network", "internet (relay)", "internet (router)", "internet (own port forward)", "internet (direct)", "internet (proxy)" or "unknown".</summary>
         public string How;
         /// <summary>Address to show: whole for the home network, first half only for the internet ("203.0.x.x"). May be "".</summary>
         public string From;

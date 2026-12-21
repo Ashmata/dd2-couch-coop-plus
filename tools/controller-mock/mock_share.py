@@ -4,6 +4,7 @@ The host's share page (/share#s=<share key>) connects with its own key; the mock
 between it and the controller pages that watch, as the mod does. Watchers (role "watch" in the hello) get no seat.
 Only what the page checks need: no Accept list for watchers here (the mock's usual approve timer lets them in).
 """
+import re
 import sealed
 
 STOPPED = "The host stopped sharing."
@@ -20,7 +21,7 @@ class ShareMock:
         self.next_w = 1
         self.block = False           # True: drop every network candidate, so no direct connection can form
         self.log = {"share_hellos": 0, "share_states": [], "watch_asks": [], "peer_states": [], "qr_asks": 0,
-                    "autofail": [], "notgame": [], "stats": [], "wstat": {}}
+                    "autofail": [], "notgame": [], "stats": [], "wstat": {}, "slog": []}
 
     # ----- from the host's share page -----
     def opened(self, c):
@@ -58,6 +59,10 @@ class ShareMock:
             self.log["stats"] = (self.log["stats"] + [{k: m.get(k) for k in ("q", "up", "warn")}])[-5:]
         elif t == "wstat":
             self.log["wstat"][str(m.get("w"))] = str(m.get("line") or "")[:200]
+        elif t == "slog":                                   # diagnostics for the game log (the mod limits and cleans them)
+            if m.get("k") in ("env", "cap", "watch", "change"):
+                self.log["slog"].append({"k": m.get("k"), "w": m.get("w"), "line": str(m.get("line") or "")[:700]})
+                self.log["slog"] = self.log["slog"][-200:]
         elif t == "rtc":
             w, kind = m.get("w"), m.get("kind")
             guest = self.watches.get(w)
@@ -131,6 +136,20 @@ class ShareMock:
                     v["ms"] = m["ms"]
                 if m.get("show") in (0, 1):
                     v["show"] = m["show"]
+                # the watcher's own decoding report, field by field, as ScreenShare.cs
+                for k, hi in (("fps", 1000), ("drop", 1000000)):
+                    if isinstance(m.get(k), int) and 0 <= m[k] <= hi:
+                        v[k] = m[k]
+                if m.get("dec") in ("h264", "vp8", "vp9", "av1", "h265"):
+                    v["dec"] = m["dec"]
+                if m.get("dhw") in (0, 1) and not isinstance(m.get("dhw"), bool):
+                    v["dhw"] = m["dhw"]
+                if isinstance(m.get("dimpl"), str) and re.fullmatch(r"[A-Za-z0-9._ \-]{1,32}", m["dimpl"]):
+                    v["dimpl"] = m["dimpl"]
+                if m.get("ua") in ("chrome", "firefox", "safari", "edge", "other"):
+                    v["ua"] = m["ua"]
+                if m.get("mob") in (0, 1):
+                    v["mob"] = m["mob"]
                 self.share_conn.send(v)
         elif t == "qr" and c.status == "watch":
             self.log["qr_asks"] += 1

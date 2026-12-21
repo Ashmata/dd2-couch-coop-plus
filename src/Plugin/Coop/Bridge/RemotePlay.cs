@@ -21,20 +21,19 @@ using UnityEngine;
 namespace Dd2CouchCoopPlus.Plugin.Coop
 {
     /// <summary>
-    /// Remote play: routes, saved settings, the PIN, the typed code and the remote part of the host panel.
+    /// Remote play: routes, saved settings, the new link, the typed code and the remote part of the host panel.
     /// Part of <see cref="CoopBridge"/> (Coop/CoopBridge.cs).
     /// </summary>
     public partial class CoopBridge
     {
         // ---------------------------------------------------------------- remote play
 
-        private static readonly string[] RouteKeys = { "Use Auto Relay", "Use the router (UPnP or NAT-PMP)", "Use my own port forward", "Use the Cloudflare tunnel" };
+        private static readonly string[] RouteKeys = { "Use Auto Relay", "Use the router (UPnP or NAT-PMP)", "Use my own port forward" };
         private static readonly string[] RouteHelp =
         {
             "On = friends far away can join through the relay (recommended; nothing to set up). Needs a \"Relay address\".",
-            "On = the mod asks your router to open a port (UPnP or NAT-PMP). Shows your home internet address to the people you invite.",
-            "On = use a port you forwarded in your router yourself (see \"My public address\"). Changes nothing on your network.",
-            "On = Cloudflare's free quick tunnel. You install Cloudflare's program (cloudflared) yourself; the mod does not include it. See \"Tunnel program\"."
+            "Advanced, less tested than Auto Relay; leave it off if Auto Relay works. On = the mod asks your router to open a port (UPnP or NAT-PMP port mapping), so this PC can be reached from the internet. The phone page then arrives over plain http (not encrypted), so someone on the network path could change it; game messages stay encrypted. Shows your home internet address to the people you invite.",
+            "Advanced, less tested than Auto Relay; leave it off if Auto Relay works. On = use a port you forwarded in your router yourself (manual TCP port forwarding; see \"My public address\"), so this PC can be reached from the internet. The phone page then arrives over plain http (not encrypted), so someone on the network path could change it; game messages stay encrypted. Shows your home internet address to the people you invite. The mod changes nothing on your network."
         };
 
         private void SetupRemote(int port)
@@ -42,10 +41,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             try
             {
                 BindSettings();
-                string folder = null;
-                try { folder = Path.GetDirectoryName(typeof(Plugin).Assembly.Location); } catch { }
-                string relayUrl = _relayUrl, tunnelPath = _tunnelPath;
-                // One RemoteAccess per route: each has its own router mapping and tunnel helper, so none can undo another.
+                string relayUrl = _relayUrl;
+                // One RemoteAccess per route: each has its own router mapping and relay line, so none can undo another.
                 var routes = new RemoteRoutes(r => RemoteAccess.CreateDefault(new RemoteAccessOptions
                 {
                     Port = port, Mode = RemoteRoutes.ModeOf(r),
@@ -57,7 +54,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                         link.LinkKeyText = () => { var h = _hub; return h == null ? null : h.KeyText; }; // typed codes (dd2-62)
                         return _relayLink = link;
                     })
-                }, folder, r == RemoteRoute.Tunnel ? tunnelPath : null, HelperSha256, RouteLog(r)));
+                }, RouteLog(r)));
                 routes.Log = RemoteLogLine;
                 routes.BeforeStart = PrepareRoute;
                 routes.OwnPortExternal = () =>
@@ -126,41 +123,33 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 _cfgHome = file.Bind("Remote play", "Same Wi-Fi", true, "On = phones on the same Wi-Fi (home network) as this PC can join with the same-Wi-Fi link. Off = only this PC and the internet ways switched on below. A change here needs a game restart.");
                 for (int i = 0; i < RouteKeys.Length; i++)
                     _cfgRoutes[i] = file.Bind("Remote play", RouteKeys[i], i == (int)RemoteRoute.Relay, RouteHelp[i]);
-                _cfgShown = file.Bind("Remote play", "Link shown", RemoteRoute.Relay, "Which way's link and code the panel shows: Relay, Router, OwnPort or Tunnel. The arrows on the panel change it.");
-                _cfgMode = file.Bind("Remote play", "How to connect", RemoteMode.Relay,
-                    "Old setting from before the switches above; leave it at Relay. Any other value is turned into the matching switches once, then set back to Relay.");
+                // Both are kept as plain words, so a word an earlier version saved ("Tunnel", "Auto", "TunnelOnly") is read
+                // and turned into the relay here (RemoteRoutes.ShownFromSaved, FromLegacy) instead of failing to load.
+                _cfgShown = file.Bind("Remote play", "Link shown", RemoteRoute.Relay.ToString(), "Which way's link and code the panel and the invite show: Relay, Router or OwnPort. \"Invite link from\" on the panel (Players & Settings, \"Remote Play: How It Connects\") changes it. Anything else counts as Relay.");
+                _cfgMode = file.Bind("Remote play", "How to connect", RemoteMode.Relay.ToString(),
+                    "Old setting from before the switches above; leave it at Relay. DirectOnly or Manual is turned into the matching switch once; Auto or TunnelOnly (the Cloudflare tunnel, removed in 1.0.2) becomes Auto Relay. Then it is set back to Relay.");
                 _relayUrl = RelayLink.CleanUrl(file.Bind("Remote play", "Relay address", DefaultRelay, "Where friends far away find your game. Empty = no relay (Auto Relay then says so on the panel).").Value);
-                _tunnelPath = (file.Bind("Remote play", "Tunnel program", "", "Full path to cloudflared.exe if it is somewhere the mod does not look. Empty = look in Program Files\\cloudflared, the WinGet links folder and your PATH.").Value ?? "").Trim();
-                if (_tunnelPath.Length == 0) _tunnelPath = null;
-                _cfgAuto = file.Bind("Remote play", "Start with the game", false, "On = friends can join over the internet (private link and PIN) as soon as the game runs. Off until you press Turn On Remote Play on the F8 panel; after that it follows your last choice there (Stop switches it off again).");
+                _cfgAuto = file.Bind("Remote play", "Start with the game", false, "On = friends can join over the internet (private link) as soon as the game runs. Off until you press Turn On Remote Play on the F8 panel; after that it follows your last choice there (Stop switches it off again).");
                 _cfgSpend = file.Bind("Altar of Hope", "Guests can spend candles", true, "On = guests can buy upgrades at the Altar of Hope from their phones.");
                 if (_hub != null && _hub.Camp != null) _hub.Camp.GuestsMaySpend = _cfgSpend.Value;
                 _cfgDrive = file.Bind("Guests", "Guests can drive and use the mouse", false, "On = guests can drive the coach and use this PC's mouse from their phones, inside the game window only.");
                 if (_hub != null && _hub.Pc != null) _hub.Pc.GuestsMay = _cfgDrive.Value;
-                _cfgWatchGate = file.Bind("Screen share", "Watchers need", WatchGate.PinAndAccept,
-                    "What a device that opens the watch link must pass: PinAndAccept (the PIN when one is set, then your Accept, like a new player), AcceptOnly, or PinOnly.");
-                if (_hub != null) _hub.WatchGate = _cfgWatchGate.Value;
                 _cfgManual = file.Bind("Remote play", "My public address", "",
                     "Only for \"Use my own port forward\": your public address or name, optionally with :port. Empty = find it automatically.");
 
-                RemoteMode old = _cfgMode.Value;
-                if (old != RemoteMode.Relay && Enum.IsDefined(typeof(RemoteMode), old))
-                {
-                    bool relay, router, own, tunnel;
-                    RemoteRoutes.FromLegacy(old, out relay, out router, out own, out tunnel);
-                    _cfgRoutes[(int)RemoteRoute.Relay].Value = relay;
-                    _cfgRoutes[(int)RemoteRoute.Router].Value = router;
-                    _cfgRoutes[(int)RemoteRoute.OwnPort].Value = own;
-                    _cfgRoutes[(int)RemoteRoute.Tunnel].Value = tunnel;
-                    _cfgShown.Value = own ? RemoteRoute.OwnPort : router ? RemoteRoute.Router : tunnel ? RemoteRoute.Tunnel : RemoteRoute.Relay;
-                    _cfgMode.Value = RemoteMode.Relay;
-                    LogRaw(RemotePrefix + "old \"How to connect\" = " + old + " turned into the connection switches");
-                }
-                _home = _cfgHome.Value;
+                // A settings file from 1.0.1 or earlier may still hold "Use the Cloudflare tunnel" and "Tunnel program".
+                // Nothing reads them any more, and nothing is switched on in their place: with every way left off, the
+                // panel says so (RemoteRoutes.NoneOn) and the host chooses.
+                string old = _cfgMode.Value, savedShown = _cfgShown.Value;
                 for (int i = 0; i < _switches.Length; i++) _switches[i] = _cfgRoutes[i].Value;
-                RemoteRoute shown = _cfgShown.Value;
-                _shown = Enum.IsDefined(typeof(RemoteRoute), shown) ? shown : RemoteRoute.Relay;
+                if (RemoteRoutes.FromSaved(old, _switches, savedShown, out _shown))
+                    LogRaw(RemotePrefix + "old \"How to connect\" = " + (old ?? "").Trim() + " turned into the connection switches");
+                else if (!string.Equals((savedShown ?? "").Trim(), _shown.ToString(), StringComparison.OrdinalIgnoreCase))
+                    LogRaw(RemotePrefix + "saved \"Link shown\" is not a way this version has; the Auto Relay link is shown");
+                if (_cfgMode.Value != RemoteMode.Relay.ToString()) _cfgMode.Value = RemoteMode.Relay.ToString();
+                _home = _cfgHome.Value;
                 _manualAddress = (_cfgManual.Value ?? "").Trim();
+                RememberSettings(); // the file now says what was read
             }
             catch (Exception e)
             {
@@ -177,7 +166,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             {
                 for (int i = 0; i < _cfgRoutes.Length; i++)
                     if (_cfgRoutes[i] != null && _cfgRoutes[i].Value != _switches[i]) _cfgRoutes[i].Value = _switches[i];
-                if (_cfgShown != null && _cfgShown.Value != _shown) _cfgShown.Value = _shown;
+                if (_cfgShown != null && _cfgShown.Value != _shown.ToString()) _cfgShown.Value = _shown.ToString();
                 if (_cfgManual != null && _cfgManual.Value != _manualAddress) _cfgManual.Value = _manualAddress;
             }
             catch (Exception e) { LogRaw(RemotePrefix + "could not save the settings (" + e.GetType().Name + ")"); }
@@ -203,19 +192,18 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
         private bool RemoteWanted { get { var r = _routes; return r != null && r.Wanted; } }
 
-        /// <summary>"Start remote play" and "Try again": starts every switched-on way that is not already starting or on. The only place that lets the library touch the router or start the tunnel.</summary>
+        /// <summary>"Start remote play" and "Try again": starts every switched-on way that is not already starting or on. The only place that lets the library call the relay or touch the router.</summary>
         private void StartRemote()
         {
             var routes = _routes;
             var hub = _hub;
             if (routes == null || hub == null || _closing) return;
-            if (!routes.Wanted || !hub.PinRequired) hub.SetPin(CoopHub.GeneratePin()); // the PIN is on before any remote link exists
             LogRaw(RemotePrefix + "host switched remote play on (" + SwitchedOnWords() + ")");
             routes.Start();
             ApplyRemote(hub);
         }
 
-        /// <summary>"Stop remote play", "Cancel" and "Turn off": every link stops working at once; the router and helper are tidied up in the background.</summary>
+        /// <summary>"Stop remote play", "Cancel" and "Turn off": every link stops working at once; the router mapping and the relay line are tidied up in the background.</summary>
         private void StopRemote()
         {
             var routes = _routes;
@@ -224,7 +212,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             routes.Stop();
             var homeCodes = _homeCodes;
             if (homeCodes != null) homeCodes.Forget(); // a code that is not shown must not work
-            ApplyRemote(_hub); // allow-list, PIN and link go now, not a frame later
+            ApplyRemote(_hub); // allow-list and link go now, not a frame later
             if (was) LogRaw(RemotePrefix + "host switched remote play off");
         }
 
@@ -233,19 +221,18 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             try { if (_cfgAuto != null) _cfgAuto.Value = on; } catch { }
         }
 
-        /// <summary>The arrows: which way is in view, and so whose link and code are shown. Changes nothing on the network.</summary>
-        private void StepRemoteMode(int step)
+        /// <summary>The arrows of "Invite link from": whose link and code are shown. The host's own choice; changes nothing on the network.</summary>
+        private void StepShownRoute(int step)
         {
             _shown = RemotePanelPresenter.StepRoute(_shown, step);
             RememberSettings();
             ApplyRemote(_hub);
         }
 
-        /// <summary>The switch of the way in view. While remote play is on, starts or stops that way only.</summary>
-        private void ToggleRoute()
+        /// <summary>The switch of one way. While remote play is on, starts or stops that way only; the link shown stays the host's choice.</summary>
+        private void ToggleRoute(RemoteRoute r)
         {
             var routes = _routes;
-            RemoteRoute r = _shown;
             bool on = !_switches[(int)r];
             _switches[(int)r] = on;
             RememberSettings();
@@ -269,7 +256,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             return true;
         }
 
-        /// <summary>Start / Try Again with the own-port way in view: the address in the field counts. Never switches a way on by itself.</summary>
+        /// <summary>Start / Try Again while the own-port way is switched on: the address in the field counts. Never switches a way on by itself.</summary>
         private void UseManualAddress(string text)
         {
             if (!SetManualAddress(text)) return;
@@ -292,17 +279,35 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             ApplyRemote(_hub);
         }
 
-        private void NewPin()
+        /// <summary>
+        /// "New Link": a new link key (CoopHub.RotateKey). Every old link, QR code and typed code stops at once and every
+        /// phone is disconnected. The game keeps its seats and device tokens, and the phone page keeps its token for a new
+        /// key at the same address (page-parts/script/start.js, adoptKey), so a player who opens the new link is back in
+        /// the same seat with no new Accept, and so is a watcher who was let in. The addresses do not change: the home
+        /// address is the same, and the relay room comes from the relay secret, which is made once per game launch. The
+        /// links the panel shows (same Wi-Fi, remote, watch) are made again here, and the QR codes and Copy Invite follow
+        /// them, so nothing needs a restart. The relay hears the new key's id within a second (Remote/RelayLink.cs).
+        /// </summary>
+        private void NewLink()
         {
             var hub = _hub;
-            if (hub == null || !RemoteWanted) return;
-            hub.SetPin(CoopHub.GeneratePin());
-            LogRaw(RemotePrefix + "host asked for a new PIN"); // the PIN itself is never logged
+            if (hub == null || _closing) return;
+            hub.RotateKey();
+            var homeCodes = _homeCodes;
+            if (homeCodes != null) homeCodes.Forget();          // a typed code handed out with the old link stops too
+            var relay = _relayLink;
+            if (relay != null) relay.Codes.Forget();
+            for (int i = 0; i < _urls.Count && i < _homeList.Count; i++) _urls[i] = hub.BuildJoinUrl("http://" + _homeList.Address(i) + ":" + _homePort);
+            QrLink pick = _qrPick;
+            _sum = null;                                        // makes ApplyRemote build the remote link again
+            ApplyRemote(hub);
+            _qrPick = pick;                                     // the same code stays in view, now made from the new link
+            LogRaw(RemotePrefix + "host asked for a new link"); // the link itself is never logged
         }
 
         /// <summary>
         /// Once per frame: when a way's snapshot, a switch or the host's choice changed, hand the web server the exact
-        /// outside addresses of every way that is on, keep the PIN rule, and rebuild the link of the way in view.
+        /// outside addresses of every way that is on, and rebuild the link of the way whose link is shown.
         /// Cheap on an ordinary frame: a few reference comparisons.
         /// </summary>
         private void ApplyRemote(CoopHub hub)
@@ -332,12 +337,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (sum.Phase == RemotePhase.On) server.SetRemoteAllowList(sum.AllowedHosts, sum.AllowedOrigins);
             else server.ClearRemoteAllowList();
 
-            // PIN: required from the press of Start until remote play is off or every way has failed.
-            bool pin = wanted && sum.Phase != RemotePhase.Failed;
-            if (pin && !hub.PinRequired) hub.SetPin(CoopHub.GeneratePin());
-            if (!pin && hub.PinRequired) hub.SetPin(null);
-
-            // The link is the one of the way in view, or none: never another way's in its place.
+            // The link is the one of the way whose link is shown, or none: never another way's in its place.
             RemoteStatus shown = now[(int)_shown];
             string url = wanted && shown.Phase == RemotePhase.On && shown.BaseUrl != null ? hub.BuildJoinUrl(shown.BaseUrl) : null;
             if (url != _remoteUrl)
@@ -404,21 +404,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 return _remoteModel;
             }
             bool on = routes.Wanted && sum.Phase == RemotePhase.On;
-            string pin = hub.Pin;
-            int paused = on ? hub.JoinsPausedSeconds : 0;
             List<SeatDetail> seats = on ? hub.GetSeatDetails() : null;
             TypedCodeDesk desk = on ? CodeDeskNow() : null; // typed codes (dd2-62), also without the relay
             string typed = desk == null ? null : desk.Code ?? "", problem = desk == null ? null : desk.Problem;
             int typedSeconds = desk == null ? 0 : desk.SecondsLeft;
             bool typedWaiting = desk != null && desk.Waiting, typedHome = desk != null && desk.HomeOnly;
             string typedSaid = typed + "|" + (typedSeconds + 59) / 60 + "|" + problem + "|" + typedWaiting + "|" + typedHome;
-            if (_remoteModel != null && _rmGen == _remoteGen && pin == _rmPin && paused == _rmPaused && _remoteUrl == _rmUrl && ReferenceEquals(seats, _rmSeats) && typedSaid == _rmTyped) return _remoteModel;
-            _rmGen = _remoteGen; _rmPin = pin; _rmPaused = paused; _rmUrl = _remoteUrl; _rmSeats = seats; _rmTyped = typedSaid;
+            if (_remoteModel != null && _rmGen == _remoteGen && _remoteUrl == _rmUrl && ReferenceEquals(seats, _rmSeats) && typedSaid == _rmTyped) return _remoteModel;
+            _rmGen = _remoteGen; _rmUrl = _remoteUrl; _rmSeats = seats; _rmTyped = typedSaid;
             RemoteStatus shown = _routeNow[(int)_shown];
             _remoteModel = RemotePanelPresenter.Build(new RemotePanelInput
             {
                 Status = shown, Overall = sum, Wanted = routes.Wanted, Route = _shown, Switches = (bool[])_switches.Clone(), Routes = _routeNow,
-                RelayHost = RelayHostName(_relayUrl), Pin = pin, JoinsPausedSeconds = paused, Link = _remoteUrl,
+                RelayHost = RelayHostName(_relayUrl), Link = _remoteUrl,
                 TypedCode = typed, TypedCodeSeconds = typedSeconds, TypedCodeWaiting = typedWaiting, TypedCodeProblem = problem, TypedCodeHomeOnly = typedHome,
                 Seats = seats, LanAddress = _lanAddress, Port = shown.Port
             });

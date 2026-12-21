@@ -48,6 +48,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Testing
         }
         /// <summary>A reward card that needs this many more looks before it is gone.</summary>
         public int Reward;
+        /// <summary>Each purchase shows a reward card that needs this many looks to close (the Working Fields).</summary>
+        public int BuyShows;
         public bool CloseReward() { return Reward > 0 && Reward-- > 0; }
         public bool TryShowHero(uint hero, out string error) { return Did("show " + hero, out error); }
         public bool TrySetPath(uint hero, string path, out string error) { _path = path; return Did("path " + path, out error); }
@@ -66,7 +68,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Testing
             snap.Areas.Add(new AltarArea { Id = "mountain", Name = "The Mountain", Locked = true, Why = "Finish a confession first" });
             return true;
         }
-        public bool TryBuy(string id, int cost, int give, out string got, out string error) { Candles -= give; if (give < cost) Put += give; else { Put = 0; Have++; } got = "A new path: Tempest"; return Did("buy " + id + " " + cost, out error); }
+        public bool TryBuy(string id, int cost, int give, out string got, out string error) { if (CloseReward()) { got = null; error = "Closing the last reward. " + CampFeed.Soon; return false; } if (BuyShows > 0) Reward = BuyShows; Candles -= give; if (give < cost) Put += give; else { Put = 0; Have++; } got = "A new path: Tempest"; return Did("buy " + id + " " + cost, out error); }
         public bool TryShowArea(string id, out string error) { return Did("area " + id, out error); }
     }
 }

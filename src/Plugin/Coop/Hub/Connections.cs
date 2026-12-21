@@ -22,14 +22,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     {
         // ------------------------------------------------------------ connections
 
-        public const string HowRelay = "internet (relay)", HowTunnel = "internet (tunnel)", HowRouter = "internet (router)",
+        public const string HowRelay = "internet (relay)", HowRouter = "internet (router)",
             HowOwnPort = "internet (own port forward)", HowDirect = "internet (direct)";
+        /// <summary>
+        /// Passed on by a proxy on this PC (a loopback socket with a forwarded address) under a name no way of ours
+        /// gave: a reverse proxy of the host's own. The relay's guests arrive the same way and read <see cref="HowRelay"/>.
+        /// </summary>
+        public const string HowProxy = "internet (proxy)";
 
         private volatile Dictionary<string, string> _routeHosts = new Dictionary<string, string>();
 
         /// <summary>
         /// Which way in each internet host name belongs to ("play.example.dev" -> <see cref="HowRelay"/>), from every
-        /// way that is on. The Host a guest used names the way it came, so the relay and the tunnel can both be on
+        /// way that is on. The Host a guest used names the way it came, so the relay and a direct way can both be on
         /// and still be told apart. Words only: the Host header is the guest's to write.
         /// </summary>
         public void SetRouteHosts(IDictionary<string, string> hostToHow)
@@ -43,8 +48,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         {
             string via;
             if (string.IsNullOrEmpty(info.Host) || !_routeHosts.TryGetValue(info.Host, out via)) return how;
-            if (info.ViaProxy) return via == HowRelay || via == HowTunnel ? via : how;
-            return how == HowDirect && via != HowRelay && via != HowTunnel ? via : how;
+            if (info.ViaProxy) return via == HowRelay ? via : how;
+            return how == HowDirect && via != HowRelay ? via : how;
         }
 
         private void OnOpened(ClientInfo info)
@@ -65,7 +70,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             // One channel per connection, never reused. The server speaks first so the hello can name this connection.
             c.Channel = SealedChannel.ForServer(_key.Key);
             Send(c, new JsonOut().Obj().Str("type", "hi").Num("protocol", CoopView.SealedProtocolVersion)
-                .Str("sid", c.Channel.LocalId).Str("e", c.Channel.Offer()).Bool("pin", _pin != null).EndObj().ToString());
+                .Str("sid", c.Channel.LocalId).Str("e", c.Channel.Offer()).EndObj().ToString());
         }
 
         /// <summary>
@@ -263,7 +268,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             }
             string role;
             if (m.TryGetValue("role", out role) && role == "watch" && c.Channel != null) { ViewerHello(c, m); return; }   // the watch link: Hub/Viewers.cs
-            // The HOST CONTROLLER QR's one-time code (Hub/HostClaim.cs): past the PIN, to the host's confirm. Not live = a normal join, told why.
+            // The HOST CONTROLLER QR's one-time code (Hub/HostClaim.cs): to the host's one confirm. Not live = a normal join, told why.
             string claimNote;
             if (HostClaimHello(c, m, name, out claimNote)) return;
             // A second hello on the same socket keeps the identity it already has.
@@ -285,8 +290,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             }
             if (j == null)
             {
-                // A new device. Holding a token for a seat or a waiting place (above) is the only way past the PIN.
-                if (!PinAdmits(c, m, claimNote)) return;
+                // A new device: it waits for the host. Holding a token for a seat or a waiting place (above) is the only other way in.
                 if (_session.PendingJoins().Count >= MaxPendingJoins)
                 {
                     SendWelcome(c, "rejected", "", 0, "", PendingFull);
@@ -326,49 +330,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             string shown = "";
             foreach (var p in _session.PendingJoins()) if (p.PendingId == j.PendingId) shown = p.Name;
             _log("conn " + c.Id + " waiting for the host (" + shown + ", " + c.How + ", token " + TextClean.Tail(j.Token) + ")");
-            SendWelcome(c, "pending", j.Token, 0, shown, message, -1, hostClaim);
-        }
-
-        /// <summary>
-        /// The PIN gate for a device without a valid token. True = go on to the join request. False = the answer
-        /// (status "pin", or "rejected" while joins are paused) has been sent, and the connection closed if it used up its tries.
-        /// </summary>
-        private bool PinAdmits(Conn c, Dictionary<string, string> m, string note = null)
-        {
-            if (_pin == null) return true;
-            long now = _clock.NowMs;
-            if (now < _joinsPausedUntilMs)
-            {
-                long wait = (_joinsPausedUntilMs - now + 999) / 1000;
-                SendWelcome(c, "rejected", "", 0, "", "Too many wrong PINs were entered. New players can join again in " + wait + " seconds.");
-                return false;
-            }
-            string pin;
-            m.TryGetValue("pin", out pin);
-            if (string.IsNullOrEmpty(pin) || pin == "null")
-            {
-                SendWelcome(c, "pin", "", 0, "", note != null ? note + " " + PinPrompt : PinPrompt, MaxPinTriesPerConnection - c.PinFails);
-                return false;
-            }
-            if (TextEquals(pin, _pin)) return true;
-
-            c.PinFails++;
-            while (_wrongPins.Count > 0 && now - _wrongPins.Peek() >= PinWindowMs) _wrongPins.Dequeue();
-            _wrongPins.Enqueue(now);
-            if (_wrongPins.Count >= MaxWrongPinsTotal)
-            {
-                _wrongPins.Clear();
-                _joinsPausedUntilMs = now + JoinPauseMs;
-                _log(MaxWrongPinsTotal + " wrong PINs within " + (PinWindowMs / 60000) + " minutes; new joins paused for " + (JoinPauseMs / 1000) + " s");
-            }
-            int left = MaxPinTriesPerConnection - c.PinFails;
-            SendWelcome(c, "pin", "", 0, "", left > 0 ? "Wrong PIN. " + left + (left == 1 ? " try left." : " tries left.") : "Wrong PIN. Too many tries; reload the page to start again.", left);
-            if (left <= 0)
-            {
-                _log("conn " + c.Id + " (" + c.How + ") entered " + MaxPinTriesPerConnection + " wrong PINs; closed");
-                CloseConn(c, 1008, "too many wrong PINs");
-            }
-            return false;
+            SendWelcome(c, "pending", j.Token, 0, shown, message, hostClaim);
         }
 
         /// <summary>Binds the connection to its seat, retires an older connection of that seat, sends welcome + view.</summary>
@@ -394,16 +356,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             ReplayMissedSignals(c, c.SignalSeen);
         }
 
-        /// <param name="triesLeft">Sent with status "pin" only; negative = leave it out.</param>
         /// <param name="hostClaim">Waiting with the host code (Hub/HostClaim.cs): the page says "Confirm on the PC".</param>
-        private void SendWelcome(Conn c, string status, string token, int seat, string name, string message, int triesLeft = -1, bool hostClaim = false)
+        private void SendWelcome(Conn c, string status, string token, int seat, string name, string message, bool hostClaim = false)
         {
             var o = new JsonOut().Obj().Str("type", "welcome").Str("status", status).Str("token", token ?? "")
                 .Num("seat", seat).Str("name", name ?? "")
                 .Num("protocol", c.Channel != null ? CoopView.SealedProtocolVersion : CoopView.ProtocolVersion).Str("message", message ?? "");
             // The client's connection id as we saw it: the page checks it is its own, so our frames cannot be an old recording either.
             if (c.Channel != null) o.Str("echo", c.Channel.PeerId ?? "");
-            if (triesLeft >= 0) o.Num("triesLeft", triesLeft);
             if (hostClaim) o.Bool("hostClaim", true);
             Send(c, o.EndObj().ToString());
         }

@@ -4,7 +4,7 @@
   const MARK = { unit: ['target', 'order', 'unit'], skill: ['skill', 'off'], opt: ['opt', 'face'], hero: ['pickhero'], sale: ['sale', 'wish'], master: ['master'], offer: ['offer'], area: ['area'], stop: ['stop'] };
   let marks = [], pointed = '';
   function drawMarks() {
-    el.screen.querySelectorAll('[data-rings]').forEach(n => { n.style.boxShadow = ''; n.removeAttribute('data-rings'); });
+    el.screen.querySelectorAll('[data-rings]').forEach(n => { n.style.boxShadow = ''; n.removeAttribute('data-rings'); n.removeAttribute('data-pt'); n.removeAttribute('data-ptn'); n.style.removeProperty('--pc'); });
     if (GAME_SCREENS.indexOf(shown) < 0) return;
     const by = {};
     marks.forEach(m => { (by[m.name] = by[m.name] || []).push(m.seat); });
@@ -15,6 +15,8 @@
         const col = s => 'var(--seat' + (((s - 1) % 8) + 1) + ')';
         n.style.boxShadow = seats.map((s, i) => 'inset 0 ' + (i + 1) * 3 + 'px 0 ' + col(s)).concat('inset 0 26px 22px -16px ' + col(seats[0]), '0 -4px 12px -6px ' + col(seats[0])).join(', ');
         n.setAttribute('data-rings', seats.join(' '));
+        // A skill's tile also gets the Shared Screen's numbered badge (a number needs no colour): the first player's number, in their colour.
+        if (name.slice(0, at) === 'skill' && n.classList.contains('skill')) { n.setAttribute('data-pt', seats.join(' ')); n.setAttribute('data-ptn', seats[0] + (seats.length > 1 ? '+' : '')); n.style.setProperty('--pc', col(seats[0])); }
       }));
     });
   }

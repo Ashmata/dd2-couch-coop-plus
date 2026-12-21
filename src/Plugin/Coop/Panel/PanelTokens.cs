@@ -84,7 +84,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public const float PlayForWidth = 176f;   // "Play for <Name>" / "Give back control"
         public const float HelpSize = 22f;        // the "?" beside the Players heading (its pressable area is ControlHeight tall)
         public const float OwnerWidth = 164f;
-        public const float PinHeight = 40f, NewPinWidth = 104f, KickWidth = 112f, ChoiceWidth = 186f, PasteWidth = 84f;
+        public const float KickWidth = 112f, ChoiceWidth = 186f, PasteWidth = 84f;
         public const float TagHeight = 24f, TagPadX = 10f; // the small "Remote play on" marker under (or instead of) the fight banner
         public const float BannerHeight = 44f, BannerTop = 10f, BannerPadX = 26f, BannerMinWidth = 300f;
         /// <summary>In a fight the game's torch and flame value fill the top centre, and the round and turn order the right: the banner goes right of the game's menu button.</summary>
@@ -92,7 +92,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public static float BannerX(float screenWidth, float width, bool fight) { return fight ? FightLeft : (float)Math.Floor((screenWidth - width) / 2f); }
 
         // ---------------------------------------------------------------- text
-        public const int FontTitle = 21, FontHeading = 12, FontBody = 15, FontSmall = 13, FontButton = 14, FontBanner = 19, FontBadge = 14, FontPin = 30;
+        public const int FontTitle = 21, FontHeading = 12, FontBody = 15, FontSmall = 13, FontButton = 14, FontBanner = 19, FontBadge = 14;
         public const int NameMaxChars = 22;
         /// <summary>
         /// The game's own faces, by exact name (case ignored), first one loaded wins. Display face: title, section headings,

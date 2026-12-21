@@ -14,6 +14,7 @@
     } catch (e) { return w; }
   })();
   const K_T = 'dd2ss.t', K_TOKEN = WATCH ? 'dd2ss.wtoken' : 'dd2ss.token', K_NAME = 'dd2ss.name', K_TAB = 'dd2ss.tab', K_K = 'dd2ss.k';
+  const K_AT = K_TOKEN + '.at';                          // the address (AT) the stored device token was given at
   const WAKE_HOLD = 60000;
   const TABS = ['battle', 'map', 'heroes', 'bag', 'pc'], GAME_SCREENS = ['map', 'lobby', 'wait', 'turn', 'heroes', 'bag', 'decision', 'place', 'choose', 'altar', 'shop', 'pc', 'innroom', 'loot', 'screen'];
   const LINGER = 2500, DICE_LINGER = 3500, TUMBLE = 2600, TIE_PAUSE = 1500, HOLD_MS = 800;
@@ -155,11 +156,16 @@
   let hostClaim = '', asHost = false, claimStale = false;
   // A key from the link (#k=) or from a typed code (docs/typed-code.md): stored and used the same way.
   function adoptKey(fresh) {
-    const text = Dd2Sealed.b64uEncode(fresh), old = store(K_K) || store(K_K, undefined, true) || '';
-    if (old !== text) store(K_TOKEN, '');              // a new game session: the old device token means nothing there
+    const text = Dd2Sealed.b64uEncode(fresh);
+    // The address says which game a device token is for, not the key: another key at the same address is the same game
+    // with a new link (the host pressed New Link), so this phone is back in its seat without asking again. At another
+    // address, or when none was noted, start without the token. A token the host does not know asks as a new device.
+    const other = store(K_AT) !== AT;
+    if (other) store(K_TOKEN, '');
     store(K_K, text, true); store(K_K, text); store(K_T, '', true); store(K_T, '');
     linkKey = fresh; mode = 'v3';
     linkKid = Dd2Sealed.keyId(linkKey); linkText = text;
+    return other;
   }
   // ---- typed code (task dd2-62): "#c=K7MP3QXD" from the relay's front page, or typed here on /g/<room>/ or / ----
   // A code is run through Dd2Code.join (CPace) and turns into the normal link key. Every run costs one of the code's
@@ -216,7 +222,7 @@
         render(); return;
       }
       tc.draft = '';
-      try { adoptKey(key); } catch (e) { tc.err = Dd2Code.messages.network; render(); return; }
+      try { if (adoptKey(key)) deviceToken = ''; } catch (e) { tc.err = Dd2Code.messages.network; render(); return; }   // another game: not the token read when this page loaded
       dbg('typed code worked: private link (v3, sealed)');
       render(); connect();
     };
@@ -262,7 +268,6 @@
   let status = '', seat = 0, serverName = '', welcomeNote = '';
   let stopped = null;          // { kind, title, text, btn } after bye / rejected: no automatic reconnect
   let conn = null;             // per socket: { chan (sealed channel, v3 only), hi, sid }. Never reused for another socket
-  let pinValue = '';           // the PIN as typed, kept in memory for this page load only (never stored, never logged)
   let refused = 0, verifyFails = 0, viewTiming = null, renders = 0;
   let wakeLock = null, wakeBusy = false, wakeTimer2 = 0, lastAction = 0;
   let view = null, shown = 'boot';
@@ -271,8 +276,6 @@
     skill: null, skillV: null, passAt: 0, pend: null, banner: '', doneV: null, doneHero: null, announced: null,
     // version 2: tabs, hero sheets, bag
     tab: 'battle', heroSel: null, swap: null, sheet: null, sheetFrom: null, mpend: null, msettle: false, mbanner: '',
-    // version 3: PIN entry
-    pinAsk: false, pinMsg: '', pinTries: null, pinDraft: '',
     // group decisions: dec = { id, d (latest from the host), want, queue, readyWant, roll, endAt }
     dec: null, dpend: null, dbanner: '', proposing: null
   };

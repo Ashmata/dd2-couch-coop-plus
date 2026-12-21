@@ -28,6 +28,7 @@ CSP = ("default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline
 SHARE_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self' ws:; "
              "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")   # as MiniServer.SharePageCsp
 BAD_ID = "AAAAAAAAAAA"
+HELLO_KEYS = ("type", "token", "name", "peer", "role", "claim", "device", "signalSeen")   # all a page's hello may carry
 MODES = ("ok", "stale", "notYours", "nothingToDecide", "invalidOption", "busy", "badRequest", "failed", "silent", "silent-once")
 MESSAGES = {
     "ok": "Done.", "stale": "Too late: that choice is no longer open.", "notYours": "That hero is not yours to command.",
@@ -119,6 +120,7 @@ PLACES = {
     "hospital": {"kind": "hospital", "title": "At the hospital", "lines": ["Treatments cost relics from the shared purse."], "canPropose": ["done"]},
     "hoarder": {"kind": "hoarder", "title": "At the hoarder", "lines": ["Trinkets and supplies for sale."], "canPropose": ["done"]},
     "road": {"kind": "road", "title": "On the road", "lines": ["The coach is rolling toward the next stop."], "canPropose": []},
+    "node": {"kind": "node", "nodeType": "combat", "title": "At a stop", "lines": [], "canPropose": []},   # still parked where a road fight was
 }
 ALL_HEROES = [271, 274, 269, 276]
 
@@ -184,16 +186,15 @@ class Game:
         self.dice_art = True                                # diceart=0: the dice pictures do not arrive (the page draws the die plainly)
         self.dice_ago = 0                                   # diceago=<ms>: every thrown die claims to be this much older (a phone that wakes late)
         self.dpartner, self.dpartner_ms = a.partner, 1500        # none | agree | disagree | decline: what the pretend host does by itself
-        # version 3: sealed channel, PIN
+        # version 3: sealed channel
         self.wire = a.wire                                   # "v3" (sealed, ?kid=) or "legacy" (plain, ?t=)
         self.key = sealed.key_from_text(a.key) if a.key else sealed.new_key()
         self.legacy_token = a.token or base64.b16encode(os.urandom(16)).decode().lower()
         # typed code (docs/typed-code.md): the page is also served at /g/<ROOM>/, like the relay does
         self.code, self.code_wrong = None, 0
-        self.pin, self.hello_deadline = a.pin, a.hello_deadline
-        self.bad_echo = self.bad_sid = self.pause_joins = self.bulk = False
+        self.hello_deadline = a.hello_deadline
+        self.bad_echo = self.bad_sid = self.bulk = False
         self.refuse = ""                                     # "" | "403" | "1008": turn every new connection away
-        self.wrong_total = 0
         self.mmode, self.mdelay_ms = a.manage_mode, a.manage_delay_ms
         self.manage_force, self.legacy = a.manage, a.legacy          # manage: auto (closed in a fight) | open | closed
         self.mv, self.mopen = 0, None
@@ -859,8 +860,9 @@ class Game:
     # ----- messages from the page -----
     def on_hello(self, c, m):
         token, name = str(m.get("token") or ""), str(m.get("name") or "Guest")[:24]
-        entry = {"token": token, "name": name, "known": token in self.devices, "pin": m.get("pin"), "wire": self.wire, "conn": id(c) % 1000000,
-                 "signalSeen": m.get("signalSeen"), "claim": m.get("claim"), "device": m.get("device")}
+        entry = {"token": token, "name": name, "known": token in self.devices, "wire": self.wire, "conn": id(c) % 1000000,
+                 "signalSeen": m.get("signalSeen"), "claim": m.get("claim"), "device": m.get("device"),
+                 "extra": sorted(k for k in m if k not in HELLO_KEYS)}   # anything a hello has no business carrying
         self.log["hellos"].append(entry)
         if c.chan:
             entry["peer_ok"] = m.get("peer") == c.chan.local_id()
@@ -869,7 +871,7 @@ class Game:
                 return
             c.helloed = True
         c.name = name
-        c.role = "watch" if c.chan and m.get("role") == "watch" else ""
+        c.role = entry["role"] = "watch" if c.chan and m.get("role") == "watch" else ""
         if token in self.devices:
             c.token = token
             self.devices[token] = name
@@ -884,29 +886,13 @@ class Game:
                 self.welcome(c, "pending", c.token, "Confirm on the PC: press \"Yes, That's Me\" at the top of the F8 panel.", hostClaim=True)
                 return                                       # no auto-approve: the host confirms with /ctl?approve=1
             stale = "That host controller QR code has expired or was already used, so this phone joins like a player. "
-        if self.pause_joins:
-            c.status = "rejected"
-            self.welcome(c, "rejected", "", "Too many wrong PINs were entered. New players can join again in 42 seconds.")
-            return
-        if self.pin:
-            got = m.get("pin")
-            if not got:
-                self.welcome(c, "pin", "", stale + "Enter the 6-digit PIN shown on the host's screen.", triesLeft=max(0, 5 - c.wrong))   # not a try
-                return
-            if str(got) != self.pin:
-                c.wrong += 1
-                self.wrong_total += 1
-                self.welcome(c, "pin", "", "Wrong PIN. %d tries left." % max(0, 5 - c.wrong), triesLeft=max(0, 5 - c.wrong))
-                if c.wrong >= 5:
-                    c.close(1008)
-                return
         c.token = base64.b16encode(os.urandom(12)).decode().lower()
         if self.reject:
             c.status = "rejected"
             self.welcome(c, "rejected", c.token, self.reject_msg or "The host refused this device.")
             return
         c.status = "pending"
-        self.welcome(c, "pending", c.token, "Unknown device: a new join request was made." if token else "Waiting for the host.")
+        self.welcome(c, "pending", c.token, stale + ("Unknown device: a new join request was made." if token else "Waiting for the host."))
         if self.approve_ms >= 0:
             threading.Timer(self.approve_ms / 1000.0, self.approve, [c]).start()
 
@@ -1067,11 +1053,11 @@ class Game:
         """Keys: mode=<one of MODES>  delay=<ms>  speed=<x>  hold=0|1  takeover=0|1  reject=0|1  rejectmsg=<text> (said with 'rejected')  approve=1  step=1
         goto=lobby|fight|partner|enemy|hero:<id>   corpse=<enemy id>   kill=<hero id>   lateicons=0|1
         mmode=<one of MODES, for 'manage'>  mdelay=<ms>  manage=auto|open|closed  legacy=0|1 (no version 2 fields)
-pin=<6 digits|off>  hostclaim=<22-character code|off> (the HOST CONTROLLER QR's one-time code)  pausejoins=0|1  badecho=0|1  badsid=0|1  badframe=1  refuse=403|1008|deaf|full|4503|off (deaf = hang up without answering, like a host that is not there; full = the relay's 503 for a full room)  newkey=1  bulk=0|1
+hostclaim=<22-character code|off> (the HOST CONTROLLER QR's one-time code)  badecho=0|1  badsid=0|1  badframe=1  refuse=403|1008|deaf|full|4503|off (deaf = hang up without answering, like a host that is not there; full = the relay's 503 for a full room)  newkey=1  bulk=0|1
 decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|off>  hostpick=<option>  hostready=0|1  hostdecline=1
         hostdecide=<option>  calloff=<why>  gamerefused=<why>  dupstack=<item id>  metaken=0|1 (the host plays the page's heroes)  youhost=0|1 (the page is told it is the host)  tiedonly=<seats, e.g. 1 or 1,3|off> (who is named as tied after a dice tie)  hostaway=0|1  hostquiet=0|1 (phone quiet, still waited for)  seat3=0|1  seat3pick=<option>  seat3ready=0|1  dice=7:7,14:9  rollms=<ms>  linger=<ms>
         place=<inn|hospital|hoarder|road|off>  dmode=<one of MODES>  ddelay=<ms>  dpartner=none|agree|disagree|decline  dpartnerms=<ms>
-        partner=1 (the host changes its own hero)  itemsopen=0|1  lockitem=<item id|empty>  resetparty=1   drop=1 (cut every line)   bye=<text>   garbage=1   forget=1 (forget devices)
+        partner=1 (the host changes its own hero)  itemsopen=0|1  lockitem=<item id|empty>  resetparty=1   drop=1 (cut every line)   bye=<text>   garbage=1   forget=1 (forget devices)   newlink=1 (the host's New Link: new key, devices kept)   newkey=1 (a new game launch: new key, devices forgotten)
         hostdibs=<bag key>  hostwish=<id>:<name>  extrasreset=1  selling=inn|shop|stuck|hostonly|off
         code=<8 code characters>|off (a live typed code for the room page /g/<ROOM>/ and the home page /, room 'home')
         note=<text> (a log line)  stress=<id>:<n>  door=<id>:0|1  mark=<id>:<name>:<tone>:<n> (mark=<id> clears)
@@ -1128,14 +1114,14 @@ decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|
                 elif k == "hostroll" and self.decision and self.decision["state"] == "roll": self.go(1)   # the host presses Roll (seat 1)
                 elif k == "linger": self.linger_ms = int(v)
                 elif k == "place": self.place = PLACES.get(v)
+                elif k == "combat": self.in_combat = v == "1"           # the fight is over (or back on) without the mock's own reset
                 elif k == "dmode" and v in MODES: self.dmode = v
                 elif k == "ddelay": self.ddelay_ms = int(v)
                 elif k == "dpartner" and v in ("none", "agree", "disagree", "decline"): self.dpartner = v
                 elif k == "dpartnerms": self.dpartner_ms = int(v)
-                elif k == "pin": self.pin = "" if v in ("", "off") else v
                 elif k == "hostclaim": self.host_claim = "" if v in ("", "off") else v
-                elif k in ("badecho", "badsid", "pausejoins", "bulk"):
-                    setattr(self, {"badecho": "bad_echo", "badsid": "bad_sid", "pausejoins": "pause_joins", "bulk": "bulk"}[k], v == "1")
+                elif k in ("badecho", "badsid", "bulk"):
+                    setattr(self, {"badecho": "bad_echo", "badsid": "bad_sid", "bulk": "bulk"}[k], v == "1")
                     if k == "bulk": self.broadcast()
                 elif k == "refuse" and v in ("", "off", "403", "1008", "deaf", "full", "4503"): self.refuse = "" if v == "off" else v   # full: the relay's 503 "full" for a good link
                 elif k == "badframe":                            # a frame that does not open, in the middle of a session
@@ -1143,6 +1129,12 @@ decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|
                         c.send_raw((c.chan.seal("{}")[:-2] + "AA") if c.chan else "{not json")
                 elif k == "code":                                # typed code: a new one replaces the old, tries start at 0
                     self.code, self.code_wrong = (None if v == "off" else v), 0
+                elif k == "newlink":                             # the host's New Link (CoopHub.RotateKey): a new key, devices and seats kept
+                    self.key = sealed.new_key()
+                    for c in list(self.conns):
+                        if c is self.sh.share_conn: continue     # the host's own screen share page carries on
+                        c.send({"type": "bye", "message": "The host made a new link. Ask the host for it."})
+                        c.close()
                 elif k == "newkey":                              # like a new game launch: new link, old devices forgotten
                     self.key = sealed.new_key()
                     self.devices.clear()
@@ -1225,10 +1217,10 @@ decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|
                         c.close()
                 elif k == "drop":
                     for c in list(self.conns): c.close()
-            if any(k in q for k in ("decide", "hostpick", "seat3pick", "hostready", "seat3ready", "hostdecline", "hostdecide", "calloff", "gamerefused", "hostaway", "hostquiet", "hostplayed", "hostroll", "seat3", "seat4", "seat4pick", "place", "youhost", "tiedonly", "metaken")):
+            if any(k in q for k in ("decide", "hostpick", "seat3pick", "hostready", "seat3ready", "hostdecline", "hostdecide", "calloff", "gamerefused", "hostaway", "hostquiet", "hostplayed", "hostroll", "seat3", "seat4", "seat4pick", "place", "combat", "youhost", "tiedonly", "metaken")):
                 self.broadcast()
             return {"mode": self.mode, "hold": self.hold, "turn": self.turn, "conns": len(self.conns), "v": self.v, "manage": self.manage_state(),
-                    "decision": self.decision_out(), "key": sealed.key_text(self.key), "kid": sealed.key_id(self.key), "wire": self.wire, "pin": self.pin,
+                    "decision": self.decision_out(), "key": sealed.key_text(self.key), "kid": sealed.key_id(self.key), "wire": self.wire,
                     "sharekey": sealed.key_text(self.sh.share_key)}
 
     def goto(self, where):
@@ -1260,7 +1252,7 @@ class Conn:
     def __init__(self, sock):
         self.sock, self.wlock, self.alive = sock, threading.Lock(), True
         self.status, self.name, self.token = "new", "Guest", ""
-        self.chan, self.helloed, self.wrong = None, False, 0     # sealed channel (version 3), one per connection
+        self.chan, self.helloed = None, False     # sealed channel (version 3), one per connection
 
     def _frame(self, text):
         data = text.encode("utf-8")
@@ -1450,7 +1442,7 @@ class Handler(socketserver.BaseRequestHandler):
             elif g.wire == "v3":                                   # the server speaks first, sealed
                 c.chan = sealed.Channel(g.key, False)
                 g.log["his"].append(id(c) % 1000000)
-                c.send({"type": "hi", "protocol": 3, "sid": BAD_ID if g.bad_sid else c.chan.local_id(), "pin": bool(g.pin)})
+                c.send({"type": "hi", "protocol": 3, "sid": BAD_ID if g.bad_sid else c.chan.local_id()})
                 if g.hello_deadline > 0:
                     threading.Timer(g.hello_deadline, lambda: (c.alive and not c.helloed) and c.close(1008)).start()
         try:
@@ -1592,7 +1584,6 @@ def main():
     p.add_argument("--bind", default="127.0.0.1", help="0.0.0.0 to allow a phone on the same network")
     p.add_argument("--wire", choices=("v3", "legacy"), default="v3", help="v3 = sealed channel, link with #k=; legacy = plain, link with ?t=")
     p.add_argument("--key", default="", help="v3 link key (43 base64url characters); random if omitted")
-    p.add_argument("--pin", default="", help="require this 6-digit PIN from new devices (v3)")
     p.add_argument("--hello-deadline", type=float, default=5.0, help="close a v3 connection with no valid hello this many seconds after hi; 0 = never")
     p.add_argument("--token", default="", help="legacy access code (hex); random if omitted")
     p.add_argument("--page", default=PAGE)
@@ -1640,7 +1631,7 @@ def main():
     threading.Thread(target=ticker, daemon=True).start()
     where = "http://%s:%d/" % ("127.0.0.1" if a.bind == "0.0.0.0" else a.bind, srv.server_address[1])
     link = where + ("#k=" + sealed.key_text(game.key) if a.wire == "v3" else "?t=" + game.legacy_token)
-    print("controller mock (%s%s; crypto self-check: %s): %s" % (a.wire, ", PIN " + a.pin if a.pin else "",
+    print("controller mock (%s; crypto self-check: %s): %s" % (a.wire,
           "%d ok" % count if failures is not None else "vectors file not found, skipped", link), flush=True)
     try:
         srv.serve_forever()

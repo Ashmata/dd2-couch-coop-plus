@@ -129,11 +129,16 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Screens
             s.Title = Local("tutorial_t" + type.m_eventId + "_title") ?? Words(type.GetName());
             string body = Local("tutorial_t" + type.m_eventId + "_description");
             if (body != null)
+            {
+                // Written for a mouse and keyboard ("[DRAG]", "[SHIFT-<mouse picture>]"): TutorialText makes it readable on a phone.
+                var pictures = new List<string>();
                 foreach (string part in body.Replace("\\n", "\n").Split(new[] { "\n\n" }, StringSplitOptions.RemoveEmptyEntries))
                 {
-                    string line = TextClean.Plain(Inputs(part));
+                    string line = TutorialText.ForPhones(Inputs(part), pictures);
                     if (line.Length > 0 && s.Lines.Count < 12) s.Lines.Add(line);
                 }
+                if (pictures.Count > 0) try { Icons.IconHarvester.RequestUi(pictures); } catch { }
+            }
             return s;
         }
 

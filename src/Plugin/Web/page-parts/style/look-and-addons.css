@@ -188,6 +188,9 @@
   #tv:fullscreen .tvbox, .tvbox:fullscreen { width: 100%; height: 100%; } .tvbox:fullscreen .pic { flex: 1; aspect-ratio: auto; }
   .tvbox .stats { margin: 0; padding: 4px 10px 6px; background: #120d0a; color: var(--dim); font: .78rem/1.3 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
   .tvbox .stats[hidden] { display: none; }
+  .tvbox .stats #tvStatsText { display: block; white-space: pre-line; }
+  .tvbox .stats .age { opacity: .8; }
+  .tvbox .stats button { min-height: 36px; margin-left: 6px; padding: 0 12px; font-size: .78rem; }
   /* The watch page grows with the screen (a 4K picture in a 560 px column would be thrown away): as wide as the height
      allows for a 16:9 picture plus the join box below it. object-fit: contain keeps the whole picture, no cropping. */
   main:has(.watchpage) { max-width: max(560px, min(100%, calc((100vh - 260px) * 16 / 9))); }
@@ -199,3 +202,20 @@
   html.calm * { animation: none !important; transition: none !important; }   /* "Less motion" chosen in Settings: as the phone's own setting */
   html.calm .holdbtn.holding .prg { transition: stroke-dashoffset var(--hold-ms) linear !important; }
   html.calm .spin { border-top-color: var(--line); border-style: dashed; }
+  /* ---- which skill: the Shared Screen's look on a small phone (PanelHighlight: a bracket and a numbered badge in the player's colour) ---- */
+  /* Mine (chosen, or the one I am reading): a thick outline in my colour and a tick. The tick needs no colour. */
+  .skill.sel { position: relative; border: 3px solid var(--c, #e0b55a); background: #2d2210; box-shadow: 0 0 0 1px #0008, inset 0 0 0 1px #0008, 0 0 14px color-mix(in srgb, var(--c, #e0b55a) 55%, transparent); }
+  .skill .tick { position: absolute; right: 2px; bottom: 2px; z-index: 2; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--c, #e0b55a); color: #14100c; font: 900 .78rem/1 system-ui, sans-serif; box-shadow: 0 0 0 1.5px #14100c; }
+  /* A partner's (the one they are looking at): a dashed outline in their colour, never a tick. */
+  .skill.follow { border: 2px dashed var(--c, #e0b55a); }
+  /* The bracket bar (angular ends) along the top and the player's number, from the marks everyone sends (pointers-host-pc.js). */
+  .skill[data-pt]::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 7px; background: var(--pc); clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 6px 100%); z-index: 1; }
+  .skill[data-pt]::after { content: attr(data-ptn); position: absolute; left: 3px; top: 8px; z-index: 2; min-width: 17px; height: 17px; padding: 0 3px; box-sizing: border-box; display: grid; place-items: center; border-radius: 4px; background: var(--pc); color: #14100c; font: 900 .72rem/1 system-ui, sans-serif; box-shadow: 0 0 0 1.5px #14100c; }
+  .skill.off[data-pt] { opacity: .75; }
+  .lsw.picked, .lsw.looking { position: relative; } .lsw.picked { border: 3px solid var(--seat1); background: #2d2210; } .lsw.picked::after { content: '\2713'; position: absolute; right: 1px; bottom: 0; font-weight: 900; font-size: .8rem; color: var(--seat1); }
+  .lsw.looking { border: 2px dashed var(--seat2); } .lsw.looking::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--seat2); clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 4px 100%); }
+  .lsw.looking::after { content: '2'; position: absolute; left: 2px; top: 6px; min-width: 12px; height: 12px; display: grid; place-items: center; border-radius: 3px; background: var(--seat2); color: #14100c; font: 900 .6rem/1 system-ui, sans-serif; }
+  /* The one-time hold note and the small caption that stays. */
+  .holdhint { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 10px; border: 1px solid #8a6a3c; border-left: 5px solid var(--gold); border-radius: var(--r); background: #1b140d; } .holdhint p { flex: 1; margin: 0; } .holdhint button { min-height: 44px; }
+  .holdcap { margin: 0 0 6px; text-align: center; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: var(--dim); }
+

@@ -35,7 +35,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal(want, a.Hub.BuildJoinUrl(" http://192.168.1.20:26953// "));
             Assert.Equal(want, a.Hub.BuildJoinUrl("http://192.168.1.20:26953/?t=oldtoken"));
             Assert.Equal(want, a.Hub.BuildJoinUrl("http://192.168.1.20:26953/#k=stale"));
-            Assert.Equal("https://name.trycloudflare.com/#k=" + a.Hub.KeyText, a.Hub.BuildJoinUrl("https://name.trycloudflare.com/"));
+            Assert.Equal("https://name.example.dev/#k=" + a.Hub.KeyText, a.Hub.BuildJoinUrl("https://name.example.dev/"));
             Assert.Null(a.Hub.BuildJoinUrl(null));
             Assert.Null(a.Hub.BuildJoinUrl("  "));
             Assert.DoesNotContain("?", a.Hub.BuildJoinUrl("http://h:1"));
@@ -51,17 +51,8 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.DoesNotContain("\"", r.Link.Wire[0].Value);           // and it is not readable on the wire
             var hi = r.Net.Last(5, "hi");
             Assert.Equal(3, hi.GetProperty("protocol").GetInt32());
-            Assert.False(hi.GetProperty("pin").GetBoolean());
+            Assert.Equal(new[] { "e", "protocol", "sid", "type" }, hi.EnumerateObject().Select(p => p.Name).OrderBy(n => n, System.StringComparer.Ordinal));   // nothing else to answer before the hello
             Assert.Equal(r.Link.Client(5).PeerId, sid);                   // sid is the server channel's own id
-        }
-
-        [Fact]
-        public void Hi_says_when_a_pin_is_needed()
-        {
-            var r = new Rig(seatEveryone: false, sealedLinks: true);
-            Assert.True(r.Hub.SetPin("004200"));
-            r.OpenSealed(5);
-            Assert.True(r.Net.Last(5, "hi").GetProperty("pin").GetBoolean());
         }
 
         [Fact]
@@ -207,21 +198,61 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal("pending", r.Net.Last(5, "welcome").GetProperty("status").GetString());
         }
 
+        /// <summary>The F8 panel's New Link (CoopHub.RotateKey): every old link stops, people already in keep their place.</summary>
         [Fact]
-        public void A_new_link_key_closes_sealed_connections_and_keeps_seats()
+        public void A_new_link_key_closes_sealed_connections_refuses_the_old_key_and_keeps_seats()
         {
             var r = new Rig(sealedLinks: true);
-            string oldId = r.Hub.KeyId;
+            r.Connect(5, "", "Dana");                                    // waiting for the host when the link changes
+            string waitingToken = r.Net.Last(5, "welcome").GetProperty("token").GetString();
+            string oldId = r.Hub.KeyId, oldText = r.Hub.KeyText, oldUrl = r.Hub.BuildJoinUrl("https://play.example.dev/g/room/");
+            r.Net.Clear();
             r.Hub.RotateKey();
             Assert.NotEqual(oldId, r.Hub.KeyId);
-            Assert.False(r.Hub.IsKnownKeyId(oldId));
-            Assert.Single(r.Net.For(Rig.GuestConn, "bye"));
-            Assert.Contains(Rig.GuestConn, r.Net.Closed);
+            Assert.NotEqual(oldText, r.Hub.KeyText);
+            Assert.False(r.Hub.IsKnownKeyId(oldId));                     // the web server turns the old link away at the door
+            Assert.True(r.Hub.IsKnownKeyId(r.Hub.KeyId));
+            Assert.NotEqual(oldUrl, r.Hub.BuildJoinUrl("https://play.example.dev/g/room/"));
+            Assert.EndsWith("#k=" + r.Hub.KeyText, r.Hub.BuildJoinUrl("https://play.example.dev/g/room/"));
+            foreach (int conn in new[] { Rig.HostConn, Rig.GuestConn, 5 })
+            {
+                Assert.Equal("The host made a new link. Ask the host for it.", r.Net.For(conn, "bye").Single().GetProperty("message").GetString());
+                Assert.Equal(1000, r.Net.CloseCodes[conn]);
+                r.Hub.NetClosed(conn);
+            }
+            r.Hub.Pump();
 
+            // Belt and braces: an old-key page that got past the door all the same cannot read the hub, nor the hub it.
+            Assert.True(SealedChannel.TryParseKey(oldText, out byte[] oldKey));
+            SealedChannel old = SealedChannel.ForClient(oldKey);
+            r.Hub.NetOpened(new ClientInfo { Id = 8, Sealed = true, PeerAddress = "192.168.1.50", DisplayRemote = "192.168.1.50" });
+            r.Hub.Pump();
+            Assert.False(old.TryOpen(r.Link.Wire.Last(f => f.Key == 8).Value, out _, out _));   // the hub's hi, sealed with the new key
+            r.Hub.NetText(8, old.Seal("{\"type\":\"hello\",\"token\":\"" + r.GuestToken + "\",\"name\":\"Quinn\"}"));
+            r.Hub.Pump();
+            Assert.Equal(1008, r.Net.CloseCodes[8]);
+            Assert.Single(r.Link.Wire, f => f.Key == 8);                 // nothing after the hi: no welcome, no view
+            r.Hub.NetClosed(8);
+            r.Net.Clear();
+
+            // With the new link: the seated device is back in its seat with no new Accept, the waiting one is still waiting,
+            // and a stranger starts where every stranger starts.
             SealedChannel.TryParseKey(r.Hub.KeyText, out r.Link.Key);
-            r.Hub.NetClosed(Rig.GuestConn);
             r.Connect(9, r.GuestToken, "Quinn");
-            Assert.Equal(2, r.Net.Last(9, "welcome").GetProperty("seat").GetInt32());
+            var w = r.Net.Last(9, "welcome");
+            Assert.Equal("seated", w.GetProperty("status").GetString());
+            Assert.Equal(2, w.GetProperty("seat").GetInt32());
+            Assert.Equal(2, r.S.OwnerOf(Fight.Vann));
+            Assert.NotEmpty(r.Net.For(9, "view"));
+            r.Connect(10, waitingToken, "Dana");                         // the new link gives a waiting device its place in the list back, nothing more
+            Assert.Equal("pending", r.Net.Last(10, "welcome").GetProperty("status").GetString());
+            Assert.Equal(0, r.Net.Last(10, "welcome").GetProperty("seat").GetInt32());
+            Assert.Empty(r.Net.For(10, "view"));
+            Assert.Single(r.S.PendingJoins());
+            r.Connect(11, "", "Stranger");
+            Assert.Equal("pending", r.Net.Last(11, "welcome").GetProperty("status").GetString());
+            Assert.Empty(r.Net.For(11, "view"));
+            Assert.Equal(2, r.S.PendingJoins().Count);
         }
 
         /// <summary>The same play-through over a plain and over a sealed connection: one set of handlers.</summary>
@@ -282,222 +313,111 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
     }
 
-    /// <summary>The PIN and the join limits. Run over sealed connections, as in real version 3 play.</summary>
-    public class PinTests
+    /// <summary>
+    /// The way in: the link key, then the host's Accept, and nothing else. Run over sealed connections, as in real version 3 play.
+    /// </summary>
+    public class JoinGateTests
     {
         private static string Status(Rig r, int conn) { return r.Net.Last(conn, "welcome").GetProperty("status").GetString(); }
         private static string Message(Rig r, int conn) { return r.Net.Last(conn, "welcome").GetProperty("message").GetString(); }
 
-        private static void Hello(Rig r, int conn, string pin, string token = "")
+        private static void Hello(Rig r, int conn, string token = "")
         {
             string sid = r.Link.Client(conn).PeerId;
-            if (pin == null) r.Say(conn, new { type = "hello", token, name = "Quinn", peer = sid });
-            else r.Say(conn, new { type = "hello", token, name = "Quinn", peer = sid, pin });
+            r.Say(conn, new { type = "hello", token, name = "Quinn", peer = sid });
             r.Hub.Pump();
         }
 
         [Fact]
-        public void Pins_are_six_digits_and_only_six_digits_are_accepted_as_a_pin()
-        {
-            var seen = new System.Collections.Generic.HashSet<string>();
-            for (int i = 0; i < 300; i++)
-            {
-                string p = CoopHub.GeneratePin();
-                Assert.Equal(6, p.Length);
-                Assert.All(p, ch => Assert.InRange(ch, '0', '9'));
-                seen.Add(p);
-            }
-            Assert.True(seen.Count > 290); // 300 draws from a million: repeats are rare
-
-            var r = new Rig(seatEveryone: false);
-            Assert.False(r.Hub.PinRequired);
-            Assert.Null(r.Hub.Pin);
-            Assert.False(r.Hub.SetPin("12345"));
-            Assert.False(r.Hub.SetPin("1234567"));
-            Assert.False(r.Hub.SetPin("12a456"));
-            Assert.False(r.Hub.SetPin("١٢٣٤٥٦")); // digits, but not the ones on the host's screen
-            Assert.False(r.Hub.PinRequired);
-            Assert.True(r.Hub.SetPin("012345"));
-            Assert.True(r.Hub.PinRequired);
-            Assert.Equal("012345", r.Hub.Pin);
-            Assert.True(r.Hub.SetPin(null));
-            Assert.False(r.Hub.PinRequired);
-            Assert.True(r.Hub.SetPin("012345"));
-            Assert.True(r.Hub.SetPin(""));
-            Assert.False(r.Hub.PinRequired);
-        }
-
-        [Fact]
-        public void No_pin_set_means_nobody_is_asked()
-        {
-            var r = new Rig(seatEveryone: false, sealedLinks: true);
-            r.Connect(5, "", "Quinn");
-            Assert.Equal("pending", Status(r, 5));
-        }
-
-        [Fact]
-        public void New_device_is_asked_then_told_wrong_then_let_through_on_the_same_connection()
-        {
-            var r = new Rig(seatEveryone: false, sealedLinks: true);
-            r.Hub.SetPin("004200");
-
-            r.Connect(5, "", "Quinn");                       // no PIN offered
-            var w = r.Net.Last(5, "welcome");
-            Assert.Equal("pin", w.GetProperty("status").GetString());
-            Assert.Equal(CoopHub.PinPrompt, w.GetProperty("message").GetString());
-            Assert.Equal(5, w.GetProperty("triesLeft").GetInt32());
-            Assert.Equal("", w.GetProperty("token").GetString());
-            Assert.Empty(r.S.PendingJoins());
-
-            Hello(r, 5, "111111");
-            w = r.Net.Last(5, "welcome");
-            Assert.Equal("pin", w.GetProperty("status").GetString());
-            Assert.Equal("Wrong PIN. 4 tries left.", w.GetProperty("message").GetString());
-            Assert.Equal(4, w.GetProperty("triesLeft").GetInt32());
-
-            Hello(r, 5, "4200");                             // leading zeros matter
-            Assert.Equal(3, r.Net.Last(5, "welcome").GetProperty("triesLeft").GetInt32());
-            Hello(r, 5, "0042000");                          // so does length
-            Assert.Equal(2, r.Net.Last(5, "welcome").GetProperty("triesLeft").GetInt32());
-            Assert.Empty(r.S.PendingJoins());
-
-            Hello(r, 5, "004200");
-            w = r.Net.Last(5, "welcome");
-            Assert.Equal("pending", w.GetProperty("status").GetString());
-            Assert.False(w.TryGetProperty("triesLeft", out _));
-            Assert.Single(r.S.PendingJoins());
-            Assert.DoesNotContain(5, r.Net.Closed);
-
-            r.Hub.ApprovePending(r.S.PendingJoins()[0].PendingId);
-            Assert.Equal("seated", Status(r, 5));
-        }
-
-        [Fact]
-        public void An_empty_pin_is_a_question_not_a_wrong_try()
-        {
-            var r = new Rig(seatEveryone: false, sealedLinks: true);
-            r.Hub.SetPin("123456");
-            r.Connect(5, "", "Quinn");
-            for (int i = 0; i < 10; i++) Hello(r, 5, "");
-            Assert.Equal(5, r.Net.Last(5, "welcome").GetProperty("triesLeft").GetInt32());
-            Assert.DoesNotContain(5, r.Net.Closed);
-        }
-
-        [Fact]
-        public void Five_wrong_pins_on_one_connection_close_it()
-        {
-            var r = new Rig(seatEveryone: false, sealedLinks: true);
-            r.Hub.SetPin("123456");
-            r.Connect(5, "", "Mallory", pin: "000000");
-            for (int i = 0; i < 3; i++) Hello(r, 5, "00000" + i);
-            Assert.DoesNotContain(5, r.Net.Closed);
-            Assert.Equal(1, r.Net.Last(5, "welcome").GetProperty("triesLeft").GetInt32());
-            Assert.Equal("Wrong PIN. 1 try left.", Message(r, 5));
-
-            Hello(r, 5, "999999");
-            Assert.Equal(0, r.Net.Last(5, "welcome").GetProperty("triesLeft").GetInt32());
-            Assert.Equal(1008, r.Net.CloseCodes[5]);
-
-            // Even the right PIN is not read on a closed connection.
-            r.Net.Clear();
-            Hello(r, 5, "123456");
-            Assert.Empty(r.Net.For(5));
-            Assert.Empty(r.S.PendingJoins());
-
-            // A new connection starts with five again.
-            r.Connect(6, "", "Mallory", pin: "123456");
-            Assert.Equal("pending", Status(r, 6));
-        }
-
-        [Fact]
-        public void Twenty_wrong_pins_pause_new_joins_for_a_minute_but_not_seated_players()
+        public void A_stranger_with_the_link_waits_for_the_host_with_no_seat_no_view_and_no_say()
         {
             var r = new Rig(sealedLinks: true);
-            r.Hub.SetPin("123456");
-            int conn = 10;
-            for (int i = 0; i < 20; i++)
-            {
-                if (i % 4 == 0) r.Connect(++conn, "", "Mallory", pin: "000000");
-                else Hello(r, conn, "000000");
-                Assert.Equal("pin", Status(r, conn));
-            }
-            Assert.Equal(60, r.Hub.JoinsPausedSeconds);
-            Assert.Contains(r.Log, l => l.Contains("new joins paused"));
-
-            // The right PIN does not help while paused.
-            r.Connect(40, "", "Friend", pin: "123456");
-            Assert.Equal("rejected", Status(r, 40));
-            Assert.Contains("60 seconds", Message(r, 40));
-            Assert.Empty(r.S.PendingJoins());
-            // Nor does asking without one.
-            r.Connect(41, "", "Friend");
-            Assert.Equal("rejected", Status(r, 41));
-
-            // Seated players carry on: orders work, and a reconnect with the device token gets its seat.
             r.Show(Fight.Select(Fight.Vann));
-            Assert.Equal("ok", Rig.Code(r.Act(Rig.GuestConn, "pass", Fight.Vann)));
-            r.Hub.NetClosed(Rig.GuestConn);
-            r.Connect(42, r.GuestToken, "Quinn");
-            Assert.Equal("seated", Status(r, 42));
+            r.Net.Clear();
 
-            r.Step(30000);
-            Assert.InRange(r.Hub.JoinsPausedSeconds, 29, 30);
-            Hello(r, 40, "123456");
-            Assert.Contains("30 seconds", Message(r, 40));
+            r.Connect(5, "", "Mallory");
+            var w = r.Net.Last(5, "welcome");
+            Assert.Equal("pending", w.GetProperty("status").GetString());
+            Assert.Equal(0, w.GetProperty("seat").GetInt32());
+            Assert.Single(r.S.PendingJoins());
+            Assert.False(r.S.SeatExists(3));
 
-            r.Step(30000);
-            Assert.Equal(0, r.Hub.JoinsPausedSeconds);
-            Hello(r, 40, "123456");
-            Assert.Equal("pending", Status(r, 40));
+            // The game goes on for the people in it; the one waiting is sent nothing and can do nothing.
+            r.Show(Fight.Select(Fight.Vann, turn: 2));
+            Assert.NotEmpty(r.Net.For(Rig.GuestConn, "view"));
+            Assert.All(r.Net.For(5), m => Assert.Contains(m.GetProperty("type").GetString(), new[] { "hi", "welcome" }));
+            ulong v = r.TurnV(Rig.GuestConn);
+            r.Say(5, new { type = "act", id = "x1", v, kind = "pass", hero = Fight.Vann });
+            r.Say(5, new { type = "watch", on = true });
+            r.Say(5, new { type = "qr", @base = "https://play.example.dev/g/room/" });
+            r.Say(5, new { type = "join", id = r.S.PendingJoins()[0].PendingId, ok = true });   // it cannot let itself in
+            r.Step();
+            Assert.Empty(r.Net.For(5, "view"));
+            Assert.All(r.Net.For(5), m => Assert.Contains(m.GetProperty("type").GetString(), new[] { "hi", "welcome", "result" }));
+            Assert.All(r.Net.For(5, "result"), m => Assert.NotEqual("ok", Rig.Code(m)));   // the order is refused in words, nothing more
+            Assert.Empty(r.Game.Calls);
+            Assert.Equal("pending", Status(r, 5));
+            Assert.Single(r.S.PendingJoins());
+
+            // Saying hello again, on this connection or a new one, is still the same one request.
+            Hello(r, 5);
+            r.Connect(6, w.GetProperty("token").GetString(), "Mallory");
+            Assert.Equal("pending", Status(r, 5));
+            Assert.Equal("pending", Status(r, 6));
+            Assert.Single(r.S.PendingJoins());
+
+            // Only the host's Accept seats it; a refusal ends it for that device.
+            r.Hub.ApprovePending(r.S.PendingJoins()[0].PendingId);
+            Assert.Equal("seated", Status(r, 6));
+            Assert.Equal(3, r.Net.Last(6, "welcome").GetProperty("seat").GetInt32());
+            Assert.NotEmpty(r.Net.For(6, "view"));
         }
 
         [Fact]
-        public void Wrong_pins_older_than_ten_minutes_are_forgotten()
+        public void A_refused_device_stays_refused_and_gets_nothing()
         {
             var r = new Rig(seatEveryone: false, sealedLinks: true);
-            r.Hub.SetPin("123456");
-            int conn = 10;
-            for (int i = 0; i < 19; i++)
-            {
-                if (i % 4 == 0) r.Connect(++conn, "", "Mallory", pin: "000000");
-                else Hello(r, conn, "000000");
-            }
-            r.Step(CoopHub.PinWindowMs + 1000);
-            r.Connect(50, "", "Mallory", pin: "000000");   // would have been the 20th
-            Assert.Equal("pin", Status(r, 50));
-            Assert.Equal(0, r.Hub.JoinsPausedSeconds);
-            Hello(r, 50, "123456");
-            Assert.Equal("pending", Status(r, 50));
+            r.Connect(5, "", "Mallory");
+            string token = r.Net.Last(5, "welcome").GetProperty("token").GetString();
+            Assert.True(r.Hub.RejectPending(r.S.PendingJoins()[0].PendingId));
+            Assert.Equal("rejected", Status(r, 5));
+            r.Hub.NetClosed(5);
+
+            r.Connect(6, token, "Mallory");
+            Assert.Equal("rejected", Status(r, 6));
+            Assert.Empty(r.S.PendingJoins());
+            Assert.Empty(r.Net.For(6, "view"));
         }
 
         [Fact]
-        public void A_new_pin_or_no_pin_ends_the_pause()
+        public void A_refused_device_stays_refused_on_a_new_link()
         {
-            var r = new Rig(seatEveryone: false, sealedLinks: true);
-            r.Hub.SetPin("123456");
-            int conn = 10;
-            for (int i = 0; i < 20; i++)
-            {
-                if (i % 4 == 0) r.Connect(++conn, "", "Mallory", pin: "000000");
-                else Hello(r, conn, "000000");
-            }
-            Assert.True(r.Hub.JoinsPausedSeconds > 0);
-            r.Hub.SetPin("654321");
-            Assert.Equal(0, r.Hub.JoinsPausedSeconds);
-            r.Connect(40, "", "Friend", pin: "654321");
-            Assert.Equal("pending", Status(r, 40));
+            var r = new Rig(sealedLinks: true);
+            r.Connect(5, "", "Mallory");
+            string token = r.Net.Last(5, "welcome").GetProperty("token").GetString();
+            Assert.True(r.Hub.RejectPending(r.S.PendingJoins()[0].PendingId));
+            r.Hub.NetClosed(5);
+
+            r.Hub.RotateKey();
+            foreach (int conn in new[] { Rig.HostConn, Rig.GuestConn }) r.Hub.NetClosed(conn);
+            r.Hub.Pump();
+            SealedChannel.TryParseKey(r.Hub.KeyText, out r.Link.Key);
+            r.Net.Clear();
+            r.Connect(6, token, "Mallory");                              // the new link reached them too: the host's No still stands
+            Assert.Equal("rejected", Status(r, 6));
+            Assert.Empty(r.S.PendingJoins());
+            Assert.Empty(r.Net.For(6, "view"));
         }
 
         [Fact]
-        public void A_device_with_a_valid_token_is_not_asked_seated_or_waiting()
+        public void A_device_with_a_valid_token_is_not_asked_again_seated_or_waiting()
         {
-            var r = new Rig(sealedLinks: true);              // guest seated before any PIN existed
-            r.Connect(5, "", "Dana");                         // waiting, also from before the PIN
+            var r = new Rig(sealedLinks: true);
+            r.Connect(5, "", "Dana");
             string waitingToken = r.Net.Last(5, "welcome").GetProperty("token").GetString();
-            r.Hub.SetPin("123456");
 
             r.Hub.NetClosed(Rig.GuestConn);
-            r.Connect(8, r.GuestToken, "Quinn");               // no pin field at all
+            r.Connect(8, r.GuestToken, "Quinn");
             Assert.Equal("seated", Status(r, 8));
             Assert.Equal(2, r.Net.Last(8, "welcome").GetProperty("seat").GetInt32());
 
@@ -505,21 +425,22 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal("pending", Status(r, 9));
             Assert.Single(r.S.PendingJoins());
 
-            // A made-up token is no token: the PIN is asked.
+            // A made-up token is no token: that device is a stranger and waits for the host.
             r.Connect(10, "00000000000000000000000000000000", "Eve");
-            Assert.Equal("pin", Status(r, 10));
+            Assert.Equal("pending", Status(r, 10));
+            Assert.NotEqual("00000000000000000000000000000000", r.Net.Last(10, "welcome").GetProperty("token").GetString());
+            Assert.Equal(2, r.S.PendingJoins().Count);
+            Assert.Empty(r.Net.For(10, "view"));
         }
 
         [Fact]
-        public void The_pin_applies_to_version_1_connections_too_while_they_are_allowed()
+        public void Version_1_connections_wait_for_the_host_too_while_they_are_allowed()
         {
             var r = new Rig(seatEveryone: false);
-            r.Hub.SetPin("123456");
             r.Connect(5, "", "Quinn");
-            Assert.Equal("pin", Status(r, 5));
-            r.Say(5, new { type = "hello", token = "", name = "Quinn", pin = "123456" });
-            r.Hub.Pump();
             Assert.Equal("pending", Status(r, 5));
+            Assert.Single(r.S.PendingJoins());
+            Assert.Empty(r.Net.For(5, "view"));
         }
 
         [Fact]
@@ -538,7 +459,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
 
             // Room again once the host deals with one.
             r.Hub.RejectPending(r.S.PendingJoins()[0].PendingId);
-            Hello(r, 30, null);
+            Hello(r, 30);
             Assert.Equal("pending", Status(r, 30));
         }
     }
@@ -558,9 +479,9 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         [InlineData("172.32.0.1", false, "", "internet (direct)", "172.32.x.x")]
         [InlineData("100.64.1.2", false, "", "internet (direct)", "100.64.x.x")]
         [InlineData("2001:db8:1:2::9", false, "", "internet (direct)", "2001:db8:x:x")]
-        [InlineData("127.0.0.1", true, "198.51.100.23", "internet (tunnel)", "198.51.x.x")]
-        [InlineData("127.0.0.1", true, "2001:db8:aa::1", "internet (tunnel)", "2001:db8:x:x")]
-        [InlineData("127.0.0.1", true, "", "internet (tunnel)", "address not reported")]
+        [InlineData("127.0.0.1", true, "198.51.100.23", "internet (proxy)", "198.51.x.x")]
+        [InlineData("127.0.0.1", true, "2001:db8:aa::1", "internet (proxy)", "2001:db8:x:x")]
+        [InlineData("127.0.0.1", true, "", "internet (proxy)", "address not reported")]
         [InlineData("", false, "", "unknown", "")]
         [InlineData(null, false, null, "unknown", "")]
         public void Addresses_are_described_for_the_accept_prompt(string peer, bool viaProxy, string display, string how, string from)
@@ -575,11 +496,10 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         {
             // Every way on at once, as the bridge reports them; same Wi-Fi needs no route.
             RemoteStatus On(params string[] hosts) => new RemoteStatus { Phase = RemotePhase.On, AllowedHosts = hosts };
-            var now = new RemoteStatus[4];
+            var now = new RemoteStatus[3];
             now[(int)RemoteRoute.Relay] = On("play.example.dev");
             now[(int)RemoteRoute.Router] = On("203.0.113.9:26953");
             now[(int)RemoteRoute.OwnPort] = On("my.name.example:8080");
-            now[(int)RemoteRoute.Tunnel] = On("calm-fox.trycloudflare.com");
             var r = new Rig(seatEveryone: false, sealedLinks: true);
             r.Hub.SetRouteHosts(RemotePanelPresenter.RouteHosts(now));
             void Join(int conn, string name, string peer, bool proxy, string shown, string host)
@@ -589,7 +509,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
                 r.Hub.Pump();
             }
             Join(5, "Relay", "127.0.0.1", true, "198.51.100.23", "play.example.dev");
-            Join(6, "Tunnel", "127.0.0.1", true, "198.51.100.24", "CALM-FOX.trycloudflare.com");
+            Join(6, "Relay2", "127.0.0.1", true, "198.51.100.24", "PLAY.example.dev");        // the Host's letter case does not matter
             Join(7, "Router", "203.0.113.77", false, null, "203.0.113.9:26953");
             Join(8, "Own", "203.0.113.78", false, null, "my.name.example:8080");
             Join(9, "Couch", "192.168.1.50", false, null, "192.168.1.20:26953");
@@ -597,15 +517,15 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Join(11, "Odd", "127.0.0.1", true, "198.51.100.25", "203.0.113.9:26953"); // forwarded, but not by a forwarding way
 
             var d = r.Hub.GetPendingDetails();
-            Assert.Equal(new[] { "internet (relay)", "internet (tunnel)", "internet (router)", "internet (own port forward)",
-                "home network", "home network", "internet (tunnel)" }, d.Select(p => p.How));
+            Assert.Equal(new[] { "internet (relay)", "internet (relay)", "internet (router)", "internet (own port forward)",
+                "home network", "home network", "internet (proxy)" }, d.Select(p => p.How));
             Assert.All(d.Take(4), p => Assert.True(RemotePanelPresenter.IsRemote(p.How)));
         }
 
         [Fact]
         public void Two_ways_on_one_address_or_a_way_that_is_off_name_no_way()
         {
-            var now = new RemoteStatus[4];
+            var now = new RemoteStatus[3];
             now[(int)RemoteRoute.Router] = new RemoteStatus { Phase = RemotePhase.On, AllowedHosts = new[] { "203.0.113.9:26953" } };
             now[(int)RemoteRoute.OwnPort] = new RemoteStatus { Phase = RemotePhase.On, AllowedHosts = new[] { "203.0.113.9:26953" } };
             now[(int)RemoteRoute.Relay] = new RemoteStatus { Phase = RemotePhase.Failed, AllowedHosts = new[] { "play.example.dev" } };
@@ -625,7 +545,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
                 r.Hub.Pump();
             }
             Join(5, "Couch", "192.168.1.50");
-            Join(6, "Tunnel", "127.0.0.1", true, "198.51.100.23");
+            Join(6, "Proxy", "127.0.0.1", true, "198.51.100.23");
             Join(7, "Direct", "203.0.113.77");
             r.Hub.NetConnected(8);                       // version 1: the old server event carries no address
             r.Hub.NetText(8, "{\"type\":\"hello\",\"token\":\"\",\"name\":\"Old\"}");
@@ -633,8 +553,8 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
 
             var d = r.Hub.GetPendingDetails();
             Assert.Equal(r.Hub.Panel.Pending.Select(p => p.Id), d.Select(p => p.Id));
-            Assert.Equal(new[] { "Couch", "Tunnel", "Direct", "Old" }, d.Select(p => p.Name));
-            Assert.Equal(new[] { "home network", "internet (tunnel)", "internet (direct)", "unknown" }, d.Select(p => p.How));
+            Assert.Equal(new[] { "Couch", "Proxy", "Direct", "Old" }, d.Select(p => p.Name));
+            Assert.Equal(new[] { "home network", "internet (proxy)", "internet (direct)", "unknown" }, d.Select(p => p.How));
             Assert.Equal(new[] { "192.168.1.50", "198.51.x.x", "203.0.x.x", "" }, d.Select(p => p.From));
             Assert.Same(d, r.Hub.GetPendingDetails());   // nothing changed: no new list for the panel to chew on
 
@@ -685,14 +605,11 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         public void Kick_with_forget_makes_the_device_join_and_be_accepted_again()
         {
             var r = new Rig(sealedLinks: true);
-            r.Hub.SetPin("123456");
             Assert.True(r.Hub.KickSeat(2, forget: true));
             r.Hub.NetClosed(Rig.GuestConn);
             r.Hub.Pump();
 
-            r.Connect(9, r.GuestToken, "Quinn");           // the old token no longer skips anything
-            Assert.Equal("pin", r.Net.Last(9, "welcome").GetProperty("status").GetString());
-            r.Connect(10, r.GuestToken, "Quinn", pin: "123456");
+            r.Connect(10, r.GuestToken, "Quinn");          // the old token no longer skips anything
             var w = r.Net.Last(10, "welcome");
             Assert.Equal("pending", w.GetProperty("status").GetString());
             Assert.NotEqual(r.GuestToken, w.GetProperty("token").GetString());

@@ -41,8 +41,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private const float HomeScanSeconds = 5f;
         private const string PanelPrefix = "[Dd2CouchCoopPlus][panel] ";
         private const string RemotePrefix = "[Dd2CouchCoopPlus][remote] ";
-        /// <summary>SHA-256 of the bundled helper\cloudflared.exe. Empty = not checked (development builds).</summary>
-        private const string HelperSha256 = "555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113"; // cloudflared 2026.11.2, as published by Cloudflare
         private const int RemoteLogCap = 500;
         private const int RemoteLogPerFrame = 40;
         private const float PanelWidth = 440f;
@@ -62,6 +60,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private Adapter.GameHits _hits;
         private MiniServer _server;
         private CoopHub _hub;
+        /// <summary>The running hub, for tools used while developing the mod. Null until started.</summary>
+        internal static CoopHub LiveHub;
         // Real game icons for the controller page: made in memory from the running game's art, never written to disk.
         private IconStore _icons;
         private IconHarvester _harvester;
@@ -103,7 +103,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private HostPanel _panel;
         private HostPanelActions _actions;
         private ConfigEntry<bool> _cfgSpend, _cfgDrive;
-        private ConfigEntry<WatchGate> _cfgWatchGate;            // screen share: what a watcher must pass
         private ShareBrowser _shareBrowser;
         private ShareTitleLock _shareTitle;                     // the game window's unique title while a share starts
         private bool _shareRetried;                             // the one automatic retry after "not the game" was used
@@ -117,34 +116,33 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private long _copiedUntilMs;
 
         // Remote play. _routes is made once the server has its port: one RemoteAccess per way in (relay, router, own
-        // port, tunnel), each switched on or off by the host. The library works on its own threads and this class only
+        // port), each switched on or off by the host. The library works on its own threads and this class only
         // reads the snapshots each frame. Start/Stop run on one background chain inside RemoteRoutes, in order,
-        // because Stop may wait up to about three seconds for the router or the helper.
+        // because Stop may wait up to about three seconds for the router.
         private RemoteRoutes _routes;
         private volatile bool _closing;
         // The host's switches (settings file "Remote play"), by (int)RemoteRoute, and the way whose link is shown.
-        private readonly bool[] _switches = { true, false, false, false };
+        private readonly bool[] _switches = { true, false, false };
         private bool _home = true;
         private RemoteRoute _shown = RemoteRoute.Relay;
-        private readonly ConfigEntry<bool>[] _cfgRoutes = new ConfigEntry<bool>[4];
+        private readonly ConfigEntry<bool>[] _cfgRoutes = new ConfigEntry<bool>[3];
         private ConfigEntry<bool> _cfgHome;
-        private ConfigEntry<RemoteRoute> _cfgShown;
-        private string _tunnelPath;
+        private ConfigEntry<string> _cfgShown;
         // What ApplyRemote last saw and worked out; RemoteModelFor reads it.
         private int _seenRev = -1;
         private RemoteRoute _seenShown;
-        private readonly RemoteStatus[] _seenRun = new RemoteStatus[4];
-        private readonly string[] _routeSaid = new string[4];
-        private RemoteStatus[] _routeNow = new RemoteStatus[4];
+        private readonly RemoteStatus[] _seenRun = new RemoteStatus[3];
+        private readonly string[] _routeSaid = new string[3];
+        private RemoteStatus[] _routeNow = new RemoteStatus[3];
         private RoutesSummary _sum;
         private int _remoteGen;
         private string _manualAddress = "";
         private readonly string _relaySecret = RelayLink.NewSecret();
         private string _relayUrl, _pageId; // the relay (relay/README.md): null until an address is set
         private volatile RelayLink _relayLink; // typed codes (dd2-62): the newest relay line, for its code desk
-        private volatile TypedCodeDesk _homeCodes; // typed codes made without the relay: home network, own port, tunnel
+        private volatile TypedCodeDesk _homeCodes; // typed codes made without the relay: home network, router way, own port
         private float _homeCodesTickAt;
-        private ConfigEntry<RemoteMode> _cfgMode;
+        private ConfigEntry<string> _cfgMode;
         private ConfigEntry<string> _cfgManual;
         /// <summary>The relay run by Ashmatonia Studios (relay/README.md). The mod only calls it after the host has pressed Start Remote Play.</summary>
         public const string DefaultRelay = "https://play.ashmatonia.dev/";
@@ -159,8 +157,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         // The section's model is rebuilt only when one of these changes.
         private RemotePanelModel _remoteModel;
         private int _rmGen = -1;
-        private string _rmPin, _rmUrl, _rmTyped;
-        private int _rmPaused;
+        private string _rmUrl, _rmTyped;
         private List<SeatDetail> _rmSeats;
 
         private static void Log(string line)
@@ -213,7 +210,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 _homeCodes = new TypedCodeDesk(TypedCodeDesk.HomeRoom, () => hub.KeyText, _ => { }, RemoteLogLine);
                 server.CodeDoor = new CodeDoor(CodeDeskNow);
                 server.SharePage = ExperimentSession.LoadResource(typeof(CoopBridge).Assembly, "Web.page.share.html"); // docs/screen-share.md
-                if (_cfgWatchGate != null) hub.WatchGate = _cfgWatchGate.Value;
                 hub.AllowLegacyToken = false;
                 LoadDice();
                 hub.Detail = new GameDetailAdapter();
@@ -262,6 +258,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 }
                 _server = server;
                 _hub = hub;
+                LiveHub = hub;
 
                 Action poll = hub.RequestPoll;
                 _listeners.StateChangedCb = (from, to, actor, team) => poll();

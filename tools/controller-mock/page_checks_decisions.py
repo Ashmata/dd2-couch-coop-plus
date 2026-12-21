@@ -135,6 +135,33 @@ def run(t):
           [x["pose"] for x in rest] == [cdp.js("dd2dice.pose(%s, 7, 1)" % json.dumps(x["key"])) for x in rest] and all(x["u"] == 1 and x["value"] == 7 and x["cls"] == "die" for x in rest)
           and all(x["pose"].split(" ")[:3] == ["0.000", "0.000", "0.000"] and x["pose"].split(" ")[9:] == cdp.js("dd2dice.pose('x|0|1|7', 7, 1)").split(" ")[9:] for x in rest), rest)
     check("... and its face is drawn there: bone and ink at the middle of the die, fully solid", all(p[3] == 255 for p in cdp.js("__t.q('#dice .die').map(__t.dieInk)")), cdp.js("__t.q('#dice .die').map(__t.dieInk)"))
+    # Play test 2026-12-11 (a guest on Firefox): the dice showed different numbers on different phones. Whatever the browser does,
+    # the face that lands on top must BE the rolled value. Read it from the pixels: draw each of the 20 values at rest, cut the
+    # patch at the middle of the die (the top face's numeral) and match it, by correlation, against the face pictures of all
+    # 20 numbers; the best match must be the rolled value. (Same recipe on Firefox, see docs/group-decisions.md.)
+    top = cdp.js(r"""(async () => {
+      if (!dd2dice.art()) return 'no art';
+      const sheet = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.src = location.pathname.replace(/[^\/]*$/, '') + 'icon/dice/faces.png'; });
+      const t = sheet.width / 5, patch = 28, out = [];
+      const grey = (g, x, y) => { const d = g.getImageData(x, y, patch, patch).data, o = []; for (let i = 0; i < d.length; i += 4) o.push(0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]); return o; };
+      const corr = (a, b) => { const n = a.length, ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n; let ab = 0, aa = 0, bb = 0; for (let i = 0; i < n; i++) { ab += (a[i] - ma) * (b[i] - mb); aa += (a[i] - ma) ** 2; bb += (b[i] - mb) ** 2; } return ab / Math.sqrt(aa * bb || 1); };
+      const R = 70;
+      for (let v = 1; v <= 20; v++) {
+        const c = dd2dice.paint('chk|0|1|' + v, v, 1, R), g = c.getContext('2d'), dpr = c._die.dpr, r = R * dpr;
+        const mine = grey(g, Math.round(c.width / 2 - patch / 2), Math.round(c.height / 2 - 0.1518 * r - patch / 2));
+        let best = 0, bestAt = -1;
+        for (let n = 0; n < 20; n++) {
+          const ref = document.createElement('canvas'); ref.width = ref.height = Math.round(1.26 * r); const q = ref.getContext('2d');
+          q.drawImage(sheet, (n % 5) * t, Math.floor(n / 5) * t, t, t, 0, 0, ref.width, ref.height);
+          const m = grey(q, Math.round(ref.width / 2 - patch / 2), Math.round(ref.height / 2 - patch / 2)), k = corr(mine, m);
+          if (k > best) { best = k; bestAt = n + 1; }
+        }
+        out.push([v, bestAt, +best.toFixed(2)]);
+      }
+      return out;
+    })()""")
+    check("every one of the 20 values lands with its own number on top (read from the pixels, matched against all 20 faces)",
+          isinstance(top, list) and all(x[0] == x[1] for x in top), top)
     check("the number is also written under each die, and nothing glows: no radial gradient, blur filter or shadow on the dice",
           cdp.js("__t.q('#dice .rolled').map(x => x.textContent)") == ["7", "7"]
           and cdp.js("__t.q('#dice, #dice *').every(e => [getComputedStyle(e), getComputedStyle(e, '::before'), getComputedStyle(e, '::after')].every(c => !/radial/.test(c.backgroundImage) && (c.filter === 'none' || !c.filter) && !/blur|drop-shadow/.test(c.filter)))"),

@@ -42,6 +42,9 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Journey
     {
         // ---------------------------------------------------------------- inn and region
 
+        /// <summary>The line phones get at an Inn where the run ends (no road on from here).</summary>
+        public const string RunEndsLine = "The run ends at this Inn: there is no road on. End it in the End Run room on the Shared Screen.";
+
         private static void ReadInn(JourneySnapshot s, Gate g)
         {
             if (!Singleton<InnBhv>.HasInstance()) return;
@@ -54,6 +57,9 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Journey
             Quiet(() => info.CanEmbark = inn.GetCanEmbark());
             InnPresentationBhv pres = SingletonMonoBehaviour<InnPresentationBhv>.HasInstance(false) ? SingletonMonoBehaviour<InnPresentationBhv>.Instance : null;
             if (pres != null) Quiet(() => info.SubScreenOpen = pres.HasSubScreensActive());
+            // Set when the scene is set up (InnPresentationBhv.SetupScene, START or LOAD), so a save loaded into the Inn has it too.
+            if (pres != null) Quiet(() => info.RunEnds = pres.IsForcedRunEnd);
+            if (info.RunEnds && state == InnState.WAIT_ON_PLAYER) s.Place.Lines.Add(RunEndsLine);
             if (pres != null && info.WaitingOnPlayer)
                 Quiet(() =>
                 {

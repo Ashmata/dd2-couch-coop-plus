@@ -5,11 +5,11 @@ using Dd2CouchCoopPlus.Core;
 namespace Dd2CouchCoopPlus.Plugin
 {
     [BepInPlugin(Guid, Name, Version)]
-    public class Plugin : BaseUnityPlugin
+    public partial class Plugin : BaseUnityPlugin
     {
         public const string Guid = "ashmatonia.dd2couchcoopplus";
         public const string Name = "DD2 Couch Co-op+";
-        public const string Version = "1.0.1";
+        public const string Version = "1.0.2";
 
         internal static ManualLogSource Log;
         /// <summary>Harmless checks on F6 (icon report, dice sounds).</summary>
@@ -35,7 +35,11 @@ namespace Dd2CouchCoopPlus.Plugin
             host.AddComponent<Adapter.CombatDetail.CombatDetailProbe>();
             host.AddComponent<Coop.CoopBridge>();
             Coop.TitleScreen.Install(host, Config);
+            AttachDevTools(host);
             Log.LogInfo("[Dd2CouchCoopPlus] host object created");
         }
+
+        /// <summary>Tools for developing the mod attach here in the developers' own builds. The released mod has none, and then this call is compiled away.</summary>
+        partial void AttachDevTools(UnityEngine.GameObject host);
     }
 }

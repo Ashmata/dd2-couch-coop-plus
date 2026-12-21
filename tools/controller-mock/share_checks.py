@@ -5,7 +5,7 @@ WebRTC connection between the two tabs. Checks: the Watch button, the small and 
 moving, tap for sound, the host stopping and starting again, the host removing a watcher, the blocked-network
 message, the watch link's page (no seat, the join code), the share page refusing to start by itself, and having no way to pick a window by hand.
 """
-import json, os, time, urllib.request
+import json, os, re, time, urllib.request
 
 BLOCKED = "Your network blocks direct video; use Discord or a call for now."
 # Headless Chrome does not enter real full screen. This stand-in does what a browser does: a stack of full-screen
@@ -234,7 +234,7 @@ def run(t):
               cdp.js("document.getElementById('tabs').hidden || getComputedStyle(document.getElementById('tabs')).display === 'none'"))
         check("watch link: its own device token, separate from a player's",
               bool(cdp.js("localStorage.getItem('dd2ss.wtoken')")) and cdp.js("localStorage.getItem('dd2ss.wtoken') !== localStorage.getItem('dd2ss.token')"))
-        check("watch link: shows the player join code and link (the normal #k= link: PIN and Accept still apply)",
+        check("watch link: shows the player join code and link (the normal #k= link: the host's Accept still applies)",
               until("!!document.getElementById('joinqr')", 4000) and
               cdp.js("document.getElementById('joinlink').textContent") == t.base + "/#k=" + key
               and share_key not in cdp.js("document.body.innerHTML"), cdp.js("(document.getElementById('joinlink') || {}).textContent"))
@@ -247,6 +247,32 @@ def run(t):
               until("/\\d+×\\d+ · \\d+ fps · [\\d.]+ Mbit\\/s/.test(document.getElementById('tvStats').textContent)", 4000),
               cdp.js("document.getElementById('tvStats').textContent"))
         check("watch link: the Stats switch is remembered", cdp.js("JSON.parse(localStorage.getItem('dd2ss.watch')).stats === true"))
+        T = "document.getElementById('tvStats').textContent"
+        check("watch link: Stats shows decoder, dropped frames, packet loss, jitter, round trip, delay and the browser family",
+              until("/Decoder: .*frames dropped: \\d+/.test(%s) && /Packet loss: .* jitter: .* round trip: /.test(%s) && /Browser: (chrome|edge|firefox|safari|other)/.test(%s)" % (T, T, T), 6000),
+              cdp.js(T))
+        check("watch link: Stats says 'updated N s ago' and does not refresh every 2 s (every 10 s)",
+              until("/updated \\d+ s ago/.test(%s)" % T, 3000) and
+              (time.sleep(4.2) or cdp.js("(m => m ? +m[1] : -1)(/updated (\\d+) s ago/.exec(%s))" % T) >= 3), cdp.js(T))
+        check("watch link: the readout does refresh about every 10 s (the age starts again)",
+              until("(m => m && +m[1] <= 2)(/updated (\\d+) s ago/.exec(%s))" % T, 12000), cdp.js(T))
+        cdp.js("window.__clip = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: t => { window.__clip = t; return Promise.resolve(); } } }); 1")
+        cdp.js("document.getElementById('tvStatsCopy').click()")
+        check("watch link: Copy puts the readout on the clipboard as plain text, with no address or key",
+              until("typeof window.__clip === 'string' && window.__clip.includes('Packet loss:')", 3000)
+              and not re.search(r"https?://|\d+\.\d+\.\d+\.\d+|" + re.escape(key) + "|" + re.escape(share_key), cdp.js("window.__clip"))
+              and until("document.getElementById('tvStatsCopy').textContent === 'Copied'", 2000), cdp.js("window.__clip"))
+        cdp.js("window.__clip = null; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }); document.execCommand = c => { if (c === 'copy') window.__clip = document.activeElement.value; return true; }; document.getElementById('tvStatsCopy').click(); 1")
+        check("watch link: Copy also works on a plain http page (no clipboard API)", until("typeof window.__clip === 'string' && window.__clip.includes('Decoder:')", 3000), cdp.js("window.__clip"))
+        cdp.call("Runtime.evaluate", expression="document.getElementById('tvFull').click()", userGesture=True)
+        if not until("document.fullscreenElement === document.getElementById('tvbox')", 3000):
+            cdp.js(FS_STUB)
+            cdp.js("document.getElementById('tvFull').click(); 1")
+        FB = "document.getElementById('tvFull')"
+        in_fs = until("%s.textContent === 'Exit full screen' && %s.getAttribute('aria-label') === 'Exit full screen'" % (FB, FB), 3000)
+        cdp.js("document.exitFullscreen(); 1")              # as Esc does: the browser leaves full screen by itself
+        out_fs = until("%s.textContent === 'Full screen' && %s.getAttribute('aria-label') === 'Full screen'" % (FB, FB), 3000)
+        check("watch link: in full screen the button says 'Exit full screen' (and its label); after Esc it says 'Full screen' again", in_fs and out_fs, [in_fs, out_fs, cdp.js(FB + ".textContent")])
         check("watch link on a wide screen: the picture is wider than the old 560 px column",
               cdp.js("document.querySelector('#watchpage video').clientWidth > 600"), cdp.js("document.querySelector('#watchpage video').clientWidth"))
 
@@ -264,6 +290,35 @@ def run(t):
         cdp.js(hide % "'visible'")
         check("visible again: the video is switched back on",
               host_js(host, "[...window.shareDebug.peers.values()].every(p => !p.paused && p.pc.getSenders().some(s => s.track && s.track.kind === 'video' && s.getParameters().encodings[0].active !== false))", 5000))
+
+        # ---------- Sharp: steps down instead of holding 1080p at 15 fps; the game-log lines; the watcher's own report ----------
+        host.call("Runtime.evaluate", expression="(s => { s.value = 'sharp'; s.dispatchEvent(new Event('change')); })(document.getElementById('quality'))", userGesture=True)
+        check("Sharp (1080p): when short, the picture steps down and the frame rate is kept (maintain-framerate); 4K below keeps the resolution",
+              host_js(host, "[...window.shareDebug.peers.values()].length > 0 && [...window.shareDebug.peers.values()].every(p => p.pc.getSenders().some(s => s.track && s.track.kind === 'video' && s.getParameters().degradationPreference === 'maintain-framerate'))", 6000),
+              host.js("[...window.shareDebug.peers.values()].map(p => p.pc.getSenders().map(s => s.track && s.getParameters().degradationPreference))"))
+        host.js("[...window.shareDebug.peers.values()].forEach(p => { p.lastReason = 'cpu'; p.snapAt = 0; }); 1")   # the next sample sees the limit change
+        end = time.time() + 22
+        while time.time() < end and not (any(x["k"] == "change" for x in log()["share"]["slog"]) and any(x["k"] == "watch" for x in log()["share"]["slog"])):
+            time.sleep(0.5)
+        slog = log()["share"]["slog"]
+        env = [x for x in slog if x["k"] == "env"]
+        check("game log: one start line says the browser, cores, the capture size and the hardware-encoder probe at 4K and 1080p",
+              bool(env) and all(f in env[-1]["line"] for f in ("browser=", "cores=", "capture=", "hwenc4k30=", "hwenc1080p60=", "gpu=")), env[-1:] )
+        wl = [x for x in slog if x["k"] == "watch"]
+        check("game log: a compact line per watcher: sent size, fps, encoder fps, capture fps, rate, limit reason, encoder, loss, and the watcher's own report",
+              bool(wl) and all(f in wl[-1]["line"] for f in ("sent=", "fps=", "enc=", "src=", "kbps=", "aob_kbps=", "qlr=", "impl=", "hwenc=", "rtt_ms=", "loss_pct=", "| watcher: fps=", "ua=")), wl[-1:])
+        check("game log: the watcher's page reports its decoder and browser (ua= chrome/edge/firefox, codec h264)",
+              bool(wl) and re.search(r"watcher: fps=\d+ dropped=\d+ codec=h264 decoder=[a-z?]+.* ua=(chrome|edge|firefox) mobile=0", wl[-1]["line"]) is not None, wl[-1:])
+        check("game log: at most about one compact line per watcher per 10 s (no spam)", len(wl) <= 4, len(wl))
+        ch = [x for x in log()["share"]["slog"] if x["k"] == "change"]
+        check("game log: a full snapshot when the limit changes (reason, durations, counters, capture)",
+              bool(ch) and all(f in ch[-1]["line"] for f in ("limit cpu->none", "qld_s=", "qlrc=", "nack=", "pli=", "keyframes=", "capture=", "buf+dec_ms=")), ch[-1:])
+        check("game log: no address or key in any line", not any(re.search(r"\d+\.\d+\.\d+\.\d+|" + re.escape(share_key), x["line"]) for x in log()["share"]["slog"]))
+        soft = host.js("[...window.shareDebug.peers.values()].some(p => p.st && p.st.hw === false && p.st.h >= 1080)")
+        check("software encoder at 1080p: the share page and F8 say so in plain words (skipped where the browser does not say)",
+              (not soft) or (host_js(host, "document.getElementById('warn').textContent.includes('This PC is encoding in software; sharing may be choppy. Lower the quality or close other programs.')", 6000)
+                             and any("encoding in software" in (x.get("warn") or "") for x in log()["share"]["stats"])),
+              [soft, host.js("document.getElementById('warn').textContent")])
 
         # ---------- 4K and Auto (the test picture follows the quality: 3840×2160), on a 4K screen ----------
         cdp.call("Emulation.setDeviceMetricsOverride", width=1920, height=1080, deviceScaleFactor=2, mobile=False)

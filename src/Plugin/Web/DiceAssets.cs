@@ -16,7 +16,7 @@ namespace Dd2CouchCoopPlus.Plugin.Web
 
         public DiceAssets(Assembly asm)
         {
-            // "...assets.dice-a-14.webp" is served as "/icon/dice/a_14.png".
+            // "...assets.dice-faces.webp" is served as "/icon/dice/faces.png".
             foreach (string name in asm.GetManifestResourceNames())
             {
                 int at = name.IndexOf("assets.dice-", StringComparison.Ordinal);

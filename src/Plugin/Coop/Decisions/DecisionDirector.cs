@@ -56,6 +56,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         public const string FightStarted = "A fight started.";
         public const string FightOver = "The fight is over.";
         public const string LeftInn = "The party left the Inn.";
+        public const string RunEndsHere = "The run ends at this Inn: there is no road on. End it in the End Run room on the Shared Screen.";
         public const string SetOut = "The coach has set out.";
         public const string HostAlone = "Nobody else is playing, so the host decides.";
         /// <summary>
@@ -919,6 +920,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         {
             InnInfo inn = _snap == null ? null : _snap.Inn;
             if (inn == null || !inn.WaitingOnPlayer) return Answer(seat, actionId, ResultCode.InvalidOption, NotHere);
+            // The run ends at this Inn (the prologue's last Inn, no road on): there is nowhere to set out to; the game only
+            // offers its End Run room. Saying "choose a region on the Shared Screen" there sent players looking for cards
+            // that do not exist (seen 2026-12-12).
+            if (on && inn.RunEnds) return Answer(seat, actionId, ResultCode.Failed, RunEndsHere);
             _rev++;
             if (on && _regionRefused && !inn.RegionChosen && !inn.CanEmbark) _regionRefused = false; // try the phones' choice once more
             if (!on)
@@ -926,7 +931,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                 if (_resting.Remove(seat)) _session.AddNotice(_session.NameOf(seat) + " is not done at the Inn yet");
                 return Answer(seat, actionId, ResultCode.Ok, "Not yet.");
             }
-            if (_whereOptions.Count > 1 && _where.Count == 0 && !_regionRefused) return Answer(seat, actionId, ResultCode.Failed, WhereFirst);
+            // Each player says where they want to go before they can be ready: nobody's region goes through because the
+            // others only pressed Set out (play test 2026-12-11).
+            if (_whereOptions.Count > 1 && !_where.ContainsKey(seat) && !_regionRefused) return Answer(seat, actionId, ResultCode.Failed, WhereFirst);
             bool first = _resting.Add(seat);
             if (NotResting().Count > 0)
             {
@@ -1289,7 +1296,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                     if (a != null) return true;
                     if (_leave != Leave.None) return true;
                     Read(now);
-                    if (_whereOptions.Count > 1 && _where.Count == 0 && !_regionRefused)
+                    if (_whereOptions.Count > 1 && !_where.ContainsKey(ClickSeat) && !_regionRefused)
                     {
                         if (optionId == "needs-region") return false; // opens the region screen, where a click is this player's wish
                         string ignored;

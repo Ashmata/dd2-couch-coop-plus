@@ -135,7 +135,7 @@ writes to a connection, seal and send under one lock.
 Protects, given the key stays secret:
 
 - Nobody without the link can read controller messages or have a message accepted, on any path (LAN, direct,
-  tunnel, including the tunnel provider).
+  relay, including whoever runs the relay).
 - Within a connection: no altering, replaying, reordering, dropping-in-the-middle, or bouncing a frame back to
   its sender.
 
@@ -146,9 +146,11 @@ Does **not** protect, and the integrator has to handle:
    modified page that sends the fragment key to them. After that they hold the key and everything above is void
    for that session. The sealing cannot fix this: it defends against people who only *watch* the traffic or who
    connect to the port from elsewhere, not against someone who can *change* the page as it is delivered. Only
-   the `https` tunnel path closes this (and then the trust moves to the tunnel provider's TLS). The PIN and Host
-   Accept limit what a stolen key can do, because the thief still has to be approved as a player; keep them on
-   for remote play.
+   the `https` relay path closes this (and then the trust moves to whoever runs the relay, which hands out the page, and its TLS). Host
+   Accept limits what a stolen key can do, because the thief still has to be approved as a player (the PIN
+   that also stood here was removed 2026-12-15, Ashmata). Until the host refuses them or presses New Link, a
+   stranger with the link can appear in the waiting list under any name they choose (up to 8 waiting); nobody
+   sees or controls anything before Accept.
 2. **The key is a bearer secret.** Anyone who gets the link (screenshot, chat log, browser history, synced tabs,
    shoulder) has the key. Make a new key per session and when remote play is switched off and on. All
    controllers share the one key, so one player could, with network access, read or forge another player's
@@ -208,7 +210,7 @@ Measured (headless Chrome 157 on the development PC; the throttled figure is a s
 
 ## A key of its own for every connection
 
-The host's first message ("hi") carries `e`, a fresh X25519 public key. The page answers with `{type:"key", e}`, still under the link key. From then on both sides use `HSalsa20(HSalsa20(shared, 0) xor linkKey, 0)`; connection ids and counters carry on. The hello, with the seat token and the PIN, comes after that. So a guest who has the link and records another guest's traffic cannot read their token. It does not stop someone who has the link and can also change the traffic. A client that skips the `key` message is still served under the link key (test clients do this); the page never skips it when the host offers a key.
+The host's first message ("hi") carries `e`, a fresh X25519 public key. The page answers with `{type:"key", e}`, still under the link key. From then on both sides use `HSalsa20(HSalsa20(shared, 0) xor linkKey, 0)`; connection ids and counters carry on. The hello, with the seat token, comes after that. So a guest who has the link and records another guest's traffic cannot read their token. It does not stop someone who has the link and can also change the traffic. A client that skips the `key` message is still served under the link key (test clients do this); the page never skips it when the host offers a key.
 
 ## Joining with a typed code
 

@@ -42,7 +42,7 @@ namespace WebHostHarness
                 return Serve(port, dropAfter);
             }
             Console.WriteLine("usage: WebHostHarness --selftest [--verbose] | --serve [--port N] [--drop-after S]");
-            Console.WriteLine("       WebHostHarness --serve-v3 [--port N] [--pin 123456] [--auto-accept] [--legacy-off] [--fight-after S] [--verbose]");
+            Console.WriteLine("       WebHostHarness --serve-v3 [--port N] [--auto-accept] [--legacy-off] [--fight-after S] [--verbose]");
             return 2;
         }
 

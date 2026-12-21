@@ -38,21 +38,22 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         [Fact]
         public void Room_guide_scan_first_then_let_in_once_a_phone_is_waiting()
         {
-            RoomPlan plan = HostFlow.Room(Home, false, Far, "482913", false);
+            RoomPlan plan = HostFlow.Room(Home, false, Far, false);
             List<GuideStep> g = HostFlow.RoomGuide(plan, false);
-            Assert.Equal(new[] { StepKind.Scan, StepKind.Pin, StepKind.LetIn }, g.ConvertAll(s => s.Kind));
+            Assert.Equal(new[] { StepKind.Scan, StepKind.LetIn }, g.ConvertAll(s => s.Kind));
             Assert.Equal("Scan", Now(g));
             Assert.Equal("", Done(g));
             g = HostFlow.RoomGuide(plan, true);
             Assert.Equal("LetIn", Now(g));
-            Assert.Equal("Scan,Pin", Done(g));
+            Assert.Equal("Scan", Done(g));
         }
 
         [Fact]
-        public void Room_guide_without_a_pin_has_no_pin_step_and_without_any_link_starts_with_turning_on_remote_play()
+        public void Room_guide_is_the_same_two_steps_at_home_and_without_any_link_starts_with_turning_on_remote_play()
         {
-            Assert.Equal(new[] { StepKind.Scan, StepKind.LetIn }, HostFlow.RoomGuide(HostFlow.Room(Home, false, null, null, false), false).ConvertAll(s => s.Kind));
-            List<GuideStep> g = HostFlow.RoomGuide(HostFlow.Room(null, true, null, null, false), false);
+            Assert.Equal(new[] { StepKind.Scan, StepKind.LetIn }, HostFlow.RoomGuide(HostFlow.Room(Home, false, null, false), false).ConvertAll(s => s.Kind));
+            List<GuideStep> g = HostFlow.RoomGuide(HostFlow.Room(null, true, null, false), false);
+            Assert.Equal(new[] { StepKind.TurnOn, StepKind.Scan, StepKind.LetIn }, g.ConvertAll(s => s.Kind));
             Assert.Equal(StepKind.TurnOn, g[0].Kind);
             Assert.Equal("TurnOn", Now(g));
             Assert.Contains("remote play", g[0].Title);
@@ -101,47 +102,45 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
-        public void In_the_room_without_internet_play_the_code_is_the_wifi_link_and_there_is_no_pin_step()
+        public void In_the_room_without_internet_play_the_code_is_the_wifi_link()
         {
-            RoomPlan r = HostFlow.Room(Home, false, null, null, false);
+            RoomPlan r = HostFlow.Room(Home, false, null, false);
             Assert.Equal(QrLink.Home, r.Qr);
             Assert.Equal(Home, r.Link);
-            Assert.Null(r.Pin);
             Assert.Null(r.Swap);
             Assert.Equal(new[] { HostFlow.ScanTitle, HostFlow.LetInTitle }, r.Steps);
         }
 
         [Fact]
-        public void In_the_room_with_internet_play_on_the_code_is_the_join_link_with_the_pin_beside_it()
+        public void In_the_room_with_internet_play_on_the_code_is_the_join_link_and_the_steps_are_scan_then_let_in()
         {
-            RoomPlan r = HostFlow.Room(Home, false, Far, "482913", false);
+            RoomPlan r = HostFlow.Room(Home, false, Far, false);
             Assert.Equal(QrLink.Player, r.Qr);
             Assert.Equal(Far, r.Link);
-            Assert.Equal("482 913", r.Pin);
-            Assert.Equal(3, r.Steps.Count);
-            Assert.Equal(HostFlow.PinTitle, r.Steps[1]);
+            Assert.Equal(new[] { HostFlow.ScanTitle, HostFlow.LetInTitle }, r.Steps);
             Assert.Equal("Show the Same-Wi-Fi Link Instead", r.Swap);
         }
 
         [Fact]
-        public void The_wifi_code_asked_for_under_more_options_still_needs_the_pin_while_internet_play_is_on()
+        public void The_wifi_code_asked_for_under_more_options_is_shown_while_internet_play_is_on()
         {
-            RoomPlan r = HostFlow.Room(Home, false, Far, "482 913", true);
+            RoomPlan r = HostFlow.Room(Home, false, Far, true);
             Assert.Equal(QrLink.Home, r.Qr);
-            Assert.Equal("482 913", r.Pin);
+            Assert.Equal(Home, r.Link);
+            Assert.Equal(new[] { HostFlow.ScanTitle, HostFlow.LetInTitle }, r.Steps);
             Assert.Equal("Show the Remote Play Link Instead", r.Swap);
         }
 
         [Fact]
         public void In_the_room_with_no_wifi_link_and_internet_play_off_it_says_why_and_shows_no_code()
         {
-            RoomPlan off = HostFlow.Room(null, true, null, null, false);
+            RoomPlan off = HostFlow.Room(null, true, null, false);
             Assert.Null(off.Link);
             Assert.Contains("switched off in the settings file", off.Problem);
             Assert.Contains("remote play", off.Problem);
             Assert.Empty(off.Steps);
-            Assert.Contains("No Wi-Fi network found", HostFlow.Room(null, false, null, null, false).Problem);
-            Assert.Equal(QrLink.Player, HostFlow.Room(null, true, Far, "123456", true).Qr); // nothing else to show
+            Assert.Contains("No Wi-Fi network found", HostFlow.Room(null, false, null, false).Problem);
+            Assert.Equal(QrLink.Player, HostFlow.Room(null, true, Far, true).Qr); // nothing else to show
         }
 
         [Fact]
@@ -158,10 +157,12 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         [Fact]
         public void The_invite_step_is_ticked_only_for_an_invite_that_was_really_copied_and_is_still_the_invite()
         {
-            string invite = HostFlow.InviteText(Watch, "482913"), afterNewPin = HostFlow.InviteText(Watch, "111222");
+            string invite = HostFlow.InviteText(Watch), afterNewLink = HostFlow.InviteText(Watch.Replace("#k=abc", "#k=xyz"));
             Assert.False(HostFlow.InviteCopied(null, invite));                 // Copy pressed, the clipboard refused
             Assert.True(HostFlow.InviteCopied(invite, invite));
-            Assert.False(HostFlow.InviteCopied(invite, afterNewPin));          // New PIN: the new invite has not been copied
+            Assert.NotEqual(invite, afterNewLink);
+            Assert.False(HostFlow.InviteCopied(invite, afterNewLink));         // New Link: the new invite has not been copied
+            Assert.Equal("Send each player the watch link", HostFlow.AwayGuide(true, false, false, false, true)[2].Title);
             var steps = HostFlow.AwayGuide(true, false, false, false, true);
             Assert.Equal("Invite copied", steps[2].DoneTitle);
             Assert.Equal(HostFlow.LetInTitle, steps[3].Title);
@@ -172,7 +173,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         [Fact]
         public void A_failed_copy_names_what_was_being_copied()
         {
-            Assert.Equal("Could not copy the invite to the clipboard. Try again.", HostFlow.CopyFailed(HostFlow.CopyWhat(HostFlow.InviteText(Watch, "482913")), null));
+            Assert.Equal("Could not copy the invite to the clipboard. Try again.", HostFlow.CopyFailed(HostFlow.CopyWhat(HostFlow.InviteText(Watch)), null));
             Assert.Equal("Could not copy the link to the clipboard (ExternalException). Try again.", HostFlow.CopyFailed(HostFlow.CopyWhat(Far), "ExternalException"));
             Assert.Equal("the text", HostFlow.CopyWhat("K7MP-3QXD"));
         }
@@ -192,7 +193,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal("BepInEx\\config\\ashmatonia.dd2couchcoopplus.cfg", HostFlow.SettingsFile);
             Assert.Contains(HostFlow.SettingsFile, HostFlow.HomeOffLine);
             Assert.Contains("restart the game", HostFlow.HomeOffLine);
-            Assert.Contains(HostFlow.SettingsFile, HostFlow.Room(null, true, null, null, false).Problem);
+            Assert.Contains(HostFlow.SettingsFile, HostFlow.Room(null, true, null, false).Problem);
             Assert.Equal("DD2 Couch Co-op+ 1.0.1", HostFlow.VersionLine("1.0.1"));
             Assert.Equal("DD2 Couch Co-op+", HostFlow.VersionLine(null));
             Assert.Contains("scan the controller QR code on that page", HostFlow.InviteLead);
@@ -204,13 +205,23 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
-        public void The_invite_holds_one_sentence_the_link_and_the_spaced_pin()
+        public void The_invite_holds_what_to_do_and_the_link_and_nothing_else()
         {
-            string text = HostFlow.InviteText(Watch, "482913");
-            Assert.Equal(HostFlow.InviteLead + "\n" + Watch + "\nPIN: 482 913", text);
-            Assert.Equal(text, HostFlow.InviteText(Watch, "482 913"));
-            Assert.DoesNotContain("PIN", HostFlow.InviteText(Watch, null));
-            Assert.Null(HostFlow.InviteText(null, "482913"));
+            Assert.Equal(HostFlow.InviteLead + "\n" + Watch, HostFlow.InviteText(Watch));
+            Assert.Equal(2, HostFlow.InviteText(Watch).Split('\n').Length);
+            Assert.Null(HostFlow.InviteText(null));
+            Assert.Null(HostFlow.InviteText(""));
+        }
+
+        [Fact]
+        public void New_link_says_what_stops_and_what_the_host_does_next()
+        {
+            Assert.Equal("New Link", HostFlow.NewLink);
+            Assert.StartsWith("Use it if the link got out.", HostFlow.NewLinkAbout);
+            Assert.Contains("Old links and QR codes stop working at once", HostFlow.NewLinkAbout);
+            Assert.Contains("every phone drops out", HostFlow.NewLinkAbout);
+            Assert.Contains("back in their seats without asking again", HostFlow.NewLinkAbout);   // the page keeps its device token at the same address (start.js, adoptKey)
+            Assert.Contains("only need the link", RemotePanelPresenter.OffLine);
         }
 
         [Fact]
@@ -234,8 +245,6 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Null(HostFlow.SharingLine(new ShareStatus { PageOpen = true }));
             Assert.Equal("Sharing the game", HostFlow.SharingLine(new ShareStatus { On = true }));
             Assert.Equal("Sharing the game · 2 watching", HostFlow.SharingLine(new ShareStatus { On = true, Watching = 2 }));
-            Assert.Equal("They should have typed PIN 482 913", HostFlow.PinCheck("482 913"));
-            Assert.Null(HostFlow.PinCheck(null));
         }
 
         [Fact]

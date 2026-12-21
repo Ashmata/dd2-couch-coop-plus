@@ -27,7 +27,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         private string _inviteAsked, _inviteCopied; // the invite Copy Invite was pressed for; the one that really reached the clipboard
         private bool _inviteShown;   // preview pictures only: show the invite step as done
         private float _appliedAt = -10f; // when Apply (public address) was last pressed with a usable address
-        private bool _more, _seeMore, _steps, _roomHome, _typeDead, _releaseFocus;
+        private bool _more, _seeMore, _steps, _advanced, _roomHome, _typeDead, _releaseFocus;
         private string _manual = "", _pasted;
         private Action _next; // a change of tab or of what is open: done before the next frame, never in the middle of one
         private Vector2 _scroll;
@@ -41,10 +41,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public bool TextFocused { get; private set; }
         public void ReleaseFocus() { _releaseFocus = true; TextFocused = false; }
 
-        /// <summary>For the preview pictures: the tab (null = picked by itself), the way, More options, Copy invite pressed, a scroll, a finished step opened again.</summary>
-        public void Show(PanelTab? tab, JoinWay? way, bool more, bool invited = false, float scroll = -1f, StepKind? open = null, bool hostQr = false, bool anyway = false, bool notes = false)
+        /// <summary>For the preview pictures: the tab (null = picked by itself), the way, More options, Copy invite pressed, a scroll, a finished step opened again, the "Advanced" fold of the connection ways.</summary>
+        public void Show(PanelTab? tab, JoinWay? way, bool more, bool invited = false, float scroll = -1f, StepKind? open = null, bool hostQr = false, bool anyway = false, bool notes = false, bool advanced = false)
         {
-            _next = () => { _notes = notes; _tab = tab; _way = way; _more = _seeMore = more; _inviteShown = invited; _scrollTo = scroll; _open = open; _openedAt = -10f; _hostQr = hostQr; _hostAnyway = anyway; };
+            _next = () => { _advanced = advanced; _notes = notes; _tab = tab; _way = way; _more = _seeMore = more; _inviteShown = invited; _scrollTo = scroll; _open = open; _openedAt = -10f; _hostQr = hostQr; _hostAnyway = anyway; };
         }
 
         public void Draw(PanelTheme t, HostPanelModel m, HostPanelActions a, Texture2D mark)
@@ -112,7 +112,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 _scroll = Vector2.zero;
                 _tab = null;
                 _open = null;
-                _more = _steps = _roomHome = _notes = false;
+                _more = _steps = _advanced = _roomHome = _notes = false; // "Advanced" (the direct ways) is closed at every opening
                 _hostQr = _hostAsk = _hostAnyway = false; // the host code never outlives the panel
             }
             if (!m.RemoteOn) { _inviteShown = false; _inviteAsked = _inviteCopied = null; } // a new remote play session needs a new invite
@@ -179,7 +179,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
 
         private static float Joining(PanelTheme t, PanelModel p, HostPanelModel m, HostPanelActions a, float x, float y)
         {
-            string pin = m.Remote != null && m.Remote.State == RemotePanelState.On ? m.Remote.Pin : null;
             int shown = 0;
             foreach (PanelPending one in p.Pending)
             {
@@ -189,9 +188,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 if (d != null && d.HostClaim) { y = ClaimRequest(t, one, d, a, x, y); continue; } // the HOST CONTROLLER QR: one confirm
                 GUI.Label(new Rect(x, y, Wide, 26f), T.ElideEnd(one.Name, 18) + (one.Watch ? " wants to watch" : " wants to join"), t.PanelName);
                 y += 28f;
-                // The PIN is the check; how and from where it came is a hint, not proof.
-                string check = one.Watch ? null : HostFlow.PinCheck(pin);
-                if (check != null) { GUI.Label(new Rect(x, y, Wide, 22f), check, t.PanelGold); y += 22f; }
+                // How and from where it came is a hint, not proof: the host knows who they invited.
                 if (d != null) { GUI.Label(new Rect(x, y, Wide, 22f), "Came in over " + RemotePanelPresenter.WhereText(d.How, d.From), t.PanelSub); y += 22f; }
                 y += 6f;
                 float yes = Mathf.Floor(Wide * 0.62f);

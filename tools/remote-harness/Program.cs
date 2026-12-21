@@ -8,10 +8,10 @@ namespace RemoteHarness
     /// <summary>
     /// Manual runs of the remote-play library outside the game.
     ///   live                      read-only checks: interfaces, SSDP + GetExternalIPAddress, NAT-PMP address
-    ///                             request, one STUN query, helper lookup + "cloudflared --version".
-    ///                             Changes nothing on the router and starts no tunnel.
-    ///   run auto|direct|tunnel|manual --allow-network-changes [port]
-    ///                             the real coordinator. MAY open a router port and/or start a tunnel:
+    ///                             request, one STUN query. Changes nothing on the router.
+    ///   run direct|manual --allow-network-changes [port]
+    ///                             the real coordinator for one direct way: the router way (UPnP or NAT-PMP port
+    ///                             mapping) or the host's own port forward. "direct" MAY open a router port:
     ///                             only with the project owner's go-ahead. Press Enter to stop and undo.
     /// </summary>
     internal static class Program
@@ -21,14 +21,14 @@ namespace RemoteHarness
         private static int Main(string[] args)
         {
             string cmd = args.Length > 0 ? args[0] : "";
-            if (cmd == "live") return Live(args.Length > 1 ? args[1] : null);
+            if (cmd == "live") return Live();
             if (cmd == "run" && args.Length >= 3 && Array.IndexOf(args, "--allow-network-changes") >= 0) return Run(args);
-            Console.WriteLine("usage: RemoteHarness live [path-to-cloudflared.exe]");
-            Console.WriteLine("       RemoteHarness run auto|direct|tunnel|manual --allow-network-changes [port]   (changes the network; needs go-ahead)");
+            Console.WriteLine("usage: RemoteHarness live");
+            Console.WriteLine("       RemoteHarness run direct|manual --allow-network-changes [port]   (direct changes the network; needs go-ahead)");
             return 2;
         }
 
-        private static int Live(string helperPath)
+        private static int Live()
         {
             var ct = CancellationToken.None;
             var net = new SystemNetworkInfo();
@@ -86,20 +86,6 @@ namespace RemoteHarness
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var stun = Stun.Query("stun.l.google.com", 19302, 3000, ct);
             Console.WriteLine("   " + (stun == null ? "no answer" : "public address " + Mask(stun.ToString()) + " -> " + AddressClassifier.Classify(stun)) + " in " + sw.ElapsedMilliseconds + " ms");
-
-            Console.WriteLine("== Tunnel helper lookup and version (no tunnel is started)");
-            var loc = new HelperLocator { PluginFolder = AppContext.BaseDirectory, ExplicitPath = helperPath };
-            var found = loc.Find();
-            if (found == null) Console.WriteLine("   not found");
-            else
-            {
-                Console.WriteLine("   found (" + found.Source + "): " + found.Path);
-                string v = TunnelHelper.ProbeVersion(new SystemProcessRunner(), found.Path, 5000);
-                Console.WriteLine("   version: " + (v ?? "no output"));
-                sw.Restart();
-                string h = FileHash.Sha256Hex(found.Path);
-                Console.WriteLine("   sha256: " + (h ?? "unreadable") + " (" + sw.ElapsedMilliseconds + " ms, " + new System.IO.FileInfo(found.Path).Length + " bytes)");
-            }
             return 0;
         }
 
@@ -115,15 +101,13 @@ namespace RemoteHarness
             var o = new RemoteAccessOptions();
             switch (args[1])
             {
-                case "auto": o.Mode = RemoteMode.Auto; break;
                 case "direct": o.Mode = RemoteMode.DirectOnly; break;
-                case "tunnel": o.Mode = RemoteMode.TunnelOnly; break;
                 case "manual": o.Mode = RemoteMode.Manual; break;
                 default: return 2;
             }
             int port;
             if (int.TryParse(args[args.Length - 1], out port)) o.Port = port;
-            var ra = RemoteAccess.CreateDefault(o, AppContext.BaseDirectory, null, null, Log);
+            var ra = RemoteAccess.CreateDefault(o, Log);
             Console.CancelKeyPress += (s, e) => ra.Stop();
             ra.Start();
             string last = null;

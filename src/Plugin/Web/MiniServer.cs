@@ -33,11 +33,11 @@ namespace Dd2CouchCoopPlus.Plugin.Web
         public int Id;
         /// <summary>Came in as /ws?kid=...: every message is a sealed frame. False = version 1 token connection.</summary>
         public bool Sealed;
-        /// <summary>Address of the socket's other end (for a tunnel: 127.0.0.1, the helper on this PC).</summary>
+        /// <summary>Address of the socket's other end (for a relay guest: 127.0.0.1, the mod's own line to the relay on this PC).</summary>
         public string PeerAddress;
         /// <summary>
         /// True when the socket came from this PC AND either carried a forwarded-address header or used a
-        /// remote allow-list host name: a tunnel or proxy on this PC is passing somebody else's traffic.
+        /// remote allow-list host name: the relay line or a proxy on this PC is passing somebody else's traffic.
         /// </summary>
         public bool ViaProxy;
         /// <summary>
@@ -206,7 +206,7 @@ namespace Dd2CouchCoopPlus.Plugin.Web
 
         /// <summary>
         /// Replaces the extra Host and Origin values accepted while remote play is on (RemoteStatus.AllowedHosts /
-        /// AllowedOrigins). Exact matches, ignoring case. A host given without a port (a tunnel name) also matches
+        /// AllowedOrigins). Exact matches, ignoring case. A host given without a port (the relay's name) also matches
         /// with ":443" or ":80"; an origin matches with or without its scheme's default port. Null or empty lists
         /// are fine. Safe from any thread; takes effect for the next request.
         /// </summary>
@@ -642,7 +642,7 @@ namespace Dd2CouchCoopPlus.Plugin.Web
 
         /// <summary>
         /// The socket came from this PC and named it as localhost or 127.0.0.1. A relay guest also arrives on
-        /// loopback, but with the relay's Host; a tunnel with its own name. Only the PC's own browser passes.
+        /// loopback, but with the relay's Host. Only the PC's own browser passes.
         /// </summary>
         private bool IsThisPc(Socket s, string host)
         {

@@ -431,19 +431,17 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Net.Clear();
         }
 
-        public void Connect(int conn, string token, string name, string pin = null)
+        public void Connect(int conn, string token, string name)
         {
             if (!Sealed)
             {
                 Hub.NetConnected(conn);
-                if (pin == null) Say(conn, new { type = "hello", token, name });
-                else Say(conn, new { type = "hello", token, name, pin });
+                Say(conn, new { type = "hello", token, name });
                 Hub.Pump();
                 return;
             }
             string sid = OpenSealed(conn);
-            if (pin == null) Say(conn, new { type = "hello", token, name, peer = sid });
-            else Say(conn, new { type = "hello", token, name, peer = sid, pin });
+            Say(conn, new { type = "hello", token, name, peer = sid });
             Hub.Pump();
         }
 

@@ -165,7 +165,9 @@ Behaviour to know:
 - A view is kept under about 60 KB: if it would be larger, `desc` becomes `""` for skills that are not equipped, and if that is not enough also for bag items.
 - Sheet skill icons and item icons arrive over time, as in version 1; each new one produces a new `view`.
 
-## Version 3: sealed channel, link key in the fragment, PIN (applies to local and remote play)
+## Version 3: sealed channel, link key in the fragment (applies to local and remote play)
+
+PIN removed 2026-12-15 (Ashmata): version 3 used to carry a 6-digit PIN (`hi.pin`, `hello.pin`, `welcome` status `"pin"` with `triesLeft`). None of that exists any more. A new device joins with the link key and the host's Accept. The invite sent the link and the PIN together, so the PIN protected nothing that Accept does not already protect.
 
 Replaces the `?t=<token>` scheme of version 1. Message contents (hello, view, act, manage, result, ...) are unchanged; they now travel inside sealed frames. Wire format of frames, key id and connection ids: `docs/sealed-channel.md`.
 
@@ -174,21 +176,21 @@ Replaces the `?t=<token>` scheme of version 1. Message contents (hello, view, ac
 
 ### Connecting
 1. The page opens `ws(s)://<location.host>/ws?kid=<keyId>` (`wss` when the page was served over `https`). The server refuses an unknown `kid` with 403 before upgrading.
-2. **The server speaks first**, sealed: `{"type":"hi","protocol":3,"sid":"<server connection id>","pin":true|false}`. `sid` is the server channel's local id (base64url).
-3. The page replies, sealed: `hello` as before plus `"peer":"<sid it received>"`, plus `"pin":"123456"` when it has one to offer. The server checks `peer` equals its own id, otherwise closes (stops replay of an old recording).
-4. The server answers `welcome` as before, plus `"echo":"<the client's connection id as the server saw it>"`; the page checks it equals its own id and closes if not. New `status` value: `"pin"` = a PIN is required or was wrong; `message` says which and `triesLeft` (number) may be present. The page shows a PIN field and sends `hello` again on the same connection.
-5. A device that already holds a valid device token for a seated or pending seat is not asked for the PIN again.
+2. **The server speaks first**, sealed: `{"type":"hi","protocol":3,"sid":"<server connection id>"}`. `sid` is the server channel's local id (base64url).
+3. The page replies, sealed: `hello` as before plus `"peer":"<sid it received>"`. The server checks `peer` equals its own id, otherwise closes (stops replay of an old recording).
+4. The server answers `welcome` as before, plus `"echo":"<the client's connection id as the server saw it>"`; the page checks it equals its own id and closes if not. A new device gets `status:"pending"` and waits for the host's Accept.
+5. A device that already holds a valid device token for a seat or a waiting place gets that seat or place back without a new Accept.
 
 Any frame that fails to open closes the connection (code 1008). A connection that has not sent a valid `hello` within 5 s of `hi` is closed.
 
-### PIN and limits
-- The PIN is 6 digits, shown only on the host's screen, required when the host has remote play on (optional setting for local-only play, default off).
-- 5 wrong PINs on one connection close it. 20 wrong PINs in total pause all new joins for 60 s (existing seats are unaffected); `welcome` then has `status:"rejected"` with a message saying to wait.
+### Limits
 - At most 8 devices may wait for host approval; further joins are declined with a message.
+- A device the host refused stays refused.
+- The link key is the secret. A leaked link lets a stranger appear in the host's waiting list under any name they choose (up to 8 waiting), until the host refuses them or presses New Link. Nobody sees or controls anything before the host's Accept.
 
 ### Server address checks
 - `Host` must be one of: this PC's own IPv4 `:port`, `localhost:port`, `127.0.0.1:port`, or an entry of the remote allow-list (exact `host[:port]` strings supplied while remote play is on).
-- `Origin` on WebSocket upgrades, when present, must be `http://` + an allowed host, or an entry of the remote origin allow-list (for example `https://name.trycloudflare.com`).
+- `Origin` on WebSocket upgrades, when present, must be `http://` + an allowed host, or an entry of the remote origin allow-list (for example `https://play.ashmatonia.dev`).
 - `X-Forwarded-For` / `CF-Connecting-IP` are read only when the socket's peer is loopback, and only for display and limits. Loopback is never treated as trusted for joining.
 
 ### Icons
@@ -200,29 +202,24 @@ What the server really does, where the text above leaves room. Code: `src/Plugin
 
 Handshake:
 - `hi` is sealed and is the first frame on the connection. It leaves on the hub's next frame after the upgrade (a few milliseconds in game), and the 5 seconds count from then.
-- `hi.pin` says whether a PIN is set at all. The server cannot know yet whether THIS device needs it: a device with a valid token sends `hello` without `pin` and is seated or pending as before.
 - Before a valid `hello`, every other message is ignored (not answered, not an error). Only the 5-second limit closes the connection.
-- `hello.peer` is required on the first `hello` of a connection. On a later `hello` on the same connection (the PIN retry) it may be left out; if present it must still be right. A wrong or missing `peer` closes with 1008 and no `welcome`.
+- `hello.peer` is required on the first `hello` of a connection. On a later `hello` on the same connection it may be left out; if present it must still be right. A wrong or missing `peer` closes with 1008 and no `welcome`.
 - `welcome.protocol` is `3` on a sealed connection (and still `1` on a version 1 token connection). `welcome.echo` is on every `welcome` of a sealed connection, including the later `seated` one after the host accepts.
 - Every close caused by the sealing rules is code 1008 with a neutral reason; the page is never told which check failed. The host's log gets one line per 5 seconds at most.
 - Raw size of a client frame on a sealed connection: at most 10976 characters (8192 bytes of JSON once sealed); larger closes with 1009. Server to client: a sealed frame of up to about 342 KB can occur in theory (256 KB of JSON); in practice a view is kept under 60 KB of JSON, about 80 KB sealed. The WebSocket layer refuses to send anything over 512 KB.
 - Sealed frames are text frames. Binary and fragmented frames close the connection (1003), as before.
 
-PIN and limits:
-- `welcome` with `status:"pin"` always carries `message` and `triesLeft`. `token` is `""`. No PIN offered (field absent or `""`): `message` is "Enter the 6-digit PIN shown on the host's screen." and it does not count as a try. Wrong PIN: "Wrong PIN. 4 tries left." and `triesLeft` goes down. The fifth wrong one gets `triesLeft: 0` and then the connection is closed (1008); a new connection starts with 5 again.
-- Send `pin` as a JSON string (`"004711"`): leading zeros matter. The comparison is exact and constant-time.
-- 20 wrong PINs within 10 minutes, counted over all connections: new devices get `status:"rejected"` with "Too many wrong PINs were entered. New players can join again in N seconds." for 60 seconds, with or without a PIN in the `hello`. The connection stays open; the page may send `hello` again later. Devices with a valid token are not affected. A new PIN, or switching the PIN off, ends the pause.
+Limits:
 - Eight devices already waiting for the host: `status:"rejected"`, "Too many devices are already waiting for the host. Ask the host to accept or refuse them, then try again." The connection stays open.
-- The PIN gate is the same on version 1 connections while those are still allowed.
 
 Host actions the page will see:
-- Removed by the host: `bye` with "The host removed this device.", then close 1000. As with every `bye`: do not reconnect automatically. If the player reloads, the stored token still opens the seat, unless the host chose to forget the device: then the token counts as unknown and the device joins as new (PIN, Accept).
-- New link made by the host: `bye` with "The host made a new link. Ask the host for it.", then close 1000. The old key id now gets 403 on connect; the stored key (`dd2ss.k`) is useless and should be dropped when a connect attempt is refused.
+- Removed by the host: `bye` with "The host removed this device.", then close 1000. As with every `bye`: do not reconnect automatically. If the player reloads, the stored token still opens the seat, unless the host chose to forget the device: then the token counts as unknown and the device joins as new (Accept again).
+- New link made by the host: `bye` with "The host made a new link. Ask the host for it.", then close 1000. The old key id now gets 403 on connect; the stored key (`dd2ss.k`) is useless and should be dropped when a connect attempt is refused. Seats and device tokens survive: a player who opens the new link is back in the seat without a new Accept. This is the F8 panel's **New Link** (in place of New PIN since 2026-12-15).
 
 Addresses:
-- `Host`: `localhost:port` is accepted only on a connection that arrived on loopback, and `<ip>:port` only when `<ip>` is the address the connection arrived on. An allow-list host without a port (a tunnel name) also matches with `:443` or `:80`; one with a port is exact. Matching ignores letter case.
+- `Host`: `localhost:port` is accepted only on a connection that arrived on loopback, and `<ip>:port` only when `<ip>` is the address the connection arrived on. An allow-list host without a port (the relay's name) also matches with `:443` or `:80`; one with a port is exact. Matching ignores letter case.
 - `Origin` (WebSocket upgrade only, when present): `http://` + the `Host` of that same request, or an allow-list origin (letter case and the scheme's default port ignored). `Origin: null` is refused.
-- A forwarded address is taken from `CF-Connecting-IP`, else the first entry of `X-Forwarded-For`, only on a loopback socket and only if it is a plain IP address. A loopback connection that carries one, or that used an allow-list host, is shown to the host as "internet (relay)" or "internet (tunnel)", by which way's host name it used (unknown host: "internet (tunnel)"). Direct internet guests read "internet (router)" or "internet (own port forward)" the same way, else "internet (direct)". It gets no other treatment: same key, PIN and Accept as everyone.
+- A forwarded address is taken from `CF-Connecting-IP`, else the first entry of `X-Forwarded-For`, only on a loopback socket and only if it is a plain IP address. A loopback connection that carries one, or that used an allow-list host, is shown to the host as "internet (relay)" when it used the relay's host name, else as "internet (proxy)" (a reverse proxy of the host's own on this PC; before 1.0.2 this read "internet (tunnel)"). Direct internet guests read "internet (router)" or "internet (own port forward)" the same way, else "internet (direct)". It gets no other treatment: same key and Accept as everyone.
 
 Page delivery:
 - `GET /` carries `Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`. So: no outside files, no fonts or media from `data:`, no `eval` or text timers, no framing.
@@ -255,7 +252,7 @@ Only from the host seat over a sealed link; anything else is ignored. Server cod
 | Controller → server | Fields | Effect |
 |---|---|---|
 | `playFor` | `seat`, `on` (bool) | The F8 panel's "Play for Them" / "Give Back" (`CoopHub.SetTakeover`). |
-| `remove` | `seat` | Remove a player: `CoopHub.KickSeat(seat, forget: true)`. The phone gets `bye`, the seat is freed, its heroes go to the host, and that device must join again (PIN, Accept). The page asks "Remove …?" once more before it sends. |
+| `remove` | `seat` | Remove a player: `CoopHub.KickSeat(seat, forget: true)`. The phone gets `bye`, the seat is freed, its heroes go to the host, and that device must join again (the host's Accept). The page asks "Remove …?" once more before it sends. |
 
 Answer to the host's phone only: `hostnote` with `ok` (bool) and `text` ("You play for Quinn now.", "Quinn has control again.", "Quinn was removed. Their heroes are yours now.", "That is your own seat.", "That player is not here any more."). The new seat list arrives in the next `view`. The page shows a "Players" list in its Settings menu when `you.isHost`.
 
@@ -270,16 +267,16 @@ else the remote play link) with a one-time code after the key, `…/#k=<key>&h=<
   it in memory only (never stored or logged) and removes it from the address bar with the key.
 - `hello` (sealed only) gets `claim` (the code) and `device` (the page's guess: "Pixel 7", "iPhone", "Android phone",
   at most 24 characters; a hint for the host, not proof). The page sends them once, in the first hello, and with them
-  it skips its name and PIN screens (no `pin`; the name may be `""`, then the host seat's name is used). It is sent
+  it skips its name screen (the name may be `""`, then the host seat's name is used). It is sent
   even when the page has a device token: the code comes first.
-- Live code: no PIN check; the device waits in the Accept list as a **host claim**. `welcome` `status:"pending"` with
+- Live code: the device waits in the Accept list as a **host claim**. `welcome` `status:"pending"` with
   `hostClaim:true` and `message` "Confirm on the PC: press "Yes, That's Me" at the top of the F8 panel." (again on
   every reconnect while it waits). The page shows "Confirm on the PC". On the PC: "Your phone (Pixel 7) wants to be
   the host controller", **Yes, That's Me** (`CoopHub.ClaimHost`: the device gets seat 1 and `welcome` `seated`, seat 1;
   an Accept from the host's phone (`join`) does the same) or **No** (`rejected` as for any refused device).
 - Code not live (used, expired, closed, wrong, or on a plain version 1 link): nothing is used up and the hello goes on
   as a normal join. The first answer's `message` starts with "That host controller QR code has expired or was already
-  used, so this phone joins like a player." (before the PIN prompt, or before "Waiting for the host to accept.").
+  used, so this phone joins like a player." (before "Waiting for the host to accept.").
 - A watcher hello (`role:"watch"`) ignores `claim`.
 
 ## Screen cards: run end, tutorials, memories, hero death (2026-12-09)
@@ -303,6 +300,6 @@ Full design: `docs/screen-share.md`. In short:
   from it. All inside the existing sealed channel, so the relay carries them unread.
 - A hello with `role:"watch"` (the watch link, `#k=…&w=1`) makes a **watcher**: no seat, `welcome` with
   `status:"watch"`, no `view`, every action refused. Ids from 1 000 000 in the same Accept list
-  ("wants to watch"); PIN and/or Accept per the "Watchers need" setting (default both).
+  ("wants to watch"); a watcher always needs the host's Accept.
 - The host's share page connects with a second key (`/ws?kid=<share key id>`), only from this PC
   (loopback and a `127.0.0.1`/`localhost` Host). Its messages are listed in `docs/screen-share.md`.

@@ -68,7 +68,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         private bool _built;
 
         public GUIStyle Frame, Title, Heading, HeadingMuted, Body, BodyRow, BodyRight, Small, SmallRight, Faint, FaintRight, Alert, Good, AlertSmall,
-            Button, Primary, ButtonCompact, PrimaryCompact, RowOn, RowOff, HelpMark, Field, Plate, Badge, BadgeText, ButtonText, ButtonWord, BannerPlate, BannerAlertPlate, BannerText, BannerAlertText, Pin, GoodHead, Tag,
+            Button, Primary, ButtonCompact, PrimaryCompact, RowOn, RowOff, HelpMark, Field, Plate, Badge, BadgeText, ButtonText, ButtonWord, BannerPlate, BannerAlertPlate, BannerText, BannerAlertText, GoodHead, Tag,
             ShopTitle, ShopNumber, ShopNumberBad, ShopItem, ShopPrice, ShopNote, ShopBad, ShopButton,
             PanelGroup, PanelTab, PanelButton, PanelChoice, PanelName, PanelText, PanelSmall, PanelSub, PanelSmallLine, PanelFaintRight, PanelCentre, PanelGold, PanelGoldText, PanelGood, PanelHost, PanelBad, PanelBadLine,
             Bracket;
@@ -219,7 +219,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             HelpMark.padding = new RectOffset(0, 0, 0, 0);
             BannerText = Text(T.FontBanner, T.Bone, false, TextAnchor.MiddleLeft, FontStyle.Normal, display);
             BannerAlertText = Text(T.FontBanner, T.AlertText, false, TextAnchor.MiddleLeft, FontStyle.Normal, display);
-            Pin = Text(T.FontPin, T.Bone, false, TextAnchor.MiddleLeft, FontStyle.Bold, display);
             GoodHead = Text(T.FontBody, T.GoodText, false, TextAnchor.MiddleLeft, FontStyle.Bold);
             Tag = Text(T.FontSmall, T.GoodText, false, TextAnchor.MiddleLeft, FontStyle.Bold);
 

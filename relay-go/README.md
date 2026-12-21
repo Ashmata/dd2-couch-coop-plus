@@ -115,7 +115,7 @@ SIGTERM) closes each with 1012 ("service restart"); a crash or power cut just cu
 - **A typed code in use stops working.** The mod forgets its code whenever its relay line is lost (`TypedCodeDesk.LineLost`),
   so the host has to press "make a new code". The first half stays in the database and still leads to the room until its 10 minutes
   are up, but a guest who types it gets "ran out" (close 4404), because the live code lived on the host's line.
-- Message contents are never stored, so anything in flight is lost. What the game does about seats and PINs after a dropped line is the mod's and the page's business, unchanged from any other dropped line.
+- Message contents are never stored, so anything in flight is lost. What the game does about seats after a dropped line is the mod's and the page's business, unchanged from any other dropped line.
 
 ## What is the same as the Worker
 

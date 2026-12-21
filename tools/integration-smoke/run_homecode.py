@@ -43,7 +43,7 @@ def main():
         b = subprocess.run([rs.DOTNET, "build", rs.PROJECT, "-nologo", "-v", "q"], capture_output=True, text=True)
         if not check("harness builds", b.returncode == 0, (b.stdout + b.stderr)[-600:]):
             return 1
-    h = rs.Harness(cp.free_port(), "482915")
+    h = rs.Harness(cp.free_port())
     br = None
     try:
         link = (h.wait_line("JOIN ") or "JOIN ")[5:].strip()

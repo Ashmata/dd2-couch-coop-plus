@@ -94,6 +94,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private string _readyFor; // the party the players said yes to
         private long _now, _goBy, _goNext; // _goBy: everyone is ready and a reward card is closing first; 0 = not waiting
         private int _goSeat; // who pressed last
+        /// <summary>How a refusal ends when only the Shared Screen has to catch up (a reward card closing, an area opening): the purchase is kept and made as soon as it can be.</summary>
+        public const string Soon = "Hold again in a moment";
+        public const string Queued = "Unlocking as soon as the Shared Screen is ready";
+        public const int LaterMax = 8;
+        private sealed class Later { public int Seat, Cost, Give; public string Entry; public long Until; }
+        private readonly List<Later> _later = new List<Later>(); // purchases waiting for the Shared Screen, oldest first
+        private readonly List<KeyValuePair<int, string>> _lateNotes = new List<KeyValuePair<int, string>>();
+        private long _laterNext;
         /// <summary>Whose click on the PC it was (a guest can use the PC's mouse from a phone). Null = the host's.</summary>
         public Func<int> Clicker;
         private bool _placed; // someone chose who plays what during this selection
@@ -288,6 +296,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (screen != _screen)
             {
                 _goBy = 0;
+                _later.Clear();
                 _screen = screen;
                 _readers.Clear();
                 _next = 0;
@@ -298,6 +307,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 if (screen == "heroSelect") Spread();
             }
             GoAfterReward();
+            BuyLater();
             if (now < _next) return;
             _next = now + (screen == "altar" ? AltarPollMs : PollMs);
             if (screen == "heroSelect") { PickSnapshot p; if (_game.TryReadHeroes(out p)) { _pick = p; Own(); CheckParty(); } }
@@ -459,11 +469,21 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     string part = Get(m, "give"); // single candles towards a track; nothing = the whole price
                     if (!GuestsMaySpend && seat != Session.HostSeat) error = "The host has turned off spending for guests";
                     else if (!int.TryParse(Get(m, "cost"), out cost) || cost <= 0 || part.Length > 0 && (!int.TryParse(part, out give) || give < 1 || give > cost)) error = "Malformed request.";
-                    else if (_game.TryBuy(Get(m, "entry"), cost, part.Length > 0 ? give : cost, out got, out error))
+                    else
                     {
                         if (part.Length == 0) give = cost;
-                        got = give < cost ? give + (give == 1 ? " candle put in" : " candles put in") : "Unlocked: " + TextClean.Plain(got, "an upgrade");
-                        _log("altar: seat " + seat + " spent " + give);
+                        // Behind a purchase that is already waiting, or the Shared Screen has to catch up first: keep it and
+                        // make it by itself (BuyLater), so unlocking one thing after another needs no second hold.
+                        bool wait = _later.Count > 0;
+                        if (!wait && !_game.TryBuy(Get(m, "entry"), cost, give, out got, out error)) wait = IsSoon(error);
+                        else if (!wait) got = Bought(seat, cost, give, got);
+                        if (wait && _later.Count >= LaterMax) error = "Too many purchases are waiting. Try again in a moment";
+                        else if (wait)
+                        {
+                            long from = _later.Count > 0 ? _later[_later.Count - 1].Until : _now;
+                            _later.Add(new Later { Seat = seat, Entry = Get(m, "entry"), Cost = cost, Give = give, Until = from + RewardWaitMs });
+                            error = null; got = Queued;
+                        }
                     }
                     break;
                 default: return null;
@@ -473,6 +493,39 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             string text = error ?? (got ?? "");
             string info = error == null && (verb == "path" || verb == "skill") ? Info(seat, hero, icons) : null;
             return info ?? new JsonOut().Obj().Str("type", "campnote").Bool("ok", error == null).Str("text", text).EndObj().ToString();
+        }
+
+        private static bool IsSoon(string error) { return error != null && error.EndsWith(Soon, StringComparison.Ordinal); }
+
+        private string Bought(int seat, int cost, int give, string got)
+        {
+            if (_log != null) _log("altar: seat " + seat + " spent " + give);
+            return give < cost ? give + (give == 1 ? " candle put in" : " candles put in") : "Unlocked: " + TextClean.Plain(got, "an upgrade");
+        }
+
+        /// <summary>The oldest waiting purchase, tried again until the Shared Screen lets it through or its time is up; its player is told how it went (LateNotes).</summary>
+        private void BuyLater()
+        {
+            if (_later.Count == 0 || _now < _laterNext) return;
+            _laterNext = _now + RewardPollMs;
+            Later l = _later[0];
+            string got, error;
+            bool ok = _session.SeatExists(l.Seat) && (GuestsMaySpend || l.Seat == Session.HostSeat);
+            if (!ok) { _later.RemoveAt(0); return; }
+            ok = _game.TryBuy(l.Entry, l.Cost, l.Give, out got, out error);
+            if (!ok && IsSoon(error) && _now < l.Until) return;
+            _later.RemoveAt(0);
+            string text = ok ? Bought(l.Seat, l.Cost, l.Give, got) : error ?? "The game did not accept it";
+            _lateNotes.Add(new KeyValuePair<int, string>(l.Seat, new JsonOut().Obj().Str("type", "campnote").Bool("ok", ok).Str("text", text).EndObj().ToString()));
+            _next = 0;
+        }
+
+        /// <summary>Answers to purchases that had to wait for the Shared Screen, each once. Seat, message.</summary>
+        public List<KeyValuePair<int, string>> LateNotes()
+        {
+            var list = new List<KeyValuePair<int, string>>(_lateNotes);
+            _lateNotes.Clear();
+            return list;
         }
 
         /// <summary>Pictures arrive a moment after a hero is opened: the page again for whoever is reading it. Seat, message.</summary>

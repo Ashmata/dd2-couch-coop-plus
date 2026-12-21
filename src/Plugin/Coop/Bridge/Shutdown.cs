@@ -40,6 +40,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             StopRemoteForGood(s, _hub);
             _server = null;
             _hub = null;
+            LiveHub = null;
             _harvester = null;
             IconHarvester.OrderBusy = false;
             if (s != null)
@@ -62,7 +63,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             var routes = _routes;
             _routes = null;
             try { if (server != null) server.ClearRemoteAllowList(); } catch { }
-            try { if (hub != null) hub.SetPin(null); } catch { }
             _remoteUrl = null;
             if (routes == null) return;
             try { routes.StopForGood(); } catch { } // a start or stop already under way finishes first

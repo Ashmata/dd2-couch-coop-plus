@@ -210,5 +210,6 @@ def run(t):
     ctl(reject=0, rejectmsg="", clear=1)
     cdp.js("document.getElementById('again').click()")
     check("... 'Ask again' asks afresh and gets in", until("__t.scr() === 'turn'", 6000) and log()["hellos"][0]["token"] == "", log()["hellos"])
+
     # for the checks after this file and the summary at the end of check_page.py
     t.icon_shot = icon_shot

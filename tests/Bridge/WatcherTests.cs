@@ -9,8 +9,8 @@ using Xunit;
 namespace Dd2CouchCoopPlus.Bridge.Tests
 {
     /// <summary>
-    /// The watch link (docs/screen-share.md): a device that only watches never gets a seat; it passes the PIN and/or
-    /// the host's Accept (one setting), may watch the screen share and ask for the normal join link's QR code.
+    /// The watch link (docs/screen-share.md): a device that only watches never gets a seat; it always waits for the
+    /// host's Accept (no setting skips that), then may watch the screen share and ask for the normal join link's QR code.
     /// Also: only the game window may be shared.
     /// </summary>
     public class WatcherTests
@@ -37,28 +37,24 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         /// <summary>Opens the watch link on a new device and says hello as a watcher.</summary>
-        private static JsonElement WatchLink(Rig r, int conn, string name = "Quinn's TV", string token = "", string pin = null, string address = "203.0.113.9")
+        private static JsonElement WatchLink(Rig r, int conn, string name = "Quinn's TV", string token = "", string address = "203.0.113.9")
         {
             r.Link.Open(conn);
             r.Hub.NetOpened(new ClientInfo { Id = conn, Sealed = true, PeerAddress = address, DisplayRemote = address });
             r.Hub.Pump();
             string sid = r.Net.Last(conn, "hi").GetProperty("sid").GetString();
-            if (pin == null) r.Say(conn, new { type = "hello", peer = sid, role = "watch", name, token });
-            else r.Say(conn, new { type = "hello", peer = sid, role = "watch", name, token, pin });
+            r.Say(conn, new { type = "hello", peer = sid, role = "watch", name, token });
             r.Hub.Pump();
             return r.Net.Last(conn, "welcome");
         }
 
         [Fact]
-        public void By_default_a_watcher_passes_the_pin_and_waits_in_the_accept_list_without_a_seat()
+        public void A_watcher_with_the_link_waits_in_the_accept_list_and_gets_nothing_until_the_host_accepts()
         {
             var r = Table();
-            r.Hub.SetPin("482915");
-            Assert.Equal(WatchGate.PinAndAccept, r.Hub.WatchGate);
-            Assert.Equal("pin", WatchLink(r, Tv).GetProperty("status").GetString());
-            r.Say(Tv, new { type = "hello", role = "watch", name = "Quinn's TV", pin = "482915" });
-            r.Hub.Pump();
-            var w = r.Net.Last(Tv, "welcome");
+            OpenShare(r);
+            r.Net.Clear();
+            var w = WatchLink(r, Tv);
             Assert.Equal("pending", w.GetProperty("status").GetString());
             Assert.Equal(0, w.GetProperty("seat").GetInt32());
             var pending = r.Hub.Panel.Pending.Single();
@@ -66,6 +62,21 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.True(pending.Id > CoopHub.ViewerIdBase);
             Assert.True(r.Hub.GetPendingDetails().Single().Watch);
             Assert.Empty(r.S.PendingJoins());                                        // not a player join
+            Assert.False(r.Hub.GetViewers().Single().Approved);
+
+            // The link alone shows nothing: no screen share, no join code, no game state, whatever it asks for and however often.
+            r.Say(Tv, new { type = "watch", on = true });
+            r.Say(Tv, new { type = "qr", @base = "https://play.example/g/abcdefghijklmnop/" });
+            r.Say(Tv, new { type = "join", id = pending.Id, ok = true });           // it cannot accept itself
+            r.Say(Tv, new { type = "hello", role = "watch", name = "Quinn's TV" });   // nor does asking again help
+            r.Show(Fight.Select(Fight.Vann));
+            r.Step(1000);
+            Assert.All(r.Net.For(Tv), m => Assert.Contains(m.GetProperty("type").GetString(), new[] { "hi", "welcome" }));
+            Assert.All(r.Net.For(Tv, "welcome"), m => Assert.Equal("pending", m.GetProperty("status").GetString()));
+            Assert.Empty(r.Net.For(ShareConn, "want"));
+            Assert.Single(r.Hub.Panel.Pending);
+            Assert.False(r.Hub.GetViewers().Single().Approved);
+
             Assert.Equal(JoinCode.Seated, r.Hub.ApprovePending(pending.Id).Code);
             Assert.Equal("watch", r.Net.Last(Tv, "welcome").GetProperty("status").GetString());
             Assert.Empty(r.Hub.Panel.Pending);
@@ -137,29 +148,85 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         public void An_admitted_device_comes_back_without_asking()
         {
             var r = Table();
-            r.Hub.SetPin("482915");
-            string token = WatchLink(r, Tv, pin: "482915").GetProperty("token").GetString();
+            string token = WatchLink(r, Tv).GetProperty("token").GetString();
             r.Hub.ApprovePending(r.Hub.Panel.Pending.Single().Id);
             r.Hub.NetClosed(Tv);
             r.Step();
             Assert.Empty(r.Hub.GetViewers());
-            var again = WatchLink(r, Tv + 1, token: token);                          // no PIN, no Accept
+            var again = WatchLink(r, Tv + 1, token: token);                          // no second Accept
             Assert.Equal("watch", again.GetProperty("status").GetString());
             Assert.Equal(token, again.GetProperty("token").GetString());
         }
 
         [Fact]
-        public void The_setting_chooses_accept_only_or_pin_only()
+        public void Nothing_can_be_set_to_let_a_watcher_in_without_the_hosts_accept()
+        {
+            // The old "Watchers need" choice is gone for good: the hub has nothing to set, so a settings file cannot switch Accept off.
+            Assert.Null(typeof(CoopHub).Assembly.GetType("Dd2CouchCoopPlus.Plugin.Coop.WatchGate"));
+            Assert.DoesNotContain(typeof(CoopHub).GetMembers(), m => m.Name.Contains("WatchGate") || m.Name.Contains("Gate"));
+
+            // A made-up or someone else's token is no way round it either: only a token the host accepted admits.
+            var r = Table();
+            Assert.Equal("pending", WatchLink(r, Tv, token: "00000000000000000000000000000000").GetProperty("status").GetString());
+            Assert.Equal("pending", WatchLink(r, Tv + 1, token: r.GuestToken).GetProperty("status").GetString());   // a player's seat token is not a watch pass
+            Assert.Equal(2, r.Hub.Panel.Pending.Count);
+            Assert.DoesNotContain(r.Hub.GetViewers(), v => v.Approved);
+        }
+
+        [Fact]
+        public void A_ninth_waiting_watcher_is_declined_and_waiting_players_have_their_own_limit()
         {
             var r = Table();
-            r.Hub.SetPin("482915");
-            r.Hub.WatchGate = WatchGate.AcceptOnly;
-            Assert.Equal("pending", WatchLink(r, Tv).GetProperty("status").GetString());   // no PIN asked
-            r.Hub.WatchGate = WatchGate.PinOnly;
-            Assert.Equal("pin", WatchLink(r, Tv + 1).GetProperty("status").GetString());
-            Assert.Equal("watch", WatchLink(r, Tv + 2, pin: "482915").GetProperty("status").GetString());   // no Accept
-            r.Hub.SetPin(null);
-            Assert.Equal("watch", WatchLink(r, Tv + 3).GetProperty("status").GetString());   // no PIN set: the link alone
+            for (int i = 0; i < CoopHub.MaxPendingViewers; i++)
+                Assert.Equal("pending", WatchLink(r, Tv + i, "TV " + i).GetProperty("status").GetString());
+            var w = WatchLink(r, Tv + 20, "One too many");
+            Assert.Equal("rejected", w.GetProperty("status").GetString());
+            Assert.Equal(CoopHub.PendingFull, w.GetProperty("message").GetString());
+            Assert.Equal(CoopHub.MaxPendingViewers, r.Hub.GetViewers().Count);
+            Assert.DoesNotContain(r.Hub.GetViewers(), v => v.Approved);
+
+            // Room again once the host deals with one.
+            Assert.True(r.Hub.RejectPending(r.Hub.GetViewers()[0].Id));
+            Assert.Equal("pending", WatchLink(r, Tv + 21, "Now there is room").GetProperty("status").GetString());
+        }
+
+        [Fact]
+        public void A_new_link_leaves_the_hosts_screen_share_running_and_an_accepted_watcher_comes_back_without_asking()
+        {
+            var r = Table();
+            OpenShare(r);
+            string token = WatchLink(r, Tv).GetProperty("token").GetString();
+            r.Hub.ApprovePending(r.Hub.Panel.Pending.Single().Id);
+            string refused = WatchLink(r, Tv + 4, "Refused").GetProperty("token").GetString();
+            Assert.True(r.Hub.RejectPending(r.Hub.Panel.Pending.Single().Id));
+            r.Hub.NetClosed(Tv + 4);
+            string waiting = WatchLink(r, Tv + 1, "Not let in yet").GetProperty("token").GetString();
+            r.Step();
+            r.Net.Clear();
+
+            r.Hub.RotateKey();
+            Assert.Empty(r.Net.For(ShareConn, "bye"));                               // the share page has a key of its own: it carries on
+            Assert.DoesNotContain(ShareConn, r.Net.Closed);
+            Assert.True(r.Hub.ShareState.On);
+            Assert.True(r.Hub.ShareState.PageOpen);
+            Assert.Contains(Tv, r.Net.Closed);                                       // every device on the old link is cut off
+            Assert.Contains(Tv + 1, r.Net.Closed);
+            r.Hub.NetClosed(Tv);
+            r.Hub.NetClosed(Tv + 1);
+            r.Step();
+
+            SealedChannel.TryParseKey(r.Hub.KeyText, out r.Link.Key);
+            Assert.Equal("watch", WatchLink(r, Tv + 2, token: token).GetProperty("status").GetString());   // accepted before: no second Accept
+            r.Step();
+            Assert.True(r.Net.Last(Tv + 2, "share").GetProperty("on").GetBoolean());
+            Assert.Equal("pending", WatchLink(r, Tv + 3, "Stranger").GetProperty("status").GetString());   // anyone else waits, as always
+            Assert.Equal("pending", WatchLink(r, Tv + 5, "Not let in yet", waiting).GetProperty("status").GetString());   // still waiting: its place in the list, nothing more
+            Assert.Equal("rejected", WatchLink(r, Tv + 6, "Refused", refused).GetProperty("status").GetString());         // the host's No still stands
+            r.Step();
+            Assert.Empty(r.Net.For(Tv + 3, "share"));
+            Assert.Empty(r.Net.For(Tv + 5, "share"));
+            Assert.Empty(r.Net.For(Tv + 6, "share"));
+            Assert.Equal(2, r.Hub.Panel.Pending.Count);
         }
 
         [Fact]

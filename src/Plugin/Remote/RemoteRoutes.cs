@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace Dd2CouchCoopPlus.Plugin.Remote
 {
     /// <summary>One way in from the internet. Each has its own on/off switch and its own <see cref="RemoteAccess"/>.</summary>
-    public enum RemoteRoute { Relay, Router, OwnPort, Tunnel }
+    public enum RemoteRoute { Relay, Router, OwnPort }
 
     /// <summary>What <see cref="RemoteRoutes"/> needs from one route: <see cref="RemoteAccess"/> in the game, a fake in tests.</summary>
     public interface IRouteRunner
@@ -16,7 +16,7 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
         void Stop();
     }
 
-    /// <summary>All routes together: what the web server, the PIN rule and the panel need from them.</summary>
+    /// <summary>All routes together: what the web server and the panel need from them.</summary>
     public sealed class RoutesSummary
     {
         /// <summary>Off (host has not pressed Start), Working, On (at least one route is on) or Failed (every switched-on route failed, or none is switched on).</summary>
@@ -26,19 +26,21 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
         /// <summary>Union of the allow-lists of every route that is on.</summary>
         public string[] AllowedHosts = new string[0];
         public string[] AllowedOrigins = new string[0];
-        public bool RelayOn, TunnelOn;
+        public bool RelayOn;
     }
 
     /// <summary>
-    /// Runs the routes side by side, each in its own <see cref="RemoteAccess"/> (own router mapping, own tunnel
-    /// helper), so switching one on or off never starts, stops or replaces another. A route that cannot work
+    /// Runs the routes side by side, each in its own <see cref="RemoteAccess"/> (own router mapping, own relay
+    /// line), so switching one on or off never starts, stops or replaces another. A route that cannot work
     /// shows its own reason and leaves the others running. Nothing is chosen quietly: which link is shown is the
     /// host's choice, made in the bridge.
     /// Start, Stop and the switches return at once; the slow work runs on one background chain, in order.
     /// </summary>
     public sealed class RemoteRoutes
     {
-        public static readonly RemoteRoute[] All = { RemoteRoute.Relay, RemoteRoute.Router, RemoteRoute.OwnPort, RemoteRoute.Tunnel };
+        public static readonly RemoteRoute[] All = { RemoteRoute.Relay, RemoteRoute.Router, RemoteRoute.OwnPort };
+        /// <summary>The two ways that open a port on the host's router: kept under "Advanced" on the panel, off unless the host turns them on.</summary>
+        public static readonly RemoteRoute[] Direct = { RemoteRoute.Router, RemoteRoute.OwnPort };
         public const string NoneOn = "No way to connect over the internet is switched on. Turn one on under Players & Settings, \"Remote Play: How It Connects\".";
         public const string SwitchedOff = "Switched off.";
         public const string GettingReady = "Getting ready…";
@@ -104,7 +106,6 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
             {
                 case RemoteRoute.Router: return RemoteMode.DirectOnly;
                 case RemoteRoute.OwnPort: return RemoteMode.Manual;
-                case RemoteRoute.Tunnel: return RemoteMode.TunnelOnly;
                 default: return RemoteMode.Relay;
             }
         }
@@ -274,7 +275,6 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
                     if (s.AllowedHosts != null) foreach (string h in s.AllowedHosts) if (!hosts.Contains(h)) hosts.Add(h);
                     if (s.AllowedOrigins != null) foreach (string o in s.AllowedOrigins) if (!origins.Contains(o)) origins.Add(o);
                     if (r == RemoteRoute.Relay) sum.RelayOn = true;
-                    if (r == RemoteRoute.Tunnel) sum.TunnelOn = true;
                 }
                 else if (s.Phase == RemotePhase.Working) { working = true; if (firstStep == null) firstStep = s.Step; }
                 else if (s.Phase == RemotePhase.Failed)
@@ -291,14 +291,56 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
 
         /// <summary>
         /// Old single "How to connect" choice to the switches, for a settings file written by an earlier version.
-        /// Auto (router, then tunnel) becomes both switches on, side by side.
+        /// False = nothing to turn (empty, "Relay", or a word this version does not know): the switches stay as saved.
+        /// "DirectOnly" and "Manual" were the host's own pick of one direct way and stay that way. "Auto" (router, then
+        /// the Cloudflare tunnel) and "TunnelOnly" become the relay: the tunnel is gone since 1.0.2, and a direct way
+        /// is never switched on for the host.
         /// </summary>
-        public static void FromLegacy(RemoteMode m, out bool relay, out bool router, out bool ownPort, out bool tunnel)
+        public static bool FromLegacy(string saved, out bool relay, out bool router, out bool ownPort)
         {
-            relay = m == RemoteMode.Relay;
-            router = m == RemoteMode.Auto || m == RemoteMode.DirectOnly;
-            ownPort = m == RemoteMode.Manual;
-            tunnel = m == RemoteMode.Auto || m == RemoteMode.TunnelOnly;
+            relay = router = ownPort = false;
+            switch ((saved ?? "").Trim().ToLowerInvariant())
+            {
+                case "directonly": router = true; return true;
+                case "manual": ownPort = true; return true;
+                case "auto":
+                case "tunnelonly": relay = true; return true;
+                default: return false;
+            }
+        }
+
+        /// <summary>
+        /// The saved "Link shown" word to a way. "Tunnel" (saved by 1.0.1 and earlier) and anything else unknown is the
+        /// relay: the default, and never a direct way picked for the host.
+        /// </summary>
+        public static RemoteRoute ShownFromSaved(string saved)
+        {
+            string s = (saved ?? "").Trim();
+            foreach (RemoteRoute r in All)
+                if (string.Equals(s, r.ToString(), StringComparison.OrdinalIgnoreCase)) return r;
+            return RemoteRoute.Relay;
+        }
+
+        /// <summary>
+        /// What a saved settings file becomes, also one written by an earlier version. <paramref name="switches"/> holds
+        /// the three saved switches by (int)RemoteRoute and is changed in place only for an old "How to connect" choice
+        /// (<see cref="FromLegacy"/>), which then also decides the link shown. The Cloudflare tunnel's old switch is not
+        /// among them and nothing takes its place: a file that had only the tunnel on ends with every way off, and the
+        /// host is told (<see cref="NoneOn"/>). True = an old "How to connect" choice was turned into switches.
+        /// </summary>
+        public static bool FromSaved(string oldMode, bool[] switches, string savedShown, out RemoteRoute shown)
+        {
+            bool relay, router, ownPort;
+            if (!FromLegacy(oldMode, out relay, out router, out ownPort))
+            {
+                shown = ShownFromSaved(savedShown);
+                return false;
+            }
+            switches[(int)RemoteRoute.Relay] = relay;
+            switches[(int)RemoteRoute.Router] = router;
+            switches[(int)RemoteRoute.OwnPort] = ownPort;
+            shown = ownPort ? RemoteRoute.OwnPort : router ? RemoteRoute.Router : RemoteRoute.Relay;
+            return true;
         }
     }
 }

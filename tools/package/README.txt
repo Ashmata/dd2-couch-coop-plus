@@ -1,4 +1,4 @@
-DD2 COUCH CO-OP+  -  version 1.0.1
+DD2 COUCH CO-OP+  -  version 1.0.2
 =====================================================================
 Local or Online. An Ashmatonian Mod.
 
@@ -31,7 +31,7 @@ INSTALL (host only, about 1 minute)
 -----------------------------------
 1. Close the game.
 
-2. Run "DD2-Couch-Co-op-Plus-1.0.1-Setup.exe".
+2. Run "DD2-Couch-Co-op-Plus-1.0.2-Setup.exe".
    The first page says "Choose your Darkest Dungeon II game folder" and,
    in green, where it found the game (Steam, any Steam library on any
    drive, or Epic Games). If it says in red "NOT found automatically",
@@ -77,8 +77,7 @@ LOCAL (COUCH CO-OP): everyone watches the Shared Screen (this PC's game)
    any network and needs no extra permission on the phone. With remote play
    off it is the same-Wi-Fi link: phones will ask to find devices on your
    local network. Tap Allow.
-2. They type the PIN shown under it.
-3. Their join request appears at the top of the panel: press Let Them In.
+2. Their join request appears at the top of the panel: press Let Them In.
 
 ONLINE (ONLINE CO-OP): players in another place
 1. Turn on remote play (internet play). It goes through our relay; nothing
@@ -88,14 +87,14 @@ ONLINE (ONLINE CO-OP): players in another place
    with no browser share box. You never need that window: Restart, Stop,
    the quality, the sound and what reaches each watcher are all in F8.
    (Or press "Skip screen share" if you use Discord or a call instead.)
-3. Press Copy Invite (Watch Link + PIN) and send it to each player.
+3. Press Copy Invite (Watch Link) and send it to each player.
    They open the watch link on a computer or TV to see your game, then
-   scan the CONTROLLER QR code on that page with their phone and type the PIN.
+   scan the CONTROLLER QR code on that page with their phone.
 4. Press Let Them In on their join request at the top of the panel.
 
 The QR codes are labelled: SCREEN SHARE QR (watch link) opens your screen
 share; CONTROLLER QR (player link) turns a phone into a controller; HOST
-CONTROLLER QR (your phone) is only for you: no PIN, works once, 5 minutes,
+CONTROLLER QR (your phone) is only for you: works once, 5 minutes,
 and you confirm it on the PC with one click. While you share your screen it
 is covered (press Show Anyway).
 
@@ -221,15 +220,30 @@ SAFETY AND PRIVACY
   - Online play is off until you turn on remote play. It then
     starts with the game, and only works while the game is running. Press
     Stop Remote Play and it stays off until you turn it on again.
-  - A new device needs the private link, the PIN, and your Let Them In.
-    Share the link and PIN only with people you are playing with.
+  - A new device needs the private link and your Let Them In. Treat the
+    link like a password: share it only with people you are playing with.
+    Anyone who has it can ask to join under any name they choose (up to 8
+    can wait at once), but sees and controls nothing until you let them
+    in. If the link got out, say No to strangers and press New Link under
+    More Options: old links and QR codes stop working at once, and players
+    already in keep their seats.
   - The mod has no accounts. Friends reach your game through a small relay
     we run at play.ashmatonia.dev, on our own server with Cloudflare in
     front as a proxy. Your game calls out to it, so nothing on your router
     changes.
+  - That relay way is called Auto Relay, and it is the only way to connect
+    over the internet that is on by default. Two more are on the F8 panel
+    under Players & Settings, "Remote Play: How It Connects", "Advanced:
+    Direct Connection (Untested)": through your router (UPnP or NAT-PMP
+    port mapping) or a port you forwarded yourself (manual TCP port
+    forwarding). Both need a port open on your router, so your PC can be
+    reached from the internet, and the phone page then arrives over plain
+    http (not encrypted), so someone on the network path could change it.
+    Game messages stay encrypted. They are less tested than Auto Relay: if
+    Auto Relay works, leave them off.
   - What the relay cannot see: game messages (they're encrypted with a key
-    that only exists in your link and never reaches the relay), the PIN, and
-    names. It passes them on without being able to read them.
+    that only exists in your link and never reaches the relay) and names.
+    It passes them on without being able to read them.
     What it can see: the internet address of each device (yours too),
     when and how much is sent, and which hero and item pictures are loaded.
     It stores no addresses and no messages, and its log never holds an

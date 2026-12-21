@@ -9,23 +9,21 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
 {
     /// <summary>
     /// The HOST CONTROLLER QR (Coop/Hub/HostClaim.cs, docs/host-panel-flow.md): a one-time code in the link's fragment,
-    /// sent inside the sealed hello. Live code = no PIN, then one confirm on the PC. Used, expired, closed or wrong = a
-    /// normal join (PIN, Let Them In) with a plain reason. The join rules for everyone else are unchanged.
+    /// sent inside the sealed hello. Live code = one confirm on the PC, then the host seat. Used, expired, closed or wrong = a
+    /// normal join as a player (Let Them In) with a plain reason. The join rules for everyone else are unchanged.
     /// </summary>
     public class HostClaimTests
     {
-        private const string Pin = "482915";
         private const int Phone = 20, Other = 21;
 
         private static Rig Table()
         {
             var r = new Rig(seatEveryone: false, sealedLinks: true); // nobody on a phone yet: the Rig's host connection would count as one
-            r.Hub.SetPin(Pin);
             r.Net.Clear();
             return r;
         }
 
-        /// <summary>A new phone says hello with the code (and no PIN); returns the hub's welcome.</summary>
+        /// <summary>A new phone says hello with the code; returns the hub's welcome.</summary>
         private static JsonElement Scan(Rig r, int conn, string code, string name = "", string device = "Pixel 7")
         {
             string sid = r.OpenSealed(conn, "192.168.1.60");
@@ -36,8 +34,19 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
 
         private static string Status(JsonElement w) { return w.GetProperty("status").GetString(); }
 
+        /// <summary>The phone waits as an ordinary player: told why, in the list as "wants to join", never as the host's phone.</summary>
+        private static void AssertPlayerJoin(Rig r, JsonElement w, int waiting)
+        {
+            Assert.Equal("pending", Status(w));
+            Assert.False(w.TryGetProperty("hostClaim", out _));
+            Assert.StartsWith(CoopHub.HostClaimStale, w.GetProperty("message").GetString());
+            Assert.Equal(waiting, r.Hub.GetPendingDetails().Count);
+            Assert.False(r.Hub.GetPendingDetails().Last().HostClaim);
+            Assert.False(r.Hub.HostOnPhone);
+        }
+
         [Fact]
-        public void A_live_code_skips_the_pin_and_waits_for_one_confirm_then_the_phone_has_the_host_seat()
+        public void A_live_code_still_waits_for_one_confirm_on_the_pc_then_the_phone_has_the_host_seat()
         {
             var r = Table();
             string code = r.Hub.IssueHostClaim();
@@ -53,7 +62,17 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal("Pixel 7", d.Device);
             Assert.Equal("Ash", d.Name);                                   // no name typed: the host's own
             Assert.Equal("Your phone (Pixel 7) wants to be the host controller", HostFlow.ClaimAsk(d.Device));
+            // The code alone gives nothing: no seat, no view, no host powers, however long it waits.
             Assert.False(r.Hub.HostOnPhone);
+            Assert.Equal(0, w.GetProperty("seat").GetInt32());
+            r.Show(Fight.Select(Fight.Vann));
+            r.Say(Phone, new { type = "join", id = d.Id, ok = true });   // and it cannot press Yes for itself
+            r.Say(Phone, new { type = "panel" });
+            r.Step();
+            Assert.Empty(r.Net.For(Phone, "view"));
+            Assert.Equal("pending", Status(r.Net.Last(Phone, "welcome")));
+            Assert.False(r.Hub.HostOnPhone);
+            Assert.Single(r.Hub.GetPendingDetails());
 
             Assert.Equal(JoinCode.Seated, r.Hub.ClaimHost(d.Id).Code);    // "Yes, That's Me"
             var seated = r.Net.Last(Phone, "welcome");
@@ -75,17 +94,15 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
-        public void The_code_works_once_and_a_second_phone_gets_the_pin_with_a_plain_reason()
+        public void The_code_works_once_and_a_second_phone_joins_as_a_player_with_a_plain_reason()
         {
             var r = Table();
             string code = r.Hub.IssueHostClaim();
             Scan(r, Phone, code);
-            var w = Scan(r, Other, code, "Quinn");
-            Assert.Equal("pin", Status(w));
-            Assert.StartsWith(CoopHub.HostClaimStale, w.GetProperty("message").GetString());
-            Assert.Contains(CoopHub.PinPrompt, w.GetProperty("message").GetString());
-            Assert.False(w.TryGetProperty("hostClaim", out _));
-            Assert.Single(r.Hub.GetPendingDetails());                     // only the first phone waits
+            AssertPlayerJoin(r, Scan(r, Other, code, "Quinn"), 2);
+            Assert.True(r.Hub.GetPendingDetails()[0].HostClaim);          // only the first phone waits for "Yes, That's Me"
+            int second = r.Hub.GetPendingDetails()[1].Id;
+            Assert.Equal(2, r.Hub.ApprovePending(second).Seat);           // Let Them In on the second = a guest seat, never the host's
         }
 
         [Fact]
@@ -99,8 +116,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             r.Clock.NowMs += 1000;
             Assert.Null(r.Hub.HostClaimCode);
             Assert.Equal(HostQrState.Dead, State(r));
-            Assert.Equal("pin", Status(Scan(r, Phone, code)));
-            Assert.Empty(r.Hub.GetPendingDetails());
+            AssertPlayerJoin(r, Scan(r, Phone, code, "Quinn"), 1);
         }
 
         [Fact]
@@ -110,11 +126,11 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             string first = r.Hub.IssueHostClaim();
             string second = r.Hub.IssueHostClaim();
             Assert.NotEqual(first, second);
-            Assert.Equal("pin", Status(Scan(r, Phone, first)));
+            AssertPlayerJoin(r, Scan(r, Phone, first, "Quinn"), 1);
             r.Hub.EndHostClaim();
             Assert.False(r.Hub.HostClaimIssued);
             Assert.Equal(HostQrState.Off, State(r));
-            Assert.Equal("pin", Status(Scan(r, Other, second)));
+            AssertPlayerJoin(r, Scan(r, Other, second, "Dana"), 2);
         }
 
         [Fact]
@@ -122,8 +138,10 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         {
             var r = Table();
             string code = r.Hub.IssueHostClaim();
-            Assert.Equal("pin", Status(Scan(r, Other, "AAAAAAAAAAAAAAAAAAAAAA")));
-            Assert.Equal("pending", Status(Scan(r, Phone, code)));
+            AssertPlayerJoin(r, Scan(r, Other, "AAAAAAAAAAAAAAAAAAAAAA", "Quinn"), 1);
+            var w = Scan(r, Phone, code);
+            Assert.Equal("pending", Status(w));
+            Assert.True(w.GetProperty("hostClaim").GetBoolean());
         }
 
         [Fact]
@@ -145,17 +163,20 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             var r = Table();
             r.Hub.IssueHostClaim();
             var w = Scan(r, Phone, null, "Quinn");
-            Assert.Equal("pin", Status(w));
-            Assert.Equal(CoopHub.PinPrompt, w.GetProperty("message").GetString());
+            Assert.Equal("pending", Status(w));
+            Assert.False(w.TryGetProperty("hostClaim", out _));
+            Assert.DoesNotContain("host controller", w.GetProperty("message").GetString());
+            Assert.False(r.Hub.GetPendingDetails().Single().HostClaim);
+            Assert.NotNull(r.Hub.HostClaimCode);                             // the live code is untouched
 
             var plain = new Rig(seatEveryone: false, sealedLinks: false);
-            plain.Hub.SetPin(Pin);
             string code = plain.Hub.IssueHostClaim();
             plain.Hub.NetConnected(Phone);
             plain.Say(Phone, new { type = "hello", token = "", name = "Ash", claim = code });
             plain.Hub.Pump();
-            Assert.Equal("pin", Status(plain.Net.Last(Phone, "welcome")));   // only the sealed channel carries a code
-            Assert.NotNull(plain.Hub.HostClaimCode);                         // and it was not spent
+            Assert.Equal("pending", Status(plain.Net.Last(Phone, "welcome")));   // only the sealed channel carries a code:
+            Assert.False(plain.Hub.GetPendingDetails().Single().HostClaim);      // here it is an ordinary player waiting
+            Assert.NotNull(plain.Hub.HostClaimCode);                             // and the code was not spent
         }
 
         [Fact]
@@ -192,10 +213,10 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         public void The_host_code_uses_the_wifi_link_first_and_the_remote_play_link_without_one()
         {
             const string home = "http://192.168.1.23:26953/#k=abc", far = "https://play.example/g/room/#k=abc";
-            Assert.Equal(QrLink.Home, HostFlow.Room(home, false, far, null, true).Qr);
-            Assert.Equal(QrLink.Player, HostFlow.Room(null, false, far, null, true).Qr);
-            Assert.Equal("Show the Remote Play Link Instead", HostFlow.Room(home, false, far, null, true).Swap);
-            Assert.NotNull(HostFlow.Room(null, true, null, null, true).Problem);
+            Assert.Equal(QrLink.Home, HostFlow.Room(home, false, far, true).Qr);
+            Assert.Equal(QrLink.Player, HostFlow.Room(null, false, far, true).Qr);
+            Assert.Equal("Show the Remote Play Link Instead", HostFlow.Room(home, false, far, true).Swap);
+            Assert.NotNull(HostFlow.Room(null, true, null, true).Problem);
         }
 
         [Fact]

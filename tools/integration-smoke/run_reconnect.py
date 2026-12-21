@@ -3,9 +3,9 @@
 
     python3 tools/integration-smoke/run_reconnect.py [--relay-run DIR] [--no-build] [--only home|relay]
 
-1. home:  the relay address points at a port where nobody answers. A phone on this PC's own address joins with the
-          PIN and plays; its line is cut by the server, dies silently, and the page is reloaded. Each time it must come
-          back to the same seat with its stored seat token (no PIN, no Accept, no second join request).
+1. home:  the relay address points at a port where nobody answers. A phone on this PC's own address joins and
+          plays; its line is cut by the server, dies silently, and the page is reloaded. Each time it must come
+          back to the same seat with its stored seat token (no Accept again, no second join request).
 2. relay: a local relay (`wrangler dev`, the folder of relay/README.md; nothing goes online). One phone joins through
           the relay, one at home. Cut and silent lines come back to the same seats, through the relay and at home.
           Then the relay is switched off: the home phone keeps playing and still reconnects; the relay phone waits.
@@ -30,7 +30,6 @@ import argparse, hashlib, os, shutil, subprocess, sys, tempfile, time, urllib.er
 
 cp, check = rs.cp, rs.check
 ROOT = rs.ROOT
-PIN = "482915"
 SEAT = "(w => w.title + ' · ' + w.textContent)(document.getElementById('who'))"
 LIVE = "(__t.scr() !== 'reconnecting' && __t.scr() !== 'connecting')"
 
@@ -72,11 +71,9 @@ def stop_relay(p):
         p.kill()
 
 
-def join(br, link, name, pin):
+def join(br, link, name):
     br.go(link, 1.5)
     br.js("document.getElementById('name').value = %r; document.getElementById('join').click()" % name)
-    if pin and br.until("__t.scr() === 'pin'", 8000):
-        br.js("__t.type('#pin', '%s')" % pin)
     return br.until("__t.scr() === 'lobby'", 15000)
 
 
@@ -101,14 +98,14 @@ def run_home(exe):
     print("\n===== home network, relay unreachable =====", flush=True)
     T = "[home] "
     dead = cp.free_port()
-    h = rs.Harness(cp.free_port(), PIN, ("--relay", "http://127.0.0.1:%d/" % dead))
+    h = rs.Harness(cp.free_port(), ("--relay", "http://127.0.0.1:%d/" % dead))
     a = None
     try:
         link = (h.wait_line("JOIN ") or "JOIN ")[5:].strip()
         check(T + "harness started with a relay address nobody answers", bool(link and h.wait_line("READY", 20)), h.all()[-5:])
         check(T + "the relay line keeps trying in the background", bool(h.wait_line("RELAYLOG no line to the relay", 15)), h.all("RELAYLOG"))
         a = rs.Browser(exe)
-        check(T + "a phone at home joins with the PIN while the relay is down", join(a, link, "Quinn", PIN) and "seat 2" in a.js("__t.text()"), a.js("__t.scr()"))
+        check(T + "a phone at home joins while the relay is down", join(a, link, "Quinn") and "seat 2" in a.js("__t.text()"), a.js("__t.scr()"))
         h.say("fight")
         check(T + "the fight reaches the phone", a.until("__t.scr() === 'turn' || __t.scr() === 'wait'", 15000), a.js("__t.scr()"))
 
@@ -119,7 +116,7 @@ def run_home(exe):
         check(T + "... the dead line was retired, not kept as a second device",
               rs.cp_wait(lambda: bool(h.all("retired: seat 2")) or len(h.all("is seat 2")) >= 3, 5), h.all("seat 2")[-4:])
         a.reload()
-        check(T + "page reloaded: same seat, no PIN asked", on_seat(a, "Seat 2 · Quinn") and a.js("__t.scr()") != "pin", a.js("__t.scr()"))
+        check(T + "page reloaded: same seat, not asked again", on_seat(a, "Seat 2 · Quinn") and a.js("__t.scr()") not in ("name", "pending"), a.js("__t.scr()"))
         check(T + "my turn still works after all that", a.until("__t.scr() === 'turn'", 20000), a.js("__t.text()")[:120])
         check(T + "only one join request ever (every return used the seat token)", joins(h) == 1, h.all("waiting for the host ("))
         check(T + "the relay never answered and nothing broke", not h.all("RELAYLOG connected") and not [l for l in h.all() if "pump error" in l or "event error" in l],
@@ -144,15 +141,15 @@ def run_relay(exe, run_dir):
     port = cp.free_port()
     base = "http://127.0.0.1:%d" % port
     relay = start_relay(run_dir, port)
-    h = rs.Harness(cp.free_port(), PIN, ("--relay", base + "/"))
+    h = rs.Harness(cp.free_port(), ("--relay", base + "/"))
     r = l = None
     try:
         home = (h.wait_line("JOIN ") or "JOIN ")[5:].strip()
         far = (h.wait_line("RELAY ") or "RELAY ")[6:].strip()
         check(T + "the mod opens the relay", bool(h.wait_line("RELAYLOG connected to the relay", 20)), h.all("RELAYLOG"))
         r, l = rs.Browser(exe), rs.Browser(exe)
-        check(T + "phone 1 joins through the relay", join(r, far, "Quinn", PIN) and "seat 2" in r.js("__t.text()"), r.js("__t.scr()"))
-        check(T + "phone 2 joins at home", join(l, home, "Mallory", PIN) and "seat 3" in l.js("__t.text()"), l.js("__t.scr()"))
+        check(T + "phone 1 joins through the relay", join(r, far, "Quinn") and "seat 2" in r.js("__t.text()"), r.js("__t.scr()"))
+        check(T + "phone 2 joins at home", join(l, home, "Mallory") and "seat 3" in l.js("__t.text()"), l.js("__t.scr()"))
         check(T + "the host sees one internet guest and one at this PC", bool(h.all("internet (relay)")), h.all("is seat")[-3:])
 
         h.say("drop")
@@ -161,7 +158,7 @@ def run_relay(exe, run_dir):
         check(T + "relay phone's line dies silently: back on seat 2 through the relay", silent_drop(r, "Seat 2 · Quinn"), r.js("__t.scr()"))
         check(T + "... the hub says so", rs.cp_wait(lambda: any("Quinn, internet (relay)" in x for x in h.all("is seat 2")[1:]), 5), h.all("is seat 2")[-3:])
         r.reload()
-        check(T + "relay phone reloaded: same seat, no PIN", on_seat(r, "Seat 2 · Quinn", 20000) and r.js("__t.scr()") != "pin", r.js("__t.scr()"))
+        check(T + "relay phone reloaded: same seat, not asked again", on_seat(r, "Seat 2 · Quinn", 20000) and r.js("__t.scr()") not in ("name", "pending"), r.js("__t.scr()"))
 
         # The relay goes away in the middle of the game.
         stop_relay(relay)
@@ -175,7 +172,7 @@ def run_relay(exe, run_dir):
         h.say("drop")
         check(T + "relay off: the home phone's cut line still comes back to seat 3", on_seat(l, "Seat 3 · Mallory"), l.js("__t.scr()"))
         l.reload()
-        check(T + "relay off: home phone reloaded, same seat, no PIN", on_seat(l, "Seat 3 · Mallory") and l.js("__t.scr()") != "pin", l.js("__t.scr()"))
+        check(T + "relay off: home phone reloaded, same seat, not asked again", on_seat(l, "Seat 3 · Mallory") and l.js("__t.scr()") not in ("name", "pending"), l.js("__t.scr()"))
 
         relay = start_relay(run_dir, port)
         check(T + "relay back: the mod reconnects by itself", rs.cp_wait(lambda: len(h.all("RELAYLOG connected to the relay")) >= 2, 45), h.all("RELAYLOG")[-3:])

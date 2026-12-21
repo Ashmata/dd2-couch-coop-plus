@@ -57,7 +57,7 @@
   /* The winner: one crisp ring in the player's colour. No glow. */
   .die.win::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid var(--c); pointer-events: none; }
   .rolled { height: 1.5rem; font: 800 1.3rem/1.5rem var(--serif); font-variant-numeric: tabular-nums; color: var(--text); }
-  .win + .rolled { color: var(--c); } .lose + .rolled, .out + .rolled { opacity: .5; }
+  .win + .rolled { color: var(--c); } .lose + .rolled, .out + .rolled { opacity: .85; }
   img.fx { height: 1.35em; width: auto; vertical-align: -.3em; margin: 0 1px; }
   .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .seg button { padding: 8px 4px; min-width: 0; } .seg .on { outline: 2px solid var(--text); }
   .wallet { display: flex; flex-wrap: wrap; gap: 6px 14px; }
@@ -173,8 +173,6 @@
   .mkey i { width: 22px; border-top: 3px solid #8d7b66; } .mkey .k-unknown { border-top-style: dotted; } .mkey .k-rough_patch { border-top: 3px dashed var(--warn); } .mkey .k-hazard { border-top: 3px dotted var(--ember); }
   .mkey .k-combat { border-color: var(--blood); } .mkey .k-gang_combat { border-top: 6px solid var(--blood); } .mkey .k-oblivion_tear { border-top: 3px dashed #b48be0; }
 
-  /* PIN entry */
-  #pin { font: 700 2rem/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .3em; text-align: center; min-height: 68px; padding: 0 4px 0 .3em; }
   #lock { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; } #lock[hidden] { display: none; }
 
   #dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; background: linear-gradient(#1d1510, #100c09); border-top: 1px solid var(--iron); color: var(--dim); font-size: .8rem; padding-bottom: env(safe-area-inset-bottom); }

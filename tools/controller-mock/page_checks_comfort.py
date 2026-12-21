@@ -188,6 +188,9 @@ def run(t):
     check("legend: notes that are the mod's own say so; the phone's own marks (turn glow, suggestion, player colours) are listed as the mod's",
           "Couch Co-op+’s own marks, not the game’s" in sh and cdp.js("__t.q('#legendMarks li').map(x => x.getAttribute('data-legend'))")[:3] == ["acting", "mine", "hp"]
           and cdp.js("__t.q('#legendMarks li[data-legend^=\"seat\"]').length") >= 2, sh)
+    check("legend: the skill marks are explained: mine (thick outline and a tick), a partner's (bar and number on top)",
+          cdp.js("(q => ['picked', 'looking'].every(k => q('#legendMarks li[data-legend=\"' + k + '\"]')))(s => document.querySelector(s) && document.querySelector(s).innerText.length > 20)") is True
+          and "tick" in sh.lower() and "number" in sh.lower(), sh)
     metrics("legend sheet")
     shot("controller-phone-legend.png")
     key("Escape", "Escape", 27)

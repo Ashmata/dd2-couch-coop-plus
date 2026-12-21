@@ -25,7 +25,7 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text); overscroll-behavior: none; }   /* no pull-to-refresh */
-  /* Title, PIN and waiting screens before the game: the logo, an ember glow, no footer. */
+  /* Title and waiting screens before the game: the logo, an ember glow, no footer. */
   .logo { display: block; width: min(100%, 420px, 62vh); height: auto; aspect-ratio: 720 / 426; pointer-events: none; }
   body.title { background: radial-gradient(ellipse 90% 45% at 50% 26%, #5a260d, transparent) no-repeat var(--bg); min-height: 100vh; }
   body.title .msg { padding-top: 3vh; } body.title #dock { display: none; }
@@ -327,7 +327,7 @@
   /* The winner: one crisp ring in the player's colour. No glow. */
   .die.win::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid var(--c); pointer-events: none; }
   .rolled { height: 1.5rem; font: 800 1.3rem/1.5rem var(--serif); font-variant-numeric: tabular-nums; color: var(--text); }
-  .win + .rolled { color: var(--c); } .lose + .rolled, .out + .rolled { opacity: .5; }
+  .win + .rolled { color: var(--c); } .lose + .rolled, .out + .rolled { opacity: .85; }
   img.fx { height: 1.35em; width: auto; vertical-align: -.3em; margin: 0 1px; }
   .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .seg button { padding: 8px 4px; min-width: 0; } .seg .on { outline: 2px solid var(--text); }
   .wallet { display: flex; flex-wrap: wrap; gap: 6px 14px; }
@@ -443,8 +443,6 @@
   .mkey i { width: 22px; border-top: 3px solid #8d7b66; } .mkey .k-unknown { border-top-style: dotted; } .mkey .k-rough_patch { border-top: 3px dashed var(--warn); } .mkey .k-hazard { border-top: 3px dotted var(--ember); }
   .mkey .k-combat { border-color: var(--blood); } .mkey .k-gang_combat { border-top: 6px solid var(--blood); } .mkey .k-oblivion_tear { border-top: 3px dashed #b48be0; }
 
-  /* PIN entry */
-  #pin { font: 700 2rem/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .3em; text-align: center; min-height: 68px; padding: 0 4px 0 .3em; }
   #lock { display: inline-flex; align-items: center; gap: 5px; margin-left: 10px; } #lock[hidden] { display: none; }
 
   #dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; background: linear-gradient(#1d1510, #100c09); border-top: 1px solid var(--iron); color: var(--dim); font-size: .8rem; padding-bottom: env(safe-area-inset-bottom); }
@@ -661,6 +659,9 @@
   #tv:fullscreen .tvbox, .tvbox:fullscreen { width: 100%; height: 100%; } .tvbox:fullscreen .pic { flex: 1; aspect-ratio: auto; }
   .tvbox .stats { margin: 0; padding: 4px 10px 6px; background: #120d0a; color: var(--dim); font: .78rem/1.3 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
   .tvbox .stats[hidden] { display: none; }
+  .tvbox .stats #tvStatsText { display: block; white-space: pre-line; }
+  .tvbox .stats .age { opacity: .8; }
+  .tvbox .stats button { min-height: 36px; margin-left: 6px; padding: 0 12px; font-size: .78rem; }
   /* The watch page grows with the screen (a 4K picture in a 560 px column would be thrown away): as wide as the height
      allows for a 16:9 picture plus the join box below it. object-fit: contain keeps the whole picture, no cropping. */
   main:has(.watchpage) { max-width: max(560px, min(100%, calc((100vh - 260px) * 16 / 9))); }
@@ -672,6 +673,23 @@
   html.calm * { animation: none !important; transition: none !important; }   /* "Less motion" chosen in Settings: as the phone's own setting */
   html.calm .holdbtn.holding .prg { transition: stroke-dashoffset var(--hold-ms) linear !important; }
   html.calm .spin { border-top-color: var(--line); border-style: dashed; }
+  /* ---- which skill: the Shared Screen's look on a small phone (PanelHighlight: a bracket and a numbered badge in the player's colour) ---- */
+  /* Mine (chosen, or the one I am reading): a thick outline in my colour and a tick. The tick needs no colour. */
+  .skill.sel { position: relative; border: 3px solid var(--c, #e0b55a); background: #2d2210; box-shadow: 0 0 0 1px #0008, inset 0 0 0 1px #0008, 0 0 14px color-mix(in srgb, var(--c, #e0b55a) 55%, transparent); }
+  .skill .tick { position: absolute; right: 2px; bottom: 2px; z-index: 2; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: var(--c, #e0b55a); color: #14100c; font: 900 .78rem/1 system-ui, sans-serif; box-shadow: 0 0 0 1.5px #14100c; }
+  /* A partner's (the one they are looking at): a dashed outline in their colour, never a tick. */
+  .skill.follow { border: 2px dashed var(--c, #e0b55a); }
+  /* The bracket bar (angular ends) along the top and the player's number, from the marks everyone sends (pointers-host-pc.js). */
+  .skill[data-pt]::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 7px; background: var(--pc); clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 6px 100%); z-index: 1; }
+  .skill[data-pt]::after { content: attr(data-ptn); position: absolute; left: 3px; top: 8px; z-index: 2; min-width: 17px; height: 17px; padding: 0 3px; box-sizing: border-box; display: grid; place-items: center; border-radius: 4px; background: var(--pc); color: #14100c; font: 900 .72rem/1 system-ui, sans-serif; box-shadow: 0 0 0 1.5px #14100c; }
+  .skill.off[data-pt] { opacity: .75; }
+  .lsw.picked, .lsw.looking { position: relative; } .lsw.picked { border: 3px solid var(--seat1); background: #2d2210; } .lsw.picked::after { content: '\2713'; position: absolute; right: 1px; bottom: 0; font-weight: 900; font-size: .8rem; color: var(--seat1); }
+  .lsw.looking { border: 2px dashed var(--seat2); } .lsw.looking::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 5px; background: var(--seat2); clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 4px 100%); }
+  .lsw.looking::after { content: '2'; position: absolute; left: 2px; top: 6px; min-width: 12px; height: 12px; display: grid; place-items: center; border-radius: 3px; background: var(--seat2); color: #14100c; font: 900 .6rem/1 system-ui, sans-serif; }
+  /* The one-time hold note and the small caption that stays. */
+  .holdhint { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 10px; border: 1px solid #8a6a3c; border-left: 5px solid var(--gold); border-radius: var(--r); background: #1b140d; } .holdhint p { flex: 1; margin: 0; } .holdhint button { min-height: 44px; }
+  .holdcap { margin: 0 0 6px; text-align: center; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; color: var(--dim); }
+
 </style>
 </head>
 <body>
@@ -1720,6 +1738,7 @@ var Dd2Code = (function () {
     } catch (e) { return w; }
   })();
   const K_T = 'dd2ss.t', K_TOKEN = WATCH ? 'dd2ss.wtoken' : 'dd2ss.token', K_NAME = 'dd2ss.name', K_TAB = 'dd2ss.tab', K_K = 'dd2ss.k';
+  const K_AT = K_TOKEN + '.at';                          // the address (AT) the stored device token was given at
   const WAKE_HOLD = 60000;
   const TABS = ['battle', 'map', 'heroes', 'bag', 'pc'], GAME_SCREENS = ['map', 'lobby', 'wait', 'turn', 'heroes', 'bag', 'decision', 'place', 'choose', 'altar', 'shop', 'pc', 'innroom', 'loot', 'screen'];
   const LINGER = 2500, DICE_LINGER = 3500, TUMBLE = 2600, TIE_PAUSE = 1500, HOLD_MS = 800;
@@ -1861,11 +1880,16 @@ var Dd2Code = (function () {
   let hostClaim = '', asHost = false, claimStale = false;
   // A key from the link (#k=) or from a typed code (docs/typed-code.md): stored and used the same way.
   function adoptKey(fresh) {
-    const text = Dd2Sealed.b64uEncode(fresh), old = store(K_K) || store(K_K, undefined, true) || '';
-    if (old !== text) store(K_TOKEN, '');              // a new game session: the old device token means nothing there
+    const text = Dd2Sealed.b64uEncode(fresh);
+    // The address says which game a device token is for, not the key: another key at the same address is the same game
+    // with a new link (the host pressed New Link), so this phone is back in its seat without asking again. At another
+    // address, or when none was noted, start without the token. A token the host does not know asks as a new device.
+    const other = store(K_AT) !== AT;
+    if (other) store(K_TOKEN, '');
     store(K_K, text, true); store(K_K, text); store(K_T, '', true); store(K_T, '');
     linkKey = fresh; mode = 'v3';
     linkKid = Dd2Sealed.keyId(linkKey); linkText = text;
+    return other;
   }
   // ---- typed code (task dd2-62): "#c=K7MP3QXD" from the relay's front page, or typed here on /g/<room>/ or / ----
   // A code is run through Dd2Code.join (CPace) and turns into the normal link key. Every run costs one of the code's
@@ -1922,7 +1946,7 @@ var Dd2Code = (function () {
         render(); return;
       }
       tc.draft = '';
-      try { adoptKey(key); } catch (e) { tc.err = Dd2Code.messages.network; render(); return; }
+      try { if (adoptKey(key)) deviceToken = ''; } catch (e) { tc.err = Dd2Code.messages.network; render(); return; }   // another game: not the token read when this page loaded
       dbg('typed code worked: private link (v3, sealed)');
       render(); connect();
     };
@@ -1968,7 +1992,6 @@ var Dd2Code = (function () {
   let status = '', seat = 0, serverName = '', welcomeNote = '';
   let stopped = null;          // { kind, title, text, btn } after bye / rejected: no automatic reconnect
   let conn = null;             // per socket: { chan (sealed channel, v3 only), hi, sid }. Never reused for another socket
-  let pinValue = '';           // the PIN as typed, kept in memory for this page load only (never stored, never logged)
   let refused = 0, verifyFails = 0, viewTiming = null, renders = 0;
   let wakeLock = null, wakeBusy = false, wakeTimer2 = 0, lastAction = 0;
   let view = null, shown = 'boot';
@@ -1977,8 +2000,6 @@ var Dd2Code = (function () {
     skill: null, skillV: null, passAt: 0, pend: null, banner: '', doneV: null, doneHero: null, announced: null,
     // version 2: tabs, hero sheets, bag
     tab: 'battle', heroSel: null, swap: null, sheet: null, sheetFrom: null, mpend: null, msettle: false, mbanner: '',
-    // version 3: PIN entry
-    pinAsk: false, pinMsg: '', pinTries: null, pinDraft: '',
     // group decisions: dec = { id, d (latest from the host), want, queue, readyWant, roll, endAt }
     dec: null, dpend: null, dbanner: '', proposing: null
   };
@@ -2143,7 +2164,7 @@ var Dd2Code = (function () {
     const seen = WATCH ? 0 : sigSeen();
     if (seen) m.signalSeen = seen;                   // missed pings: the hub resends only newer ones (docs/protocol-addons.md)
     if (conn && conn.chan) {
-      m.peer = conn.sid; if (pinValue) m.pin = pinValue; if (WATCH) m.role = 'watch';
+      m.peer = conn.sid; if (WATCH) m.role = 'watch';
       if (hostClaim && !WATCH) { m.claim = hostClaim; m.device = deviceGuess(); }   // sealed only: the relay never sees it
     }
     return send(m);
@@ -2160,7 +2181,7 @@ var Dd2Code = (function () {
 
   function connect() {
     clearTimeout(retryTimer); retryTimer = 0;
-    if (ws || stopped || mode === 'none' || (!name && !hostClaim && !asHost) || (ui.naming && !everLive) || (ui.pinAsk && !pinValue)) return;
+    if (ws || stopped || mode === 'none' || (!name && !hostClaim && !asHost) || (ui.naming && !everLive)) return;
     attempt++;
     if (attempt < 2) connNote = '';
     let sock;
@@ -2178,7 +2199,7 @@ var Dd2Code = (function () {
     let opened = false;
     clearTimeout(connectTimer);
     connectTimer = setTimeout(() => {
-      if (ws === sock && !live && !ui.pinAsk) { dbg('no answer after ' + CONNECT_LIMIT / 1000 + ' s, trying again'); drop(); scheduleRetry(); render(); }
+      if (ws === sock && !live) { dbg('no answer after ' + CONNECT_LIMIT / 1000 + ' s, trying again'); drop(); scheduleRetry(); render(); }
     }, CONNECT_LIMIT);
     sock.onopen = () => {
       if (ws !== sock) return;
@@ -2217,7 +2238,6 @@ var Dd2Code = (function () {
       else if (c.chan ? !c.hi : !opened) {    // turned away before the host said anything (an old ?t= link: before it even opened)
         if (c.chan && ev.code === 1008) noteRefused(); else if (!opened) probeRefused();
       }
-      if (ui.pinAsk && !pinValue) { render(); return; }   // waiting for the PIN: we connect again when it is entered
       scheduleRetry(); render();
     };
     sock.onerror = () => {}; // onclose always follows and does the work
@@ -2235,14 +2255,7 @@ var Dd2Code = (function () {
     c.hi = true; c.sid = msg.sid; refused = 0; fullSeen = 0; gameFull = false;
     if (store(K_K) !== linkText) { store(K_K, linkText, true); store(K_K, linkText); }   // the link is good (again): keep it
     rememberRoom();
-    dbg('< hi' + (msg.pin === true ? ' (PIN in use)' : ''));
-    if (msg.pin === true && !deviceToken && !pinValue && !hostClaim) {   // the host code stands in for the PIN
-      // Ask for the PIN first and join afterwards. The host drops a connection that has not said hello within 5 s,
-      // so this one is let go; a new one is made when the PIN has been typed.
-      ui.pinAsk = true; ui.pinMsg = ''; ui.pinTries = null;
-      drop(); render();
-      return;
-    }
+    dbg('< hi');
     if (typeof msg.e === 'string') {     // a key only this phone and the host know, from here on
       send({ type: 'key', e: c.chan.offer() });
       if (!c.chan.agree(msg.e)) { verifyFailed('the host sent an unusable key'); return; }
@@ -2364,18 +2377,10 @@ var Dd2Code = (function () {
         hostClaim = '';
         asHost = msg.hostClaim === true || (asHost && status === 'seated');
         if (asHost && status === 'seated' && !name && serverName) { name = serverName; store(K_NAME, name); }
-        if (status === 'pin') {            // a PIN is needed, or the one we sent was wrong; same connection, hello again
-          dbg('< welcome pin');
-          ui.pinAsk = true; ui.pinMsg = welcomeNote; ui.pinTries = typeof msg.triesLeft === 'number' ? Math.max(0, Math.round(msg.triesLeft)) : null;
-          pinValue = ''; ui.pinDraft = ''; view = null;
-          render();
-          break;
-        }
-        ui.pinAsk = false;
         tvLost();                          // screen share: a new socket starts a new watch
         live = true; everLive = true; lastPong = Date.now();
         // Always keep the token from the latest welcome: the host forgets old ones every game launch.
-        if (typeof msg.token === 'string') { deviceToken = msg.token.slice(0, 256); store(K_TOKEN, deviceToken); }
+        if (typeof msg.token === 'string') { deviceToken = msg.token.slice(0, 256); store(K_TOKEN, deviceToken); store(K_AT, AT); }
         dbg('< welcome ' + status + (seat ? ' seat ' + seat : ''));
         // "That device is no longer waiting.": the host's answer found no request any more (this phone had dropped off
         // meanwhile). Nobody said no: say so, and offer to ask again.
@@ -2525,6 +2530,7 @@ var Dd2Code = (function () {
     ui.banner = ''; ui.passAt = 0;
     if (!send(m)) { ui.banner = 'Not connected. Try again in a moment.'; render(); return; }
     const p = ui.pend = { m, v: t.v, sock: ws, resent: false, timer: 0 };
+    holdSeenNow();
     acted();
     armPend(p);
     render();
@@ -2544,7 +2550,10 @@ var Dd2Code = (function () {
       targets: arr(m.targets).map(x => { x = obj(x); return { id: idOrNull(x.id), text: str(x.text, 80), notes: arr(x.notes).map(n => str(n, 60)).filter(Boolean).slice(0, 6), also: arr(x.also).filter(n => idOrNull(n) !== null) }; }) };
     const theirs = !myTurn() && l.hero === fol.hero && l.skill === fol.skill;
     if (theirs) fol.look = l;
-    if (!theirs || ui.off && ui.off.hero === l.hero && ui.off.skill === l.skill) ui.look = l;   // what I am reading myself stays
+    // Reading is local: while I read a card, only the answer for that very card may change it. A partner's answer (even a late
+    // one for a skill they have moved off) never replaces what I am reading.
+    const reading = !!ui.off && ui.off.hero === l.hero && ui.off.skill === l.skill;
+    if (reading || !ui.off && !theirs) ui.look = l;
     render();
   }
   // What a hero brings to the fight: the equipped skills, then the combat item. The game uses the item's own id for its move.
@@ -2575,7 +2584,7 @@ var Dd2Code = (function () {
         [x.text].concat(x.notes, x.also.length ? ['also reaches ' + [...new Set(x.also)].map(named).join(', ')] : []).filter(Boolean).join(' \u00b7 ')))) : null];
   }
   // ---------- Auto-Focus: in a fight the screen follows the hero whose turn it is, and what their player points at ----------
-  const K_FOCUS = 'dd2ss.focus', fol = { hero: null, v: null, skills: [], skill: '', target: null, look: null, at: null };
+  const K_FOCUS = 'dd2ss.focus', fol = { hero: null, v: null, skills: [], skill: '', target: null, look: null, at: null, by: 0 };
   let autoFocus = store(K_FOCUS) !== '0', picked = '';   // picked: the skill selected on the Shared Screen
   // Works out what to follow. True = something changed. Once the order is given, what was picked stays until the next turn.
   function followTurn() {
@@ -2593,9 +2602,12 @@ var Dd2Code = (function () {
       const own = seatInfo(t.owner), by = own && own.takeover ? 1 : t.owner, m = marks.find(x => x.seat === by), at = m ? m.name : '';
       const has = id => !!id && (t.skills.some(s => s.id === id) || heroMoves(hero).some(s => s.id === id));
       const pointing = at.indexOf('skill:') === 0 && has(at.slice(6)) ? at.slice(6) : '', skill = pointing || (has(picked) ? picked : '');
+      fol.by = by;
       if (skill !== fol.skill) {
         fol.skill = skill; fol.target = fol.look = null;
-        if (!myTurn()) { if (ui.off && ui.off.hero === hero.id) ui.off = null; if (skill) send({ type: 'look', skill, hero: hero.id }); }
+        // A partner's highlight only moves the marker and the followed card: a card I tapped to read stays until I close it
+        // (tap it again) or the turn moves on (above).
+        if (!myTurn() && skill) send({ type: 'look', skill, hero: hero.id });
       }
       const s = t.skills.find(x => x.id === skill), aim = at.indexOf('unit:') === 0 ? +at.slice(5) : null;
       if (s && aim !== null && s.targets.indexOf(aim) >= 0) fol.target = aim;
@@ -2626,11 +2638,16 @@ var Dd2Code = (function () {
     else tiles = all.map(s => {
       const i = can.indexOf(s), grey = can.length > 0 && i < 0 || me && !s.targets.length, read = ui.off && ui.off.hero === u.id && ui.off.skill === s.id;
       // One skill is picked out: mine (or the one I read). A partner's pick I follow stays marked, but lighter, while I read another.
+      // Two markers, as on the Shared Screen (PanelHighlight: a bracket and a numbered badge in the player's colour):
+      //  - MINE (the skill I chose or am reading): a thick outline in my colour and a tick. The tick is the cue that needs no colour.
+      //  - A PARTNER'S (the skill they are looking at): the bracket bar and their number on a badge at the top (pointers-host-pc.js,
+      //    drawMarks), plus a dashed outline in their colour. Never a tick, so the two cannot be mistaken for each other.
       const mineRead = !!ui.off && ui.off.hero === u.id, followed = !me && acting && fol.skill === s.id;
-      const on = me ? sk === s || read : read || followed && !mineRead, pic = icon('s' + s.id, s.icon, 'sk', '');
-      const kids = [pic, h('span', { class: 'nm' }, s.name), s.kind && s.kind !== 'skill' ? h('span', { class: 'tag' }, s.kind) : null];
-      if (!me || i < 0) return btn({ disabled: me && lock, class: 'skill' + (grey ? ' off' : '') + (on ? ' sel' : followed ? ' follow' : ''), 'data-off': s.id, 'data-k': 'x' + s.id, 'aria-label': s.name + (grey ? ': cannot be used now. Tap to see why' : ': tap to read'), click: () => lookOff(u.id, s.id) }, kids);
-      const b = btn({ class: 'skill' + (on ? ' sel' : '') + (grey ? ' off' : ''), 'data-skill': s.id, 'data-k': 's' + s.id, 'aria-pressed': sk === s ? 'true' : 'false', disabled: lock }, kids, i < 9 && !sk && h('span', { class: 'kh', 'aria-hidden': 'true' }, i + 1));
+      const mineOn = me ? sk === s || read : read, pic = icon('s' + s.id, s.icon, 'sk', '');
+      const mark = mineOn ? ' sel ' + seatCls(view.you.seat) : followed ? ' follow ' + seatCls(fol.by || view.turn.owner || 1) : '';
+      const kids = [pic, h('span', { class: 'nm' }, s.name), s.kind && s.kind !== 'skill' ? h('span', { class: 'tag' }, s.kind) : null, mineOn ? h('span', { class: 'tick', 'aria-hidden': 'true' }, '\u2713') : null];
+      if (!me || i < 0) return btn({ disabled: me && lock, class: 'skill' + (grey ? ' off' : '') + mark, 'data-off': s.id, 'data-k': 'x' + s.id, 'aria-label': s.name + (grey ? ': cannot be used now. Tap to see why' : ': tap to read') + (mineOn ? '. You are reading this' : followed ? '. ' + seatName(fol.by || view.turn.owner) + ' is looking at this' : ''), click: () => lookOff(u.id, s.id) }, kids);
+      const b = btn({ class: 'skill' + mark + (grey ? ' off' : ''), 'data-skill': s.id, 'data-k': 's' + s.id, 'aria-pressed': sk === s ? 'true' : 'false', disabled: lock }, kids, i < 9 && !sk && h('span', { class: 'kh', 'aria-hidden': 'true' }, i + 1));
       if (!s.targets.length) { b.addEventListener('click', () => lookOff(t.actor, s.id)); return b; }
       const onSelf = s.targets.length === 1 && s.targets[0] === t.actor;   // nothing to aim at: holding the skill itself uses it
       return tapHold(b, () => { if (ui.skill === s.id) changeSkill(); else pickSkill(s.id); }, () => { if (onSelf) act('skill', s.id, t.actor); else pickSkill(s.id); }, () => false);
@@ -2658,12 +2675,23 @@ var Dd2Code = (function () {
   const infoBox = h('div', { id: 'info' });
   let infoKey = '', infoTop = 0;
   infoBox.addEventListener('scroll', () => { if (infoBox.isConnected) infoTop = infoBox.scrollTop; });
+  // New players do not know that a skill needs a hold: on the first turn a short note says so (until "Got it" or the first order
+  // given), after that a small "Hold to choose" line stays. Remembered for this page load and, like the install hint, on this device.
+  const K_HOLDHINT = 'dd2ss.holdhint';
+  let holdSeen = store(K_HOLDHINT) === '1';
+  function holdSeenNow() { if (holdSeen) return; holdSeen = true; store(K_HOLDHINT, '1'); }
+  function holdLead(move) {
+    if (!myTurn() || move || ui.off || ui.unit != null || !view.turn.skills.some(s => s.targets.length)) return null;
+    return holdSeen ? h('p', { class: 'holdcap', id: 'holdcap' }, 'Hold to choose')
+      : h('div', { class: 'holdhint', id: 'holdhint', role: 'status' }, h('p', null, 'Press and hold a skill to choose it. A tap only shows what it does.'),
+        btn({ id: 'holdok', 'data-k': 'holdok', click: () => { holdSeenNow(); render(); } }, 'Got it'));
+  }
   function infoFrame(move) {
     const u = subject(), body = (ui.off ? offCard() : null) || ui.unit == null && (move || (myTurn() ? null : followCard())) || unitCard(u), n = Array.isArray(body) ? body : [body];
     const key = ui.off ? 'o' + ui.off.hero + ui.off.skill : ui.unit == null && move ? 'm' + ui.skill : n[0].id + (n[0].id === 'focusabout' ? fol.skill : u ? u.id : '');
     if (key !== infoKey) { infoKey = key; infoTop = 0; }
     infoBox.replaceChildren(...[ui.banner && myTurn() ? h('div', { class: 'banner', id: 'banner', role: 'alert' }, h('p', null, ui.banner), btn({ id: 'dismiss', 'data-k': 'dismiss', click: () => { ui.banner = ''; render(); } }, 'OK')) : null,
-      ui.dbanner ? dBanner() : null, view.heroes.some(x => x.owner === view.you.seat) ? null : h('p', { class: 'dim' }, 'No heroes are assigned to you yet.'), n].flat(4).filter(Boolean));
+      ui.dbanner ? dBanner() : null, holdLead(move), view.heroes.some(x => x.owner === view.you.seat) ? null : h('p', { class: 'dim' }, 'No heroes are assigned to you yet.'), n].flat(4).filter(Boolean));
     return infoBox;
   }
   function fightScreen(head, legal, sk, move, lock) {
@@ -2715,40 +2743,6 @@ var Dd2Code = (function () {
         Promise.resolve(lock.release()).catch(() => {});
       }
     } catch (e) { wakeBusy = false; }
-  }
-
-  function submitPin(digits) {
-    if (pinValue || !/^\d{6}$/.test(digits)) return;
-    pinValue = digits; ui.pinDraft = ''; ui.pinMsg = ''; ui.pinTries = null;
-    if (ws && ws.readyState === 1 && conn && (conn.hi || !conn.chan)) sendHello();   // same connection when there is one
-    else { attempt = 0; connect(); }
-    render();
-  }
-  function pinScreen() {
-    const busy = !!pinValue;
-    const input = h('input', { id: 'pin', 'data-k': 'pin', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'one-time-code',
-      maxlength: 16, 'aria-label': '6-digit PIN', placeholder: '••••••', disabled: busy });
-    input.value = busy ? pinValue : ui.pinDraft;
-    const go = btn({ class: 'primary', id: 'pinGo', type: 'submit', disabled: busy || ui.pinDraft.length !== 6 }, busy ? 'Checking…' : 'Join');
-    // Typing, pasting ("123 456") and the phone's one-time-code suggestion all end up here.
-    input.addEventListener('input', () => {
-      const d = input.value.replace(/\D/g, '').slice(0, 6);
-      if (input.value !== d) input.value = d;
-      ui.pinDraft = d;
-      go.disabled = d.length !== 6;
-      if (d.length === 6) submitPin(d);
-    });
-    const form = h('form', { novalidate: true }, input, go);
-    form.addEventListener('submit', e => { e.preventDefault(); submitPin(ui.pinDraft); });
-    // The host's sentence usually says how many tries are left; add the number only when it does not.
-    const says = /tr(y|ies) left/i.test(ui.pinMsg);
-    const note = [ui.pinMsg, ui.pinTries !== null && !says ? ui.pinTries + (ui.pinTries === 1 ? ' try left.' : ' tries left.') : ''].filter(Boolean).join(' ');
-    return h('div', { class: 'msg' }, everLive ? null : logo, h('h1', null, 'Enter the PIN'),
-      h('p', null, 'The host can see the PIN on their screen.'),
-      note ? h('p', { class: 'why', id: 'pinMsg', role: 'alert' }, note) : null,
-      form,
-      lnaMay() && !(busy && !live && attempt > 1) ? h('p', { class: lnaDenied ? 'why' : 'dim', id: 'lnaTip' }, lnaDenied ? LNA_BLOCKED : LNA_TIP) : null,
-      busy && !live && attempt > 1 ? h('p', { class: netNote() === LNA_BLOCKED || netNote() === LAN_LOST ? 'why' : 'dim' }, netNote()) : null);
   }
 
   function saveName(value) {
@@ -4128,6 +4122,8 @@ var Dd2Code = (function () {
         const cls = (air ? 'air' : !roll ? 'lying' : out ? 'out' : '') + (done ? (n === winner ? ' win' : ' lose') : '');
         return h('div', { class: 'dieslot' },
           dieEl(n, air || !roll ? '?' : roll.value, cls, roll ? { key: diceKey(d.id, i, n, roll.value), value: roll.value, t0: air ? t0 : null } : { lying: d.id + '|' + n }, rad),
+          // The number as plain text under the die, always readable (never dimmed away): a safety net, so that however a browser
+          // draws the die, the rolled number is never in doubt (play test 2026-12-11).
           h('span', { class: 'rolled' }, air || !roll ? '' : roll.value),
           seatPill(n, done && n === winner ? '★' : ''));
       }),
@@ -4172,7 +4168,7 @@ var Dd2Code = (function () {
   // The end of an Inn visit, on the Inn's own page: where next, what is still open, and one circle for everyone.
   function setOutBox(p, busy) {
     const me = view.you.seat, on = p.resting.indexOf(me) >= 0, wait = p.awake.filter(x => x !== me).map(n => waitName(n)), ready = p.resting.filter(x => x !== me).map(seatName);
-    const mineIs = (p.wishes.find(q => q.seat === me) || { option: null }).option, pick = p.where.length > 0 && !p.wishes.length, unpaid = inn.d ? inn.d.offers.reduce((a, o) => a + o.n, 0) : 0;
+    const mineIs = (p.wishes.find(q => q.seat === me) || { option: null }).option, pick = p.where.length > 0 && mineIs === null, unpaid = inn.d ? inn.d.offers.reduce((a, o) => a + o.n, 0) : 0;
     const open = (unpaid ? [unpaid + (unpaid === 1 ? ' thing in the cart is' : ' things in the cart are') + ' not paid for.'] : []).concat(inn.d ? p.lines : []);
     return h('div', { id: 'setout' },
       p.where.length ? [h('h2', null, 'Where to next?'), h('div', { class: 'opts', id: 'where' }, p.where.map((o, i) => btn({ class: 'opt' + (o.id === mineIs ? ' mine ' + seatCls(me) : ''), 'data-where': o.id, 'data-k': 'wh' + o.id, 'aria-pressed': o.id === mineIs ? 'true' : 'false', disabled: busy, click: () => { if (o.id !== mineIs) propose('where:' + o.id); } },
@@ -4343,7 +4339,7 @@ var Dd2Code = (function () {
   const MARK = { unit: ['target', 'order', 'unit'], skill: ['skill', 'off'], opt: ['opt', 'face'], hero: ['pickhero'], sale: ['sale', 'wish'], master: ['master'], offer: ['offer'], area: ['area'], stop: ['stop'] };
   let marks = [], pointed = '';
   function drawMarks() {
-    el.screen.querySelectorAll('[data-rings]').forEach(n => { n.style.boxShadow = ''; n.removeAttribute('data-rings'); });
+    el.screen.querySelectorAll('[data-rings]').forEach(n => { n.style.boxShadow = ''; n.removeAttribute('data-rings'); n.removeAttribute('data-pt'); n.removeAttribute('data-ptn'); n.style.removeProperty('--pc'); });
     if (GAME_SCREENS.indexOf(shown) < 0) return;
     const by = {};
     marks.forEach(m => { (by[m.name] = by[m.name] || []).push(m.seat); });
@@ -4354,6 +4350,8 @@ var Dd2Code = (function () {
         const col = s => 'var(--seat' + (((s - 1) % 8) + 1) + ')';
         n.style.boxShadow = seats.map((s, i) => 'inset 0 ' + (i + 1) * 3 + 'px 0 ' + col(s)).concat('inset 0 26px 22px -16px ' + col(seats[0]), '0 -4px 12px -6px ' + col(seats[0])).join(', ');
         n.setAttribute('data-rings', seats.join(' '));
+        // A skill's tile also gets the Shared Screen's numbered badge (a number needs no colour): the first player's number, in their colour.
+        if (name.slice(0, at) === 'skill' && n.classList.contains('skill')) { n.setAttribute('data-pt', seats.join(' ')); n.setAttribute('data-ptn', seats[0] + (seats.length > 1 ? '+' : '')); n.style.setProperty('--pc', col(seats[0])); }
       }));
     });
   }
@@ -4880,10 +4878,9 @@ var Dd2Code = (function () {
     if (mode === 'none') return ['nocode', msgScreen(badLink ? 'This link is incomplete' : 'No access code', 'Open the full link from the host (or scan the code on their screen).')];
     if (ui.naming || !name && !asHost && !hostClaim) return ['name', nameScreen()];
     if (stopped) return [stopped.kind, msgScreen(stopped.title, stopped.text, { btn: stopped.btn, click: connectAgain })];
-    if (ui.pinAsk) return ['pin', pinScreen()];
     if (!live && gameFull) return ['full', msgScreen('The game is full right now.', 'Try again in a moment.', { btn: 'Try again', click: connectAgain })];
     if (!live) { const note = netNote(), lost = note === LAN_LOST; return [everLive ? 'reconnecting' : 'connecting', msgScreen(attempt >= 5 || lost || note === LNA_BLOCKED ? 'Can\'t reach the game' : everLive ? 'Reconnecting…' : 'Connecting…', lost ? LAN_ASK : note, { spin: true, bad: lost ? 'lanLost' : note === LNA_BLOCKED })]; }
-    if (status === 'pending' && asHost) return ['pending', msgScreen('Confirm on the PC', 'Press \u201CYes, That\u2019s Me\u201D at the top of the F8 panel. No PIN needed: this phone becomes your controller.', { spin: true })];
+    if (status === 'pending' && asHost) return ['pending', msgScreen('Confirm on the PC', 'Press \u201CYes, That\u2019s Me\u201D at the top of the F8 panel. This phone then becomes your controller.', { spin: true })];
     if (status === 'pending') return ['pending', msgScreen(WATCH ? 'Waiting for the host to let ' + (serverName || name) + ' watch…' : 'Waiting for the host to let ' + (serverName || name) + ' in…', claimStale ? welcomeNote : '', { spin: true })];
     if (WATCH) return status === 'watch' ? ['watch', watchScreen()] : ['waiting', msgScreen('You are in', 'Waiting for the host…', { spin: true })];
     if (status !== 'seated' || !view) return ['waiting', msgScreen('You are in', 'Waiting for the game…', { spin: true })];
@@ -4905,7 +4902,7 @@ var Dd2Code = (function () {
   function foot() {
     const s = stopped ? 'down' : live ? 'live' : (attempt >= 4 ? 'down' : 'wait');
     el.dot.setAttribute('data-s', s);
-    el.conn.textContent = stopped ? 'Closed' : ui.pinAsk ? 'Not joined yet' : live ? 'Live' + (rtt !== null ? ' ' + rtt + ' ms' : '') : mode !== 'none' && name ? 'Offline' : 'Not connected';
+    el.conn.textContent = stopped ? 'Closed' : live ? 'Live' + (rtt !== null ? ' ' + rtt + ' ms' : '') : mode !== 'none' && name ? 'Offline' : 'Not connected';
     const n = (view && view.you.name) || serverName || name, st = (view && view.you.seat) || seat;
     el.who.textContent = n || (st ? 'Seat ' + st : '');
     el.who.title = st ? 'Seat ' + st : '';
@@ -4916,7 +4913,7 @@ var Dd2Code = (function () {
     $('reactBtn').hidden = !live || status !== 'seated' || !view;
     legendFoot();
     tvFoot();
-    el.rename.hidden = !name || mode === 'none' || shown === 'name' || shown === 'pin';
+    el.rename.hidden = !name || mode === 'none' || shown === 'name';
     appFoot();
   }
 
@@ -4939,7 +4936,10 @@ var Dd2Code = (function () {
     if (inn.d && inn.d.place !== 'inn') return ['shop', 'battle', true];
     if (view.hostScreen === 'drive') return ['host drive' + (mayPc() ? '' : ' no'), mayPc() ? 'pc' : 'battle', false];   // the main menu
     if (view.hostScreen && p !== 'inn') return ['host ' + view.hostScreen, view.hostScreen, false];
-    return ['place ' + p + (p === 'road' && mayPc() ? ' drive' : ''), p === 'road' ? (mayPc() ? 'pc' : 'map') : 'battle', false];   // whoever may drive gets the reins
+    // Whoever may drive gets the reins. After a fight on the road the coach is still parked at that stop ('node' until
+    // it moves on), and only driving leaves it, so a stop with nothing to decide hands out the reins too.
+    const drive = (p === 'road' || p === 'node') && mayPc();
+    return ['place ' + p + (drive ? ' drive' : ''), drive ? 'pc' : p === 'road' ? 'map' : 'battle', false];
   }
   function autoTab() {
     if (!view || status !== 'seated' || !live) return;
@@ -5001,7 +5001,6 @@ var Dd2Code = (function () {
       const b = $('ready');
       try { if (b && !b.disabled && (!document.activeElement || document.activeElement === document.body)) b.focus({ preventScroll: true }); } catch (e) {}
     }
-    if (kind === 'pin') { const i = $('pin'); try { if (i && !i.disabled && document.activeElement !== i) i.focus(); } catch (e) {} }
     foot();
     syncWake();
     return true;
@@ -5164,6 +5163,8 @@ var Dd2Code = (function () {
       row(sw('acting'), 'Gold glow', '', 'Whose turn it is now.', 'acting', 1),
       row(sw('mine', 'Aa'), 'Teal name', '', 'One of your heroes.', 'mine', 1),
       row(sw('hp'), 'Bar and dots', '', 'The bar is health; the dots under a hero are stress, out of 10.', 'hp', 1),
+      row(sw('picked'), 'Thick outline and a tick', '', 'The skill you chose or are reading, in your colour. The tick shows it without colour.', 'picked', 1),
+      row(sw('looking'), 'Bar and number on top', '', 'A skill another player is looking at: their number and colour on the top bar, like their bracket on the Shared Screen. It never changes what you are reading.', 'looking', 1),
       row(sw('grey'), 'Grey skill', '', 'Cannot be used now. Tap it to see why.', 'grey', 1),
       row(sw('next'), 'Dashed teal edge', '', 'Your hero acts next (turn order).', 'next', 1),
       row(sw('sugg'), 'Dashed gold edge', '', 'What another player suggested.', 'sugg', 1),
@@ -5367,9 +5368,14 @@ var Dd2Code = (function () {
   const tvPip = tvPipOk ? btn({ id: 'tvPip', class: 'tvwide', click: () => tvPictureInPicture() }, 'Pop out') : null;
   const tvStopBtn = btn({ id: 'tvStop', click: () => tvStop() }, 'Stop');
   // Watch page only: a small line with what really arrives (resolution, frame rate, bitrate), on and off, remembered.
-  const tvStatsLine = h('p', { class: 'stats', id: 'tvStats', 'aria-live': 'off' });
+  // The readout is plain lines (what arrives, loss/jitter/delay, the browser), refreshed every 10 s with "updated N s ago",
+  // and a Copy button puts the same text on the clipboard for a bug report. Nothing in it names an address or a key.
+  const tvStatsText = h('span', { id: 'tvStatsText' });
+  const tvStatsAge = h('span', { id: 'tvStatsAge', class: 'age' });
+  const tvStatsCopy = btn({ id: 'tvStatsCopy', click: () => tvStatsCopyNow() }, 'Copy');
+  const tvStatsLine = h('p', { class: 'stats', id: 'tvStats', 'aria-live': 'off' }, tvStatsText, tvStatsAge, tvStatsCopy);
   const tvStatsBtn = WATCH ? btn({ id: 'tvStatsBtn', 'aria-pressed': tv.stats ? 'true' : 'false', click: () => {
-    tv.stats = !tv.stats; tvKeep(); tvStatsBtn.setAttribute('aria-pressed', tv.stats ? 'true' : 'false'); tvStatsLine.hidden = !tv.stats; tvStatsTick(); } }, 'Stats') : null;
+    tv.stats = !tv.stats; tvKeep(); tvStatsBtn.setAttribute('aria-pressed', tv.stats ? 'true' : 'false'); tvStatsLine.hidden = !tv.stats; tvStatsStart(); } }, 'Stats') : null;
   tvStatsLine.hidden = !tv.stats;
   const tvBox = h('div', { class: 'tvbox', id: 'tvbox' }, h('div', { class: 'pic' }, tvVideo, tvTap, tvAgain, tvSay),
     h('div', { class: 'ctl' }, WATCH ? null : tvSize, WATCH ? null : tvSide, tvFull, tvPip, tvMute, tvVol, tvStatsBtn, WATCH ? null : tvStopBtn), WATCH ? tvStatsLine : null);
@@ -5416,7 +5422,13 @@ var Dd2Code = (function () {
     tvMute.setAttribute('aria-pressed', tv.muted ? 'true' : 'false');
     tvTap.hidden = !tv.needTap || !tv.playing;
     tvAgain.hidden = !(WATCH && tv.held && tv.share.on);
+    // The Full screen button says what a press does now (also after Esc or the browser leaves full screen by itself).
+    const fs = tvIsFull(), fsWords = fs ? 'Exit full screen' : 'Full screen';
+    if (tvFull.textContent !== fsWords) tvFull.textContent = fsWords;
+    tvFull.setAttribute('aria-label', fsWords);
   }
+  // Esc, the browser's own exit and our own button all end up here (Safari's older name too).
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => tvApply()));
   function tvSet(text, bad) { tv.say = text || ''; tv.bad = !!bad; tvSay.textContent = tv.say; tvSay.className = 'say' + (tv.bad ? ' bad' : ''); }
   // Plays with sound where the browser allows it; otherwise muted, with "Tap for sound" on the picture.
   function tvPlay() {
@@ -5450,7 +5462,7 @@ var Dd2Code = (function () {
   function tvClose() {
     clearTimeout(tv.timer); tv.timer = 0;
     if (tv.pc) { try { tv.pc.close(); } catch (e) {} }
-    tv.pc = null; tv.w = 0; tv.playing = false; tv.asked = false;
+    tv.pc = null; tv.w = 0; tv.playing = false; tv.asked = false; tvPrev = null;
     tvVideo.srcObject = null;
     tvApply();
   }
@@ -5524,7 +5536,7 @@ var Dd2Code = (function () {
       pc.onconnectionstatechange = () => {
         if (tv.pc !== pc) return;
         const st = pc.connectionState;
-        if (st === 'connected') { clearTimeout(tv.timer); tvSet(''); dbg('screen share: video connected'); tvSent = null; tvView(true); }
+        if (st === 'connected') { clearTimeout(tv.timer); tvSet(''); dbg('screen share: video connected'); tvSent = null; tvView(true); if (WATCH && tv.stats) tvStatsStart(); }
         else if (st === 'failed') tvBlocked();
       };
       clearTimeout(tv.timer);
@@ -5620,10 +5632,16 @@ var Dd2Code = (function () {
     // ms: this side's share of the delay (jitter buffer + decoding), so the host's page can show the whole delay.
     const ms = tv.lat ? Math.min(60000, Math.round(tv.lat.buf + tv.lat.dec)) : -1;
     if (s && s.show !== 0 && Math.abs(vw - s.vw) <= s.vw * 0.08 && Math.abs(vh - s.vh) <= s.vh * 0.08 &&
-      (ms < 0 || (Math.abs(ms - s.ms) < 15 && Date.now() - s.at < 10000))) return;
+      (ms < 0 || (Math.abs(ms - s.ms) < 15 && Math.abs((tv.lat ? tv.lat.fps : -1) - (s.fps == null ? -1 : s.fps)) < 4 && Date.now() - s.at < 10000))) return;
     const m = { type: 'rtc', w: tv.w, kind: 'view', vw: Math.min(8192, vw), vh: Math.min(8192, vh), show: 1 };
     if (ms >= 0) m.ms = ms;
-    if (send(m) !== false) tvSent = { w: tv.w, vw, vh, ms, at: Date.now(), show: 1 };
+    if (tv.lat) {        // what this browser decodes, for the host's game log (the hub checks and forwards each field)
+      m.fps = Math.max(0, Math.min(1000, tv.lat.fps)); m.drop = Math.min(1000000, tv.lat.drop); m.ua = tvBrowser; m.mob = tvMobile ? 1 : 0;
+      if (tv.lat.dec_) m.dec = tv.lat.dec_;
+      if (tv.lat.dhw >= 0) m.dhw = tv.lat.dhw;
+      if (tv.lat.dimpl) m.dimpl = tv.lat.dimpl;
+    }
+    if (send(m) !== false) tvSent = { w: tv.w, vw, vh, ms, at: Date.now(), show: 1, fps: tv.lat ? tv.lat.fps : -1 };
   }
   document.addEventListener('visibilitychange', () => tvView(true));
   // Every 2 s while watching: the delay this side adds (jitter buffer and decoding, per frame, over the last 2 s).
@@ -5633,38 +5651,95 @@ var Dd2Code = (function () {
     if (!pc || pc.connectionState !== 'connected') { tvLatPrev = null; tv.lat = null; return; }
     let r; try { r = await pc.getStats(); } catch (e) { return; }
     let inb = null, pair = null, tr = null;
-    r.forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'video') inb = x; else if (x.type === 'transport') tr = x; });
+    const codecs = new Map();
+    r.forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'video') inb = x; else if (x.type === 'transport') tr = x; else if (x.type === 'codec') codecs.set(x.id, x); });
     if (tr && tr.selectedCandidatePairId) pair = r.get(tr.selectedCandidatePairId);
     if (!inb) return;
-    const now = { buf: inb.jitterBufferDelay || 0, out: inb.jitterBufferEmittedCount || 0, dec: inb.totalDecodeTime || 0, n: inb.framesDecoded || 0 };
+    // Firefox lacks some of Chrome's counters (jitterBufferEmittedCount, totalDecodeTime on older versions): fall back to frames decoded
+    // for the divisor and report no decode time rather than nothing at all (then the host never saw this side's delay).
+    const now = { t: performance.now(), buf: inb.jitterBufferDelay || 0, out: typeof inb.jitterBufferEmittedCount === 'number' ? inb.jitterBufferEmittedCount : (inb.framesDecoded || 0),
+      dec: inb.totalDecodeTime || 0, n: inb.framesDecoded || 0, drop: inb.framesDropped || 0 };
     const p = tvLatPrev; tvLatPrev = now;
     if (!p || now.out <= p.out || now.n <= p.n) return;
+    const c = inb.codecId && codecs.get(inb.codecId), mime = c ? String(c.mimeType || '').toLowerCase().replace('video/', '') : '';
     tv.lat = { buf: 1000 * (now.buf - p.buf) / (now.out - p.out), dec: 1000 * (now.dec - p.dec) / (now.n - p.n),
-      rtt: pair && typeof pair.currentRoundTripTime === 'number' ? pair.currentRoundTripTime * 1000 : 0 };
+      rtt: pair && typeof pair.currentRoundTripTime === 'number' ? pair.currentRoundTripTime * 1000 : 0,
+      // For the host's game log, through the same message: decoded frames a second, frames dropped since last time, the codec and
+      // whether the decoder is hardware (Chrome and Safari tell; Firefox does not: then the field is left out).
+      fps: Math.round(1000 * (now.n - p.n) / (now.t - p.t)), drop: Math.max(0, now.drop - p.drop),
+      dec_: ['h264', 'vp8', 'vp9', 'av1', 'h265'].includes(mime) ? mime : '', dhw: inb.powerEfficientDecoder === true ? 1 : inb.powerEfficientDecoder === false ? 0 : -1,
+      dimpl: typeof inb.decoderImplementation === 'string' ? inb.decoderImplementation.replace(/[^A-Za-z0-9._ \-]/g, '').slice(0, 32) : '' };
     tvView(true);
   }, 2000);
+  // The browser family (never the full user-agent text) for the host's log and the Stats readout.
+  const tvBrowser = (() => {
+    const u = navigator.userAgent || '';
+    return /Edg(e|A|iOS)?\//.test(u) ? 'edge' : /Firefox\/|FxiOS\//.test(u) ? 'firefox' : /Chrome\/|CriOS\//.test(u) ? 'chrome' : /Safari\//.test(u) ? 'safari' : 'other';
+  })();
+  const tvMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || '');
   try { new ResizeObserver(() => tvView()).observe(tvVideo); } catch (e) { window.addEventListener('resize', () => tvView()); }
   document.addEventListener('fullscreenchange', () => tvView());
-  // The watch page's "Stats" line: what really arrives (resolution, frame rate, bitrate, codec), once a second.
-  let tvPrev = null;
-  async function tvStatsTick() {
-    if (!tv.stats || !tv.pc) { tvStatsLine.textContent = tv.stats ? 'Stats: no picture yet.' : ''; tvPrev = null; return; }
-    let r; try { r = await tv.pc.getStats(); } catch (e) { return; }
-    let inb = null; const codecs = new Map();
-    r.forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'video') inb = x; else if (x.type === 'codec') codecs.set(x.id, x); });
-    if (!inb) { tvStatsLine.textContent = 'Stats: waiting for the picture…'; return; }
-    const now = performance.now();
-    const kbps = tvPrev && now > tvPrev.t ? Math.max(0, (inb.bytesReceived - tvPrev.b) * 8 / (now - tvPrev.t)) : 0;
-    const lost = tvPrev ? Math.max(0, (inb.framesDropped || 0) - tvPrev.d) : 0;
-    tvPrev = { t: now, b: inb.bytesReceived || 0, d: inb.framesDropped || 0 };
-    const c = inb.codecId && codecs.get(inb.codecId), dpr = window.devicePixelRatio || 1;
-    tvStatsLine.textContent = (inb.frameWidth ? inb.frameWidth + '×' + inb.frameHeight : '…') + ' · ' + Math.round(inb.framesPerSecond || 0) + ' fps · ' +
-      (kbps / 1000).toFixed(kbps < 1000 ? 2 : 1) + ' Mbit/s' + (c ? ' · ' + String(c.mimeType).replace('video/', '') : '') +
-      (inb.powerEfficientDecoder === true ? ' (hardware)' : inb.powerEfficientDecoder === false ? ' (software)' : '') +
-      (lost ? ' · ' + lost + ' frames dropped' : '') +
-      (tv.lat ? ' · delay here ' + Math.round(tv.lat.rtt / 2 + tv.lat.buf + tv.lat.dec) + ' ms (network ' + Math.round(tv.lat.rtt / 2) + ', buffer ' + Math.round(tv.lat.buf) + ', decode ' + Math.round(tv.lat.dec) + ')' : '') + ' · shown at ' + Math.round(tvVideo.clientWidth * dpr) + '×' + Math.round(tvVideo.clientHeight * dpr);
+  // The watch page's Stats readout: what really arrives (picture, codec and decoder, rate, loss, jitter, round trip, delay), the
+  // browser family. Taken every 10 s (a baseline first, the first figures 2 s later), with "updated N s ago" and a Copy button.
+  // Light on purpose: one getStats, no timers while Stats is off. Rates are over the time since the last reading.
+  const TV_STATS_MS = 10000;
+  let tvPrev = null, tvStatsTimer = 0, tvStatsAt = 0, tvStatsPlain = '';
+  function tvStatsStart() {
+    clearTimeout(tvStatsTimer); tvStatsTimer = 0; tvPrev = null; tvStatsAt = 0;
+    tvStatsAgeDraw();
+    if (!tv.stats) { tvStatsText.textContent = ''; tvStatsPlain = ''; return; }
+    tvStatsTick();
   }
-  setInterval(() => { if (tv.stats) tvStatsTick(); }, 1000);
+  function tvStatsLater(ms) { clearTimeout(tvStatsTimer); tvStatsTimer = tv.stats ? setTimeout(() => tvStatsTick(), ms) : 0; }
+  const tvFmt = (v, d) => typeof v === 'number' && isFinite(v) ? v.toFixed(d) : '?';
+  async function tvStatsTick() {
+    if (!tv.stats) return;
+    if (!tv.pc) { tvStatsText.textContent = 'Stats: no picture yet.'; tvStatsPlain = ''; tvPrev = null; tvStatsAt = 0; tvStatsAgeDraw(); tvStatsLater(2000); return; }
+    let r; try { r = await tv.pc.getStats(); } catch (e) { tvStatsLater(TV_STATS_MS); return; }
+    let inb = null, tr = null, pair = null, a = null; const codecs = new Map();
+    r.forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'video') inb = x; else if (x.type === 'inbound-rtp' && x.kind === 'audio') a = x; else if (x.type === 'codec') codecs.set(x.id, x); else if (x.type === 'transport') tr = x; });
+    if (tr && tr.selectedCandidatePairId) pair = r.get(tr.selectedCandidatePairId);
+    if (!inb) { tvStatsText.textContent = 'Stats: waiting for the picture…'; tvStatsLater(2000); return; }
+    const now = performance.now(), p = tvPrev, dt = p ? (now - p.t) / 1000 : 0;
+    const kbps = p && dt > 0 ? Math.max(0, (inb.bytesReceived - p.b) * 8 / dt / 1000) : null;
+    const fps = p && dt > 0 && typeof inb.framesDecoded === 'number' ? Math.max(0, (inb.framesDecoded - p.n) / dt) : (inb.framesPerSecond || 0);
+    const dropped = p ? Math.max(0, (inb.framesDropped || 0) - p.d) : 0;
+    const lostN = p ? Math.max(0, (inb.packetsLost || 0) - p.l) : 0, gotN = p ? Math.max(0, (inb.packetsReceived || 0) - p.pk) : 0;
+    tvPrev = { t: now, b: inb.bytesReceived || 0, n: inb.framesDecoded || 0, d: inb.framesDropped || 0, l: inb.packetsLost || 0, pk: inb.packetsReceived || 0 };
+    const c = inb.codecId && codecs.get(inb.codecId), dpr = window.devicePixelRatio || 1;
+    const name = c ? String(c.mimeType).replace('video/', '') : '';
+    const dec = inb.powerEfficientDecoder === true ? 'hardware decode' : inb.powerEfficientDecoder === false ? 'software decode' : 'decoder not reported by this browser';
+    const rtt = pair && typeof pair.currentRoundTripTime === 'number' ? pair.currentRoundTripTime * 1000 : tv.lat ? tv.lat.rtt : null;
+    const jit = typeof inb.jitter === 'number' ? inb.jitter * 1000 : null;
+    const loss = p && lostN + gotN > 0 ? 100 * lostN / (lostN + gotN) : null;
+    const l1 = (inb.frameWidth ? inb.frameWidth + '×' + inb.frameHeight : '…') + ' · ' + Math.round(fps) + ' fps · ' + (kbps == null ? '…' : (kbps / 1000).toFixed(kbps < 1000 ? 2 : 1)) + ' Mbit/s' +
+      (name ? ' · ' + name : '') + (inb.powerEfficientDecoder === true ? ' (hardware)' : inb.powerEfficientDecoder === false ? ' (software)' : '') +
+      ' · shown at ' + Math.round(tvVideo.clientWidth * dpr) + '×' + Math.round(tvVideo.clientHeight * dpr);
+    const l2 = 'Decoder: ' + dec + (inb.decoderImplementation ? ' (' + String(inb.decoderImplementation).replace(/[^A-Za-z0-9._ \-]/g, '').slice(0, 32) + ')' : '') + ' · frames dropped: ' + dropped;
+    const l3 = 'Packet loss: ' + tvFmt(loss, 1) + ' % · jitter: ' + tvFmt(jit, 0) + ' ms · round trip: ' + tvFmt(rtt, 0) + ' ms' +
+      (tv.lat ? ' · delay here ' + Math.round(tv.lat.rtt / 2 + tv.lat.buf + tv.lat.dec) + ' ms (network ' + Math.round(tv.lat.rtt / 2) + ', buffer ' + Math.round(tv.lat.buf) + ', decode ' + Math.round(tv.lat.dec) + ')' : '');
+    const l4 = 'Browser: ' + tvBrowser + (tvMobile ? ' (phone or tablet)' : ' (computer)') + (a && typeof a.packetsLost === 'number' ? ' · sound packets lost: ' + a.packetsLost : '');
+    tvStatsPlain = [l1, l2, l3, l4].join('\n');
+    tvStatsText.textContent = tvStatsPlain + '\n';
+    tvStatsAt = Date.now(); tvStatsAgeDraw();
+    tvStatsLater(p ? TV_STATS_MS : 2000);     // a baseline now, the first rates 2 s later, then every 10 s
+  }
+  function tvStatsAgeDraw() {
+    tvStatsAge.textContent = !tv.stats || !tvStatsAt ? '' : 'updated ' + Math.max(0, Math.round((Date.now() - tvStatsAt) / 1000)) + ' s ago ';
+  }
+  setInterval(() => { if (tv.stats && tvStatsAt) tvStatsAgeDraw(); }, 1000);
+  if (WATCH && tv.stats) tvStatsStart();     // remembered from last time
+  // Plain text for a bug report: the readout and the age, no addresses or keys (none of them is in it).
+  async function tvStatsCopyNow() {
+    const text = 'DD2 Couch Co-op+ watch stats\n' + (tvStatsPlain || tvStatsText.textContent.trim() || 'no readout yet') + (tvStatsAt ? '\n(updated ' + Math.max(0, Math.round((Date.now() - tvStatsAt) / 1000)) + ' s ago)' : '');
+    let ok = false;
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); ok = true; } } catch (e) {}
+    if (!ok) {         // plain http on the home network is not a secure page: the older way
+      try { const ta = h('textarea', { 'aria-hidden': 'true', readonly: true, style: 'position:fixed;left:-9999px;top:0' }); ta.value = text; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (e) {}
+    }
+    tvStatsCopy.textContent = ok ? 'Copied' : 'Copy failed';
+    setTimeout(() => { tvStatsCopy.textContent = 'Copy'; }, 1600);
+  }
   function tvBlocked() {
     dbg('screen share: no direct connection');
     tvClose();
@@ -5719,7 +5794,7 @@ var Dd2Code = (function () {
     watchJoin.replaceChildren(
       q ? qrCanvas(q) : h('div', { class: 'spin', 'aria-hidden': 'true' }),
       h('div', null, h('h2', null, 'CONTROLLER QR (player link)'),
-        h('p', null, 'This page is the screen share. To play, scan this controller QR with your phone: it turns the phone into your game controller. Enter the PIN from the host, and the host accepts you.'),
+        h('p', null, 'This page is the screen share. To play, scan this controller QR with your phone: it turns the phone into your game controller. The host then lets you in.'),
         q ? h('p', { class: 'link', id: 'joinlink' }, q.link) : h('p', { class: 'dim' }, 'Getting the code…'), copy));
     if (!q && live) send({ type: 'qr', base: location.origin + AT });
     tvApply();

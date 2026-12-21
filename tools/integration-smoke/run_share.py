@@ -104,7 +104,7 @@ def main():
         if not check("harness builds", r.returncode == 0, r.stdout[-600:]):
             return 1
     port = cp.free_port()
-    h = rs.Harness(port, None, ["--share-test-picture"])
+    h = rs.Harness(port, ["--share-test-picture"])
     host = player = watcher = None
     try:
         join, share = h.wait_line("JOIN "), h.wait_line("SHARE ")

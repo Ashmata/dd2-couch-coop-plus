@@ -25,7 +25,7 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
     /// The two screens before a run: choosing heroes and the Altar of Hope. Reads the game's own data and makes the same
     /// calls its buttons make. Main thread only; nothing here throws.
     /// </summary>
-    internal sealed class GameCampApi : IGameCamp
+    internal sealed partial class GameCampApi : IGameCamp
     {
         private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
         private static readonly FieldInfo s_slots = typeof(HeroSelectBhv).GetField("m_HeroSelectRosterObjects", Private);
@@ -46,6 +46,8 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
         private static readonly FieldInfo s_itemLocked = typeof(AltarItemRewardButtonBhv).GetField("m_isLocked", Private);
         private static readonly FieldInfo s_reroll = typeof(AltarItemSubScreenBhv).GetField("m_isRerollScreen", Private);
         private static readonly MethodInfo s_instance = typeof(SubScreenCollectionBhv).GetMethod("GetContentInstance", Private);
+        private static readonly FieldInfo s_intro = typeof(AltarOfHopeUiBhv).GetField("m_introPrefabs", Private);
+        private static readonly FieldInfo s_classUnlock = typeof(ActorDataClass).GetField("m_UnlockDefinition", Private);
         private static readonly MethodInfo s_purchase = typeof(AltarItemRewardButtonBhv).GetMethod("Purchase", Private);
         private static readonly PropertyInfo s_tracks = typeof(AltarGeneralSubScreenBhv).GetProperty("UpgradeTracks", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
@@ -312,6 +314,15 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
             return list;
         }
 
+        /// <summary>On a new profile's first visits the game offers only a few areas and hides the rest. Hidden here too.</summary>
+        private static bool Hidden(SubScreenElementBhv area)
+        {
+            if (!SingletonMonoBehaviour<AltarOfHopeBhv>.HasInstance(false) || !SingletonMonoBehaviour<AltarOfHopeBhv>.Instance.IsIntro) return false;
+            AltarOfHopeUiBhv ui = AltarUi();
+            var intro = ui == null || s_intro == null ? null : s_intro.GetValue(ui) as List<UnityEngine.GameObject>;
+            return intro != null && !intro.Contains(area.gameObject);
+        }
+
         public bool TryReadAltar(out AltarSnapshot snap)
         {
             var s = new AltarSnapshot();
@@ -331,6 +342,7 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
                 {
                     SubScreenElementBhv at = area;
                     if (at is AltarItemSubScreenBhv && IsReroll(at) != again) continue;
+                    if (Read("area hidden", false, () => Hidden(at))) continue;
                     var a = new AltarArea { Id = at.GetType().Name + ":" + at.name };
                     string name = Read("area name", null, () => at.GetScreenName());
                     a.Name = string.IsNullOrEmpty(name) ? Words(at.name) : Local(name) ?? name;
@@ -338,7 +350,8 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
                     if (a.Locked) { string why = Read("area lock text", null, () => at.GetLockedString()); a.Why = string.IsNullOrEmpty(why) ? null : Local(why) ?? why; }
                     a.Pic = Picture("tab_" + at.GetType().Name, () => at == null ? null : at.GetButtonSprite());
                     string note;
-                    Try("area " + a.Id, out note, () => { Fill(a, at, profile); return null; });
+                    // A locked area shows its reason and nothing of what is inside: the game opens it for nobody.
+                    if (!a.Locked) Try("area " + a.Id, out note, () => { Fill(a, at, profile); return null; });
                     s.Areas.Add(a);
                 }
                 return null;
@@ -434,6 +447,7 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
                     e.Name = Local("actor_class_name_" + hero) ?? Local("class_name_" + hero) ?? Words(hero);
                     ProfileValues spent = profile.GetProfileValuesForUnlockTrack(hero);
                     if (!profile.GetCanProgressOnUnlockTrack(hero) && (spent == null || spent.GetValue(ProfileValueType.CANDLES) <= 0f)) e.Why = "Locked for now";
+                    if (c != null && !c.GetIsUnlocked(profile)) e.Why = "Locked for now"; // looks for a hero the profile does not have yet
                 }
                 e.Next = open == null ? null : "One random new look";
             }
@@ -453,6 +467,52 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
                 e.CanBuy = e.Cost > 0 && !a.Locked && e.Why == null && profile.CanAffordUnlockTableRoll(open, SourceType.RUN);
             }
             a.Entries.Add(e);
+        }
+
+        /// <summary>A hero's upgrades are for a hero the profile has, or one this same track is what unlocks.</summary>
+        private static bool HeroOpen(string hero, UnlockTrackDefinition track, ProfileInstance profile)
+        {
+            ActorDataClass c = LibraryActorDataClass.LibraryActorDataClassInstance.GetLibraryElement(hero);
+            if (c == null || c.GetIsUnlocked(profile)) return true;
+            var needs = s_classUnlock == null ? null : s_classUnlock.GetValue(c) as UnlockDefinition;
+            if (needs == null) return true;
+            foreach (UnlockDefinition u in track.Unlocks) if (u != null && u.m_Id == needs.m_Id) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// What the game's own button does when it is held, without its reward card: for an area that is not open on the
+        /// Shared Screen, so buying from a phone does not pull the Shared Screen away from what someone else is doing there.
+        /// </summary>
+        private string BuyUnseen(string key, int cost, ProfileInstance profile, out string bought)
+        {
+            bought = null;
+            List<string> tables = null;
+            foreach (SubScreenElementBhv area in Areas())
+            {
+                if (IsReroll(area) || !area.IsUnlocked() || Hidden(area)) continue;
+                foreach (AltarItemRewardButtonBhv b in area.GetComponentsInChildren<AltarItemRewardButtonBhv>(true))
+                    if (tables == null && s_tables.GetValue(b) is List<string> ids && ids.Count > 0 && ids[0] == key) tables = ids;
+            }
+            if (tables == null) return "That is no longer offered";
+            string open = null;
+            foreach (string id in tables)
+                if (open == null && LibraryUnlockTables.HasPossibleUnlockDefinitions(id) && LibraryUnlockTables.GetUnlockedCount(id) < LibraryUnlockTables.GetTotalCount(id)) open = id;
+            var price = open == null ? null : profile.GetUnlockTableCost(open);
+            if (price == null || (int)Math.Ceiling(price.GetProfileValueValue(1f)) != cost) return "The price changed. Look again";
+            if (!profile.HasPossibleUnlockTableRoll(open)) return "Everything here is unlocked";
+            IReadOnlyList<string> rolled = profile.TryUnlockTableRoll(open, SourceType.RUN);
+            if (rolled == null || rolled.Count == 0) return "The game did not accept it";
+            IReadOnlyList<string> items = LibraryItem.LibraryItemInstance.GetItemIdsForUnlockId(rolled[0]);
+            if (items == null || items.Count == 0) { bought = "a new look"; return null; }
+            Assets.Code.Item.Events.EventItemUnlocked.Trigger(items[0], open, (int)price.GetProfileValueValue(1f));
+            foreach (string item in items)
+            {
+                ItemDefinition def = LibraryItem.LibraryItemInstance.GetLibraryElement(item);
+                if (def != null) Singleton<GameTypeMgr>.Instance.PlayerInventory.AddItemsWithOverflow(def, def.m_maxQty, false);
+            }
+            bought = Local("item_name_" + items[0]) ?? Words(items[0]);
+            return null;
         }
 
         private static List<int> DLCNumbers()
@@ -494,9 +554,10 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
                 foreach (var cost in track.GetTotalCosts(next.m_Id)) goal += cost.GetProfileValueValue(1f);
                 e.Cost = (int)Math.Ceiling(goal - paid);
                 e.Next = Read("unlock text", null, () => UnlockDescription.GetDescriptionString(next));
-                e.CanGive = !a.Locked && e.Cost > 0 && profile.GetCanProgressOnUnlockTrack(id) && profile.CanAffordCandleCost(1);
+                bool open = profile.GetCanProgressOnUnlockTrack(id) && (hero == null || HeroOpen(hero, track, profile));
+                e.CanGive = !a.Locked && e.Cost > 0 && open && profile.CanAffordCandleCost(1);
                 e.CanBuy = e.CanGive && profile.CanAffordCandleCost(e.Cost);
-                if (!profile.GetCanProgressOnUnlockTrack(id)) e.Why = "Locked for now";
+                if (!open) e.Why = "Locked for now";
             }
             a.Entries.Add(e);
         }
@@ -535,20 +596,22 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
                         if (x.isActiveAndEnabled && s_tables.GetValue(x) is List<string> ids && ids.Count > 0 && ids[0] == key) live = x;
                     if (live == null)
                     {
-                        string problem;
-                        foreach (AltarArea a in now.Areas)
-                            if (a.Entries.Contains(entry)) return TryShowArea(a.Id, out problem) ? "Opening it on the Shared Screen. Hold again in a moment" : problem;
-                        return "That is no longer offered";
+                        // That area is not what the Shared Screen shows: bought without moving it there.
+                        string problem = BuyUnseen(key, cost, profile, out bought);
+                        if (problem != null) return problem;
                     }
-                    var screen = live.GetComponentInParent<SubScreenElementBhv>() as IItemRewardScreen;
-                    if (screen == null) return "Buy this one on the Shared Screen";
-                    if (CloseReward()) return "Closing the last reward. Hold again in a moment";
-                    if ((bool)s_itemLocked.GetValue(live)) return "Locked for now";
-                    string table = s_table.GetValue(live) as string; // what the game's button would roll on now
-                    var price = string.IsNullOrEmpty(table) ? null : profile.GetUnlockTableCost(table);
-                    if (price == null || (int)Math.Ceiling(price.GetProfileValueValue(1f)) != cost) return "Buy this one on the Shared Screen";
-                    s_purchase.Invoke(live, null);
-                    bought = entry.Name + " (look at the Shared Screen)";
+                    else
+                    {
+                        var screen = live.GetComponentInParent<SubScreenElementBhv>() as IItemRewardScreen;
+                        if (screen == null) return "Buy this one on the Shared Screen";
+                        if (CloseReward()) return "Closing the last reward. " + Coop.CampFeed.Soon;
+                        if ((bool)s_itemLocked.GetValue(live)) return "Locked for now";
+                        string table = s_table.GetValue(live) as string; // what the game's button would roll on now
+                        var price = string.IsNullOrEmpty(table) ? null : profile.GetUnlockTableCost(table);
+                        if (price == null || (int)Math.Ceiling(price.GetProfileValueValue(1f)) != cost) return "Buy this one on the Shared Screen";
+                        s_purchase.Invoke(live, null);
+                        bought = entry.Name + " (look at the Shared Screen)";
+                    }
                 }
                 float after = profile.ProfileValues.GetValue(ProfileValueType.CANDLES);
                 Say("bought " + id + " for " + give + " of " + cost + ": candles " + before + " -> " + after);
@@ -568,7 +631,7 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
                 foreach (SubScreenElementBhv area in areas)
                 {
                     if (area.GetType().Name + ":" + area.name != id) continue;
-                    if (!area.IsUnlocked()) return "That part is still locked";
+                    if (!area.IsUnlocked() || Hidden(area)) return "That part is still locked";
                     // The game's own tabs go straight from one area to the next. Same here, under the same conditions.
                     if (SingletonMonoBehaviour<CommonUiBhv>.HasInstance(false) && SingletonMonoBehaviour<CommonUiBhv>.Instance.IsConfirmationDialogActive) return "The game is asking a question on the Shared Screen";
                     foreach (SubScreenElementBhv other in areas)

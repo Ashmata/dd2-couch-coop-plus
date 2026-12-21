@@ -120,6 +120,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     if (c.Seat != 0 && !c.Closed && c.HasView && c.CampRev != Camp.Rev) { c.CampRev = Camp.Rev; Send(c, Camp.Json); }
                 foreach (var kv in Camp.FreshInfos(Icons))
                     foreach (var c in _conns.Values) if (c.Seat == kv.Key && !c.Closed && c.HasView) Send(c, kv.Value);
+                foreach (var kv in Camp.LateNotes())   // purchases that waited for a reward card to close
+                    foreach (var c in _conns.Values) if (c.Seat == kv.Key && !c.Closed && c.HasView) Send(c, kv.Value);
             }
         }
 

@@ -17,7 +17,7 @@ namespace WebHostHarness
 {
     /// <summary>
     /// Protocol version 3 against the real server and the real hub (docs/protocol.md): link key id, sealed
-    /// frames, the hi / hello / welcome handshake, PIN, address checks, the remote allow-list, forwarded
+    /// frames, the hi / hello / welcome handshake, the host's Accept, address checks, the remote allow-list, forwarded
     /// addresses. The test client is a .NET WebSocket with a <see cref="SealedChannel"/> in the client role.
     /// </summary>
     internal static partial class Program
@@ -60,10 +60,9 @@ namespace WebHostHarness
                 return null;
             }
 
-            public Task Hello(string token = "", string name = "Guest", string pin = null, string peer = null)
+            public Task Hello(string token = "", string name = "Guest", string peer = null)
             {
-                return Say("{\"type\":\"hello\",\"token\":\"" + token + "\",\"name\":\"" + name + "\",\"peer\":\"" + (peer ?? Sid) + "\"" +
-                           (pin == null ? "" : ",\"pin\":\"" + pin + "\"") + "}");
+                return Say("{\"type\":\"hello\",\"token\":\"" + token + "\",\"name\":\"" + name + "\",\"peer\":\"" + (peer ?? Sid) + "\"}");
             }
         }
 
@@ -186,8 +185,8 @@ namespace WebHostHarness
                 // ---- handshake
                 var g1 = await Join(key, host);
                 Check("server speaks first: a sealed hi that opens with the link key", LastHi != null && g1.Sid != null);
-                Check("hi says protocol 3, no PIN needed, and sid is the server channel's id",
-                    LastHi != null && LastHi["protocol"] == "3" && LastHi["pin"] == "false" && g1.Sid == g1.Channel.PeerId, g1.Sid);
+                Check("hi says protocol 3 and sid is the server channel's id, and asks for nothing else",
+                    LastHi != null && LastHi["protocol"] == "3" && LastHi.Count == 4 && LastHi.ContainsKey("e") && g1.Sid == g1.Channel.PeerId, g1.Sid);
                 await g1.Hello(name: "Quinn");
                 var w = await g1.Next("welcome");
                 Check("hello naming the server's id -> welcome, status pending, protocol 3", w != null && w["status"] == "pending" && w["protocol"] == "3");
@@ -253,56 +252,51 @@ namespace WebHostHarness
 
                 await HangUpAllBut(srv, g1b);
 
-                // ---- PIN
-                OnHub(() => hub.SetPin("004711"));
+                // ---- the way in: the link key, then the host's Accept
                 var gp = await Join(key, host);
-                Check("hi announces the PIN", LastHi != null && LastHi["pin"] == "true");
                 await gp.Hello(name: "Dana");
                 w = await gp.Next("welcome");
-                Check("no PIN offered -> status pin, 5 tries", w != null && w["status"] == "pin" && w["triesLeft"] == "5" && w["message"] == CoopHub.PinPrompt);
-                await gp.Hello(name: "Dana", pin: "111111");
-                w = await gp.Next("welcome");
-                Check("wrong PIN -> status pin, 4 tries left", w != null && w["status"] == "pin" && w["triesLeft"] == "4" && w["message"].StartsWith("Wrong PIN"));
-                await gp.Hello(name: "Dana", pin: "004711");
-                w = await gp.Next("welcome");
-                Check("right PIN on the same connection -> pending", w != null && w["status"] == "pending" && !w.ContainsKey("triesLeft"));
+                Check("a new device with the link -> pending, no seat", w != null && w["status"] == "pending" && w["seat"] == "0" && !w.ContainsKey("triesLeft"));
+                Thread.Sleep(600);                                   // a seated device would have its view by now
+                await gp.Say("{\"type\":\"ping\",\"n\":6}");
+                string nextFrame = await ReceiveText(gp.Ws, 5000), nextJson = null;
+                Check("... and it is sent no view while it waits: the next thing it hears is the answer to its own ping",
+                    nextFrame != null && gp.Channel.TryOpen(nextFrame, out nextJson, out _) && nextJson.StartsWith("{\"type\":\"pong\"") && OnHub(() => hub.GetPendingDetails().Count) == 1, nextJson);
                 var g1c = await Join(key, host);
                 await g1c.Hello(token: token1);
                 w = await g1c.Next("welcome");
-                Check("a seated device's token skips the PIN", w != null && w["status"] == "seated");
-                var gx = await Join(key, host);
-                for (int i = 0; i < 5; i++) { await gx.Hello(name: "Mallory", pin: "00000" + i); w = await gx.Next("welcome"); }
-                Check("fifth wrong PIN -> triesLeft 0, then close 1008", w != null && w["triesLeft"] == "0" && await ExpectClose(gx.Ws) == 1008);
+                Check("a seated device's token opens its seat without asking the host again", w != null && w["status"] == "seated" && w["seat"] == "2");
                 OnHub(() => { foreach (var p in hub.GetPendingDetails().ToList()) hub.RejectPending(p.Id); });
-                OnHub(() => hub.SetPin(null));
+                w = await gp.Next("welcome");
+                Check("the host says No -> rejected", w != null && w["status"] == "rejected");
 
                 await HangUpAllBut(srv, g1c);
 
                 // ---- remote allow-list: Host and Origin
-                const string tunnel = "quiet-moon-1234.trycloudflare.com";
+                const string relayName = "play.example.dev"; // a name without a port, as the relay's is
                 const string direct = "93.184.216.34:26953";
                 Func<string, int> pageStatus = h => Status(Http(port, "GET / HTTP/1.1\r\nHost: " + h + "\r\n\r\n"));
-                Check("tunnel and public hosts are refused while remote play is off", pageStatus(tunnel) == 403 && pageStatus(direct) == 403);
-                srv.SetRemoteAllowList(new[] { tunnel, direct }, new[] { "https://" + tunnel, "http://" + direct });
+                Check("relay and public hosts are refused while remote play is off", pageStatus(relayName) == 403 && pageStatus(direct) == 403);
+                srv.SetRemoteAllowList(new[] { relayName, direct }, new[] { "https://" + relayName, "http://" + direct });
                 Check("allow-list host accepted: bare, :443, :80, any letter case",
-                    pageStatus(tunnel) == 200 && pageStatus(tunnel + ":443") == 200 && pageStatus(tunnel + ":80") == 200 && pageStatus(tunnel.ToUpperInvariant()) == 200);
+                    pageStatus(relayName) == 200 && pageStatus(relayName + ":443") == 200 && pageStatus(relayName + ":80") == 200 && pageStatus(relayName.ToUpperInvariant()) == 200);
                 Check("allow-list host with a port is exact", pageStatus(direct) == 200 && pageStatus("93.184.216.34:26954") == 403 && pageStatus("93.184.216.34") == 403);
                 Check("hosts not on the list are still refused",
-                    pageStatus("evil.trycloudflare.com") == 403 && pageStatus(tunnel + ".evil.example") == 403 && pageStatus("x" + tunnel) == 403 && pageStatus(tunnel + ":8080") == 403);
+                    pageStatus("evil.example.dev") == 403 && pageStatus(relayName + ".evil.example") == 403 && pageStatus("x" + relayName) == 403 && pageStatus(relayName + ":8080") == 403);
                 Check("local hosts still work with the list on", pageStatus(host) == 200 && pageStatus("localhost:" + port) == 200);
                 string kidPath = "/ws?kid=" + hub.KeyId;
                 Check("allow-list Origin accepted only as listed",
-                    wsStatus(kidPath, tunnel, "Origin: https://evil.example\r\n") == 403 &&
-                    wsStatus(kidPath, tunnel, "Origin: https://" + tunnel + ".evil.example\r\n") == 403 &&
-                    wsStatus(kidPath, tunnel, "Origin: null\r\n") == 403 &&
-                    wsStatus(kidPath, host, "Origin: http://" + tunnel + "\r\n") == 403);
+                    wsStatus(kidPath, relayName, "Origin: https://evil.example\r\n") == 403 &&
+                    wsStatus(kidPath, relayName, "Origin: https://" + relayName + ".evil.example\r\n") == 403 &&
+                    wsStatus(kidPath, relayName, "Origin: null\r\n") == 403 &&
+                    wsStatus(kidPath, host, "Origin: http://" + relayName + "\r\n") == 403);
 
-                // ---- through a tunnel: loopback socket, tunnel Host, https Origin, forwarded address
-                var gt = await Join(key, host, tunnel, "https://" + tunnel, "CF-Connecting-IP", "198.51.100.23", "X-Forwarded-For", "203.0.113.200, 10.0.0.1");
-                Check("tunnel-shaped connection (allow-list Host + https Origin) is upgraded and gets hi", gt.Sid != null);
-                await gt.Hello(name: "Tunnel");
+                // ---- passed on by a proxy on this PC (the relay line's shape): loopback socket, allow-list Host, https Origin, forwarded address
+                var gt = await Join(key, host, relayName, "https://" + relayName, "CF-Connecting-IP", "198.51.100.23", "X-Forwarded-For", "203.0.113.200, 10.0.0.1");
+                Check("proxied connection (allow-list Host + https Origin) is upgraded and gets hi", gt.Sid != null);
+                await gt.Hello(name: "Proxied");
                 await gt.Next("welcome");
-                var gf = await Join(key, host, tunnel + ":443", "https://" + tunnel + ":443", "X-Forwarded-For", "203.0.113.200, 10.0.0.1");
+                var gf = await Join(key, host, relayName + ":443", "https://" + relayName + ":443", "X-Forwarded-For", "203.0.113.200, 10.0.0.1");
                 await gf.Hello(name: "Forwarded");
                 await gf.Next("welcome");
                 var gd = await Join(key, host, direct, "http://" + direct, "X-Forwarded-For", "not an address");
@@ -313,11 +307,11 @@ namespace WebHostHarness
                 await gl.Next("welcome");
                 d = OnHub(() => hub.GetPendingDetails().ToList());
                 Func<string, PendingDetail> by = n => d.FirstOrDefault(p => p.Name == n) ?? new PendingDetail { How = "(missing)", From = "" };
-                Check("CF-Connecting-IP from a loopback socket is shown, shortened, as 'internet (tunnel)'",
-                    by("Tunnel").How == "internet (tunnel)" && by("Tunnel").From == "198.51.x.x", by("Tunnel").How + " / " + by("Tunnel").From);
-                Check("X-Forwarded-For: first hop only", by("Forwarded").How == "internet (tunnel)" && by("Forwarded").From == "203.0.x.x", by("Forwarded").How + " / " + by("Forwarded").From);
-                Check("allow-list host from loopback with an unreadable forwarded header -> tunnel, address not reported",
-                    by("NoAddress").How == "internet (tunnel)" && by("NoAddress").From == "address not reported", by("NoAddress").How + " / " + by("NoAddress").From);
+                Check("CF-Connecting-IP from a loopback socket is shown, shortened, as 'internet (proxy)'",
+                    by("Proxied").How == "internet (proxy)" && by("Proxied").From == "198.51.x.x", by("Proxied").How + " / " + by("Proxied").From);
+                Check("X-Forwarded-For: first hop only", by("Forwarded").How == "internet (proxy)" && by("Forwarded").From == "203.0.x.x", by("Forwarded").How + " / " + by("Forwarded").From);
+                Check("allow-list host from loopback with an unreadable forwarded header -> proxy, address not reported",
+                    by("NoAddress").How == "internet (proxy)" && by("NoAddress").From == "address not reported", by("NoAddress").How + " / " + by("NoAddress").From);
                 Check("local host from loopback with a junk forwarded header -> this PC", by("Local").How == "this PC", by("Local").How + " / " + by("Local").From);
                 OnHub(() => { foreach (var p in hub.GetPendingDetails().ToList()) hub.RejectPending(p.Id); });
 
@@ -339,8 +333,8 @@ namespace WebHostHarness
 
                 await HangUpAllBut(srv, g1c);
                 srv.ClearRemoteAllowList();
-                Check("clearing the allow-list refuses the remote hosts again", pageStatus(tunnel) == 403 && pageStatus(direct) == 403 && pageStatus(host) == 200 &&
-                    wsStatus(kidPath, host, "Origin: https://" + tunnel + "\r\n") == 403);
+                Check("clearing the allow-list refuses the remote hosts again", pageStatus(relayName) == 403 && pageStatus(direct) == 403 && pageStatus(host) == 200 &&
+                    wsStatus(kidPath, host, "Origin: https://" + relayName + "\r\n") == 403);
 
                 // ---- kick
                 OnHub(() => hub.KickSeat(2));
@@ -377,11 +371,30 @@ namespace WebHostHarness
                     Status(Http(noToken.Port, "GET /ws HTTP/1.1\r\nHost: 127.0.0.1:" + noToken.Port + "\r\n" + up + "\r\n")) == 403);
                 noToken.Stop();
 
-                // ---- a new key
+                // ---- a new key (the F8 panel's New Link)
+                var seatedBefore = await Join(key, host);
+                await seatedBefore.Hello(name: "Quinn");
+                w = await seatedBefore.Next("welcome");
+                string token2 = w == null ? "" : w["token"];
+                int newest = OnHub(() => hub.GetPendingDetails().ToList()).Last().Id;
+                OnHub(() => hub.ApprovePending(newest));
+                w = await seatedBefore.Next("welcome");
+                string seat2 = w == null ? "" : w["seat"];
                 string oldKid = hub.KeyId;
                 OnHub(() => hub.RotateKey());
+                bye = await seatedBefore.Next("bye");
+                Check("new link key: everyone on the old link gets a sealed bye saying so, then close 1000",
+                    w != null && w["status"] == "seated" && bye != null && bye["message"].Contains("new link") && await ExpectClose(seatedBefore.Ws) == 1000);
                 Check("new link key: the old id is refused, the new one accepted", wsStatus("/ws?kid=" + oldKid, host, "") == 403 &&
                     SealedChannel.TryParseKey(hub.KeyText, out key) && (await Join(key, host)).Sid != null);
+                var back = await Join(key, host);
+                await back.Hello(token: token2);
+                w = await back.Next("welcome");
+                Check("new link key: a seated device's token gets its seat back on the new link, no new Accept", w != null && w["status"] == "seated" && w["seat"] == seat2 && await back.Next("view") != null);
+                var stranger = await Join(key, host);
+                await stranger.Hello(name: "Eve");
+                w = await stranger.Next("welcome");
+                Check("new link key: a stranger with the new link still waits for the host", w != null && w["status"] == "pending" && w["seat"] == "0");
             }
             catch (Exception e)
             {

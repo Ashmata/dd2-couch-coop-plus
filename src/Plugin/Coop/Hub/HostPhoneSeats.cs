@@ -9,7 +9,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     /// Same hub calls as the panel, <see cref="SetTakeover"/> and <see cref="KickSeat"/>, so the same rules apply
     /// (only the host, never the host's own seat, the core's own notices). Remove is <c>KickSeat(seat, forget: true)</c>:
     /// the phone is closed, the seat is freed, its heroes go to the host, and that device joins again as new
-    /// (PIN, Accept) to a clean seat. The page asks "Remove …?" once more before it sends. Only over the sealed link, like Accept.
+    /// (Accept) to a clean seat. The page asks "Remove …?" once more before it sends. Only over the sealed link, like Accept.
     ///
     /// Messages from the host's phone: <c>{type:"playFor", seat, on}</c> and <c>{type:"remove", seat}</c>.
     /// Answer to the asking connection only: <c>{type:"hostnote", ok, text}</c>. The new seat picture arrives in

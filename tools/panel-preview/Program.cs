@@ -8,17 +8,18 @@ using Dd2CouchCoopPlus.Plugin.Coop.Decisions;
 using Dd2CouchCoopPlus.Plugin.Coop.Panel;
 using Dd2CouchCoopPlus.Plugin.Coop.Update;
 using UnityEngine;
+using Route = Dd2CouchCoopPlus.Plugin.Remote.RemoteRoute;
 
 namespace PanelPreview
 {
     /// <summary>
-    /// The F8 panel in each of its states, as PNG files. Made-up players, link and PIN.
+    /// The F8 panel in each of its states, as PNG files. Made-up players and link.
     /// Usage: PanelPreview [output folder] [folder with the game's fonts, else Georgia] [logo png]
     /// Prints every text that does not fit its place; the exit code is 1 if there is one.
     /// </summary>
     internal static class Program
     {
-        private const string Home = "http://192.168.1.23:26953/#k=SAMPLE-SAMPLE-SAMPLE", Far = "https://sample-words-go-here.trycloudflare.com/#k=SAMPLE-SAMPLE-SAMPLE";
+        private const string Home = "http://192.168.1.23:26953/#k=SAMPLE-SAMPLE-SAMPLE", Far = "https://play.ashmatonia.dev/g/samplesampleroom/#k=SAMPLE-SAMPLE-SAMPLE";
         private static string _dir;
         private static Texture2D _mark;
 
@@ -36,7 +37,7 @@ namespace PanelPreview
             JoinWay R = JoinWay.Room, A = JoinWay.Away;
             Panel("connect-01-question", null, null, false, Nobody);
             Panel("room-01-scan-wifi", null, R, false, m => { Nobody(m); });
-            Panel("room-02-scan-pin", null, R, false, m => { Nobody(m); On(m); });
+            Panel("room-02-scan-remote", null, R, false, m => { Nobody(m); On(m); });
             Panel("room-03-let-in", null, R, false, m => { Nobody(m); On(m); Waiting(m, false); });
             Panel("room-04-no-wifi-turn-on", null, R, false, m => { Nobody(m); m.HomeOff = true; m.Url = null; m.Qr = null; m.Remote.RelayHost = "play.ashmatonia.dev"; });
             Panel("room-05-more-options", null, R, true, m => { Nobody(m); On(m); m.UrlCount = 3; });
@@ -64,8 +65,11 @@ namespace PanelPreview
                 m.ReadyCheck = new HostReadyCheck { Id = 1, Title = "Retreat from this fight?", Button = "Retreat", CanDecline = true };
             });
             Panel("players-03-failing", null, null, false, m => { m.Hub.Seats.RemoveAt(2); m.Hub.Party.RemoveAt(2); m.Remote.State = RemotePanelState.Failed; m.Remote.Alert = "The relay closed the connection."; });
-            Panel("players-04-settings", PanelTab.Players, null, false, m => { m.ManageGuardOn = m.ShieldOn = true; m.UrlCount = 2; m.UrlNote = "Wi-Fi"; m.Remote.RouteOn = true; }, scroll: 700f);
-            Panel("players-05-settings-own-port", PanelTab.Players, null, false, m => { var own = Dd2CouchCoopPlus.Plugin.Remote.RemoteRoute.OwnPort; m.Remote.ModeIndex = 2; m.Remote.ModeManual = true; m.Remote.ModeLabel = RemotePanelPresenter.RouteLabel(own); m.Remote.ModeHint = RemotePanelPresenter.RouteHint(own); m.Remote.ModeTech = RemotePanelPresenter.RouteTech(own); m.Flash = CoopHub.AutoPickFailed; /* the longest red message: the bottom line grows to hold it */ }, scroll: 1100f);
+            // "Remote Play: How It Connects": Auto Relay alone with "Advanced" closed (the default); "Advanced" open; closed while a direct way is on.
+            Panel("players-04-settings", PanelTab.Players, null, false, m => { m.ManageGuardOn = m.ShieldOn = true; m.UrlCount = 2; m.UrlNote = "Wi-Fi"; }, scroll: 700f);
+            Panel("players-05-settings-advanced-open", PanelTab.Players, null, false, m => { m.Flash = CoopHub.AutoPickFailed; /* the longest red message: the bottom line grows to hold it */ }, scroll: 1260f, advanced: true);
+            Panel("players-07-settings-direct-on", PanelTab.Players, null, false, m => { On(m); Ways(m.Remote, new[] { true, true, false }, Route.Relay, true); }, scroll: 1110f);
+            Panel("players-08-settings-advanced-open-direct-on", PanelTab.Players, null, false, m => { On(m); Ways(m.Remote, new[] { true, true, true }, Route.Router, true); m.Remote.MethodText = "Direct connection through your router"; }, scroll: 1260f, advanced: true);
             // Your own phone as the host controller (docs/host-panel-flow.md).
             Panel("host-01-qr-wifi", null, R, false, m => { Nobody(m); Host(m, HostQrState.Live, false); }, hostQr: true);
             Panel("host-02-qr-remote", null, A, false, m => { Nobody(m); On(m); m.Url = null; Host(m, HostQrState.Live, false); }, hostQr: true);
@@ -130,16 +134,31 @@ namespace PanelPreview
             hub.Seats.Add(new PanelSeat { Seat = 3, Name = "Alexandria the Great", Connected = false });
             string[] names = { "Dismas", "Barristan", "Paracelsus", "Audrey" }, cls = { "Highwayman", "Man-at-Arms", "Plague Doctor", "Grave Robber" };
             for (int i = 0; i < 4; i++) hub.Party.Add(new PanelHero { Id = (uint)i, Name = names[i], Cls = cls[i], OwnerSeat = i % 3 + 1, OwnerName = hub.Seats[i % 3].Name });
-            var r = new RemotePanelModel { Available = true, State = RemotePanelState.Off, ModeCount = 4, ModeLabel = RemotePanelPresenter.RouteLabel(Dd2CouchCoopPlus.Plugin.Remote.RemoteRoute.Relay), ModeHint = RemotePanelPresenter.RouteHint(Dd2CouchCoopPlus.Plugin.Remote.RemoteRoute.Relay), ModeTech = RemotePanelPresenter.RouteTech(Dd2CouchCoopPlus.Plugin.Remote.RemoteRoute.Relay) };
+            var r = new RemotePanelModel { Available = true, State = RemotePanelState.Off };
+            Ways(r, new[] { true, false, false }, Route.Relay, false); // the defaults: Auto Relay on, both direct ways off
             r.InstructionSteps.Add("1. Open your router's settings page in a browser.");
             r.InstructionSteps.Add("2. Forward port 26953 (TCP) to this PC, 192.168.1.23.");
             return new HostPanelModel { Version = "1.0.1", Hub = hub, Url = Home, UrlCount = 1, UrlNote = "Wi-Fi", Qr = Code(Home), QrText = Home, Remote = r };
         }
 
+        /// <summary>
+        /// The connection ways as the presenter words them: the three switches (relay, router, own port forward), the way
+        /// whose link the invite shows, and whether remote play is started (a switched-on way then reads "Connected").
+        /// </summary>
+        private static void Ways(RemotePanelModel r, bool[] on, Route shown, bool started)
+        {
+            var now = new Dd2CouchCoopPlus.Plugin.Remote.RemoteStatus[on.Length];
+            for (int i = 0; i < on.Length; i++)
+                now[i] = new Dd2CouchCoopPlus.Plugin.Remote.RemoteStatus { Phase = started && on[i] ? Dd2CouchCoopPlus.Plugin.Remote.RemotePhase.On : Dd2CouchCoopPlus.Plugin.Remote.RemotePhase.Off };
+            RemotePanelModel b = RemotePanelPresenter.Build(new RemotePanelInput { Status = now[(int)shown], Wanted = started, Route = shown, Switches = on, Routes = now });
+            r.Relay = b.Relay; r.Router = b.Router; r.OwnPort = b.OwnPort; r.DirectOn = b.DirectOn;
+            r.ShownLabel = b.ShownLabel; r.ShownIndex = b.ShownIndex; r.ShownCount = b.ShownCount; r.ShownChoice = b.ShownChoice;
+        }
+
         /// <summary>The host code view's state: its link (the remote play link first, as the bridge does), the code drawn, time left.</summary>
         private static void Host(HostPanelModel m, HostQrState state, bool onPhone)
         {
-            m.HostQrPlan = HostFlow.Room(m.HomeOff ? null : m.Url, m.HomeOff, m.RemoteUrl, null, false);
+            m.HostQrPlan = HostFlow.Room(m.HomeOff ? null : m.Url, m.HomeOff, m.RemoteUrl, false);
             m.HostQrState = state;
             m.HostOnPhone = onPhone;
             m.HostQrLeftMs = state == HostQrState.Live ? 102000 : 0;
@@ -188,7 +207,6 @@ namespace PanelPreview
             m.RemoteUrl = Far;
             m.WatchUrl = Far + "&w=1";
             m.Remote.State = RemotePanelState.On;
-            m.Remote.Pin = "123 456";
             m.Remote.MethodText = "Auto Relay";
             m.Remote.Lines.Clear();
             if (m.Hub.Seats.Count > 1) m.Remote.Devices.Add(new RemotePanelDevice { Seat = 2, Name = "Quinn", Where = "internet (relay), 203.0.x.x" });
@@ -216,7 +234,7 @@ namespace PanelPreview
                 Notes = Updater.PlainNotes("## What's new in 1.0.1\n\n- **Updates in F8**: the panel says when a new version is out, and can install it when you close the game.\n- Screen share now always picks the game window.\n\n[Full list](https://github.com/Ashmata/dd2-couch-coop-plus/releases)") };
         }
 
-        private static void Panel(string name, PanelTab? tab, JoinWay? way, bool more, Action<HostPanelModel> change, bool invited = false, float scroll = -1f, StepKind? open = null, bool hostQr = false, bool notes = false)
+        private static void Panel(string name, PanelTab? tab, JoinWay? way, bool more, Action<HostPanelModel> change, bool invited = false, float scroll = -1f, StepKind? open = null, bool hostQr = false, bool notes = false, bool advanced = false)
         {
             HostPanelModel m = Sample();
             change(m);
@@ -229,7 +247,7 @@ namespace PanelPreview
             for (int pass = 0; pass < 3; pass++) // three times: the panel asks for its code, measures how tall the page is, then draws
             {
                 Time.frameCount++;
-                drawer.Show(tab, way, more, invited, scroll, open, hostQr, notes: notes);
+                drawer.Show(tab, way, more, invited, scroll, open, hostQr, notes: notes, advanced: advanced);
                 Event.current.type = EventType.Layout;
                 drawer.Draw(theme, m, actions, _mark);
                 Event.current.type = EventType.Repaint;

@@ -30,6 +30,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     {
         public const string AutoSelectSwitch = "--auto-select-window-capture-source-by-title=";
         public const string SoundOnSwitch = "--system-audio-capture-default_checked";
+        /// <summary>Chromium features switched off in the share window (comma separated, one switch).</summary>
+        public const string DisabledFeatures = "CalculateNativeWinOcclusion";
         /// <summary>How long after a start <see cref="Keep"/> gives the focus back to the game (the window can show itself late).</summary>
         public const float KeepSeconds = 10f;
         /// <summary>Where the window is parked: off every screen (Windows clamps it to -32768).</summary>
@@ -38,7 +40,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private readonly Action<string> _log;
         private Process _proc;
         // A Windows job object with "kill on close": Windows closes the handle when the game process ends, however it
-        // ends (a crash too), and the share window goes with it. The same as the tunnel helper (Remote/ProcessRunner.cs).
+        // ends (a crash too), and the share window goes with it (Remote/WindowsJob.cs).
         private IntPtr _job;
         private IntPtr _game;
         private DateTime _keepUntil, _nextLook;
@@ -80,6 +82,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             a.Append("--user-data-dir=\"").Append(profileDir).Append("\" --no-first-run --no-default-browser-check");
             // It works out of sight: nothing in it may be slowed down for that.
             a.Append(" --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows");
+            // Chromium on Windows works out which windows are covered or off screen ("native window occlusion") and stops
+            // drawing and capturing frames for them. This window is parked off screen on purpose, so switch that off: it only
+            // restores the older behaviour (a window is never treated as hidden). Unknown to a future browser = ignored, so
+            // the fallback is simply the browser's own default. No GPU or encoder switch is added: nothing here turns hardware
+            // encoding or capture acceleration off, and forcing them on can make a driver problem worse (docs/screen-share.md).
+            a.Append(" --disable-features=").Append(DisabledFeatures);
             // Parked off every screen, in case Windows or the browser shows it anyway.
             a.Append(" --autoplay-policy=no-user-gesture-required --window-size=480,640 --window-position=").Append(Parked).Append(',').Append(Parked);
             a.Append(" \"").Append(AutoSelectSwitch).Append(gameTitle).Append("\" ").Append(SoundOnSwitch);

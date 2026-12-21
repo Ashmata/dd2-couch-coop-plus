@@ -21,10 +21,10 @@ window stays off screen, and every control and status is in F8.
 2. The mod checks that what is shared really is the game window. Anything else (another window, the whole
    screen, a browser tab) is refused at once: "That is not the game window. Only Darkest Dungeon II can be
    shared; nothing was sent."
-3. A friend far away gets the **watch link** first: it is the link in the F8 panel's invite (Connect → Online (Online Co-op), step 2: **Copy Invite (Watch Link + PIN)**, or its QR code).
+3. A friend far away gets the **watch link** first: it is the link in the F8 panel's invite (Connect → Online (Online Co-op), step 3: **Copy Invite (Watch Link)**, or its QR code).
    They open it on a laptop or TV, the host lets them in, and they see and hear the game. Below the picture the
-   watch page shows the **player code and link**, so they can join with a phone as a player (PIN and Accept
-   still apply). People in the room scan the QR code under Connect → Local (Couch Co-op), which is the controller (player) link.
+   watch page shows the **player code and link**, so they can join with a phone as a player (the host's Accept
+   still applies). People in the room scan the QR code under Connect → Local (Couch Co-op), which is the controller (player) link.
 4. Players who already have a controller can also watch on it: a **Watch** button in the footer opens the game
    in a small box or big over the page.
 5. **Stop** on the sharing line (F8) ends it for everyone. **Restart**, the **quality**, the sound and what
@@ -40,7 +40,7 @@ window stays off screen, and every control and status is in F8.
 | Share window | `src/Plugin/Coop/ShareBrowser.cs` | Starts Edge (or Chrome) with its own profile and the switches that pick the game window. |
 | Share key and route | `src/Plugin/Web/MiniServer.cs` (`SharePage`, `ShareKeyId`), `CoopHub` (`ShareKeyText`, `ShareKeyId`) | A second 32-byte key, new every game launch, only ever handed to the PC's own browser. |
 | Signalling and checks | `src/Plugin/Coop/Hub/ScreenShare.cs` | Passes offers, answers and network candidates between the share page and each watcher, sealed. Who may watch, the cap, the game-window check. |
-| Watchers | `src/Plugin/Coop/Hub/Viewers.cs` | Devices on the watch link: no seat, PIN/Accept per the setting, their own tokens, the join code. |
+| Watchers | `src/Plugin/Coop/Hub/Viewers.cs` | Devices on the watch link: no seat, always the host's Accept, their own tokens, the join code. |
 | Viewer | `src/Plugin/Web/page/index.html` (part `page-parts/script/share-app-selling.js`), section "screen share: watch the host's game" | Watch page (watch link) and the Watch box for players. |
 | F8 panel | `CoopBridge` (plain panel) and `PanelDrawer` (themed panel) | Start, Restart, Stop, quality, sound, what reaches each watcher, a problem in red, watchers with Remove, the watch link first for friends far away. |
 
@@ -57,22 +57,20 @@ window stays off screen, and every control and status is in F8.
   At most 8 wait at once.
 - **The join code on the watch page** comes from the mod (`{type:"qr", base}` → `joinqr {link, size, rows}`),
   only for a watcher the host let in. It is the normal player link `…/#k=<link key>`: the watcher already
-  holds that key, so the code gives nothing new. PIN and Accept still apply when they join as a player.
-- The F8 panel's invite for friends far away is the **watch link**: its QR code, the PIN under it, and **Copy Invite
-  (Watch Link + PIN)** (a sentence, the link and the PIN). "Copy Player Link Only" is under More Options. The plain
-  panel has "Copy invite (watch link + PIN)". The room's QR code is the controller link (docs/host-panel-flow.md).
+  holds that key, so the code gives nothing new. The host's Accept still applies when they join as a player.
+- The F8 panel's invite for friends far away is the **watch link**: its QR code and **Copy Invite
+  (Watch Link)** (one sentence and the link). "Copy Player Link Only" is under More Options. The plain
+  panel has "Copy invite (watch link)". The room's QR code is the controller link (docs/host-panel-flow.md).
 
-### Does watching need Accept and/or the PIN? (setting "Screen share / Watchers need")
+### Watchers always need the host's Accept
 
-| Setting | A new watch device must… | For | Against |
-|---|---|---|---|
-| **PinAndAccept** (default, recommended) | enter the PIN (when one is set), then the host accepts | Same safety as a player; a leaked link alone shows nothing | One more click for the host per watcher |
-| AcceptOnly | be accepted | No PIN to pass on | A link that leaked still reaches the Accept list (the host decides) |
-| PinOnly | enter the PIN | No host click | Anyone with link + PIN watches without the host seeing it first |
+A new watch device opens the watch link and waits; the host presses Let Them In. There is no setting for this and
+no way to let someone watch without the host accepting them. (PIN removed 2026-12-15, Ashmata: the old setting
+"Screen share / Watchers need" with PinAndAccept / AcceptOnly / PinOnly is gone with it.)
 
-Recommendation: **PinAndAccept**. The picture can show things the host did not mean to share (their
+Why: the picture can show things the host did not mean to share (their
 desktop if the game is minimised is not shared, but chat pop-ups drawn over the game are), so the host
-should see each watcher before they get it. A device the host let in once comes back without asking again
+should see each watcher before they get it. A link that leaked reaches the waiting list and shows nothing. A device the host let in once comes back without asking again
 until the game restarts. Remove in the F8 list ends their watch at once ("The host stopped your watch link.").
 
 ## No picker for the host, and only ever the game
@@ -136,6 +134,23 @@ if it was moved or minimised (from the taskbar). Limits: it still has a taskbar 
 focus result was noisy on a desktop in use, so check it in the game (does the game keep the keyboard when
 Share My Screen is pressed?).
 
+### Hardware encoding and capture speed: what the launch switches do (checked 2026-12-11)
+
+Read through `ShareBrowser.Arguments`: nothing in the command line turns the GPU, hardware video encoding or the
+capture's acceleration off (no `--disable-gpu`, no `--disable-accelerated-video-encode`, no software-rendering
+switch); the profile is a fresh `--user-data-dir`, which leaves the browser's own GPU decisions (its block list
+included) as they are. The one thing found that can slow an off-screen window is Chromium's own occlusion tracking
+on Windows ("native window occlusion"): a window it believes is covered or off screen may stop drawing and
+producing frames, and `--disable-backgrounding-occluded-windows` only covers the renderer's priority, not this.
+So **one switch was added: `--disable-features=CalculateNativeWinOcclusion`**. Effect: the window is never treated as
+hidden by that check (the older behaviour). Fallback: a browser that does not know the name ignores it, and the
+share window then behaves as before; it cannot break the capture or the picker rules (the same checks apply).
+Nothing else was added on purpose: forcing encoder or GPU switches (`--enable-features=...`, `--ignore-gpu-blocklist`)
+can make a driver problem worse, and we do not yet know that hardware encoding is off. The log lines below say
+whether it is (`hwenc=hw|sw`, `impl=`); to cross-check by hand, open `edge://gpu` in Edge on that PC and read
+"Video Encode" (and "Video Decode"): "Hardware accelerated" is what we want. Whether the occlusion switch helps is
+also a guess until the next test shows the capture rate (`src=`).
+
 ### The trade-off, plainly
 
 Skipping the picker works today, but only through **Chromium test switches**
@@ -162,7 +177,7 @@ a red line in F8, never a picker and never another window. Alternatives:
 - While sharing, the share page shows a red **SHARING** badge; the F8 panel says "Screen share: sharing to N"
   and lists each watcher with **Remove**. The browser shows its own "sharing this window" bar.
 - Stopping is one click: **Stop** on the F8 panel's sharing line (closes the share window).
-- Players may watch when seated; watchers when let in (per the setting). A device waiting for Accept,
+- Players may watch when seated; watchers when let in. A device waiting for Accept,
   refused, or with no hello gets nothing.
 - A removed or freed guest, a removed watcher, or a disconnected device stops receiving at once: the mod tells
   the share page to close that connection and the page closes it.
@@ -175,7 +190,7 @@ a red line in F8, never a picker and never another window. Alternatives:
   key, so they cannot pose as the share page.
 - `GET /share` is answered only when the request arrived on loopback **and** its `Host` is
   `127.0.0.1:<port>` or `localhost:<port>`. A phone, a relay guest (they arrive on loopback with the relay's
-  `Host`) or a tunnel gets 404. `/ws?kid=<share key id>` follows the same rule, otherwise 403. Share frames may
+  `Host`) or a proxy on this PC gets 404. `/ws?kid=<share key id>` follows the same rule, otherwise 403. Share frames may
   be up to 72 KB raw (48 KB of JSON once opened); guests keep the 8 KB limit.
 - `http://127.0.0.1` counts as a secure page, so capture is allowed without a certificate.
 - The key travels in the address's `#s=` part and is kept in `sessionStorage`. A program on the same PC
@@ -206,10 +221,11 @@ All sealed JSON, as in `docs/protocol.md`. Messages to the mod are flat objects 
 | mod → page | `quality` `q` | F8's quality choice; the page applies it at once and keeps it. |
 | page → mod | `stats` `q`, `up`, `warn` | Every 2 s while sharing: what goes out, and a warning in plain words (F8 shows both). |
 | page → mod | `wstat` `w`, `line` | Every 2 s per watcher: what reaches them (size, fps, delay), one line for F8. |
+| page → mod | `slog` `k`, `w`, `line` | Diagnostics for the game log (below): `k` is `env` / `cap` (once at the start), `watch` (every ~10 s per watcher), `change` (a full snapshot when the limit changes). The mod caps, cleans and writes them; nothing reaches F8. |
 | page → mod | `notgame` `why` | The page itself stopped the capture: not a window, system audio, or the source changed. F8: "That is not the game window…". |
 | page → mod | `autofail` `why` | The share window could not pick the game window by itself (switch broken, browser refused, no capture in 10 s). The mod closes the window and F8 says so. |
 
-Texts from the page are cut to 120–300 characters with control characters removed before F8 shows them.
+Texts from the page are cut to 120–420 characters with control characters removed before F8 shows them (the shortage and software warnings may run to three sentences, 420). A `slog` line is cut to 700 characters, kept to printable ASCII, and has addresses and 32-character key-like tokens masked.
 
 ### Controller / watch page ↔ mod (the existing sealed channel)
 
@@ -220,7 +236,7 @@ Texts from the page are cut to 120–300 characters with control characters remo
 | mod → guest | `sharenote` `ok`, `text` | Status or refusal. |
 | mod → guest | `rtc` `w`, `kind:"offer"`, `sdp`, `ice:[…]` / `kind:"cand"` / `kind:"end"`, `why` | From the share page, or the end of this watch. |
 | guest → mod | `rtc` `w`, `kind:"answer"`, `sdp` / `kind:"cand"`, `c`, `mid`, `ml` | Answer and candidates. |
-| guest → mod | `rtc` `w`, `kind:"view"`, `vw`, `vh` (1–8192), optional `ms` (0–60000), `show` (0/1) | The picture's size on this screen, this side's delay, hidden or not. Passed to the share page with only these fields. |
+| guest → mod | `rtc` `w`, `kind:"view"`, `vw`, `vh` (1–8192), optional `ms` (0–60000), `show` (0/1), and this browser's own decoding report: `fps` (0–1000 decoded a second), `drop` (0–1 000 000 frames dropped since the last report), `dec` (`h264 vp8 vp9 av1 h265`), `dhw` (0/1: hardware decoder; left out where the browser does not say, e.g. Firefox), `dimpl` (decoder name, up to 32 of `A-Za-z0-9._ -`), `ua` (`chrome firefox safari edge other`, never the user-agent text), `mob` (0/1) | The picture's size on this screen, this side's delay, hidden or not, and how it decodes. Passed to the share page with only these fields, each checked on its own (a bad one is dropped, the rest goes on); the decoding report only ever reaches the game log. |
 | watcher → mod | `qr` `base` | Asks for the join code; answered with `joinqr` `link`, `size`, `rows` (only when let in). |
 
 Rules: an `rtc` is forwarded only for that connection's own live watch; `sdp` over 40 000 characters or `c`
@@ -244,8 +260,8 @@ guest-frame limit (an answer is 2–4 KB).
 |---|---|---|---|---|
 | Light | 960×540, 30 fps | 1.2 | H.264, VP8 | keep the frame rate |
 | Normal | 1280×720, 30 fps | 2.5 | H.264, VP8 | keep the frame rate |
-| Sharp | 1920×1080, 30 fps | 4 / 2.5 / 2 | AV1*, VP9*, H.264, VP8 | keep the resolution |
-| 1080p 60 | 1920×1080, 60 fps | 6.5 / 4 / 3.3 | AV1*, VP9*, H.264, VP8 | keep the resolution |
+| Sharp | 1920×1080, 30 fps | 4 / 2.5 / 2 | AV1*, VP9*, H.264, VP8 | **step the picture down, keep the frame rate** (changed 2026-12-11) |
+| 1080p 60 | 1920×1080, 60 fps | 6.5 / 4 / 3.3 | AV1*, VP9*, H.264, VP8 | **step the picture down, keep the frame rate** (changed 2026-12-11) |
 | 4K | 3840×2160, 30 fps | 16 / 10 / 8 | AV1*, VP9*, H.264, VP8 | keep the resolution |
 | 4K 60 | 3840×2160, 60 fps | 25 / 16 / 13 | AV1*, VP9*, H.264, VP8 | keep the resolution |
 | **Auto** (default) | 1080p first, then 1440p, 4K; 720p floor | as 4K | as 4K | keep the resolution; Auto steps itself |
@@ -279,12 +295,21 @@ DD2 is turn-based: mostly still screens with short fight animations, so "medium 
 The 4K rates sit between medium and high motion; 60 fps is about ×1.6 (a game screen changes less per frame at
 60). They are ceilings: a still screen uses far less, and WebRTC lowers the rate when the line is short.
 
-**Crisp text: "keep the resolution" and `motion`.** From 1080p up, `degradationPreference =
-"maintain-resolution"`: when bandwidth or the encoder runs short the encoder gives up frames, never pixels, so
-small text (skills, stress, wounds) stays readable; in a turn-based game a fight animation at 15 fps costs
-little. `balanced` would let the browser shrink the picture by itself (its quality scaler), soft text exactly
-when the screen gets busy; Auto shrinks in clear steps instead. Light and Normal keep "keep the frame rate"
-(smoothness on a small phone). `contentHint = "detail"` (Chrome's screen-share mode) was the planned choice for
+**Crisp text: "keep the resolution" (4K and Auto only) and `motion`.** 4K, 4K 60 and Auto use
+`degradationPreference = "maintain-resolution"`: when bandwidth or the encoder runs short the encoder gives up
+frames, never pixels, so small text (skills, stress, wounds) stays readable; in a turn-based game a fight animation
+at 15 fps costs little. Auto keeps it because Auto does the stepping itself, in clear steps (below): a second,
+browser-side adaptation on top would step down twice for one shortage.
+
+**Changed 2026-12-11: Sharp and 1080p 60 now use "keep the frame rate" (`maintain-framerate`), like Light and
+Normal.** Why: in a real play test Sharp ran at about 15 fps for a remote watcher with good bandwidth on both sides.
+With "keep the resolution" a limited encoder (or line) can only shed frames, so 1080p stays at 15 fps. With "keep the
+frame rate" the browser steps the picture down instead (for example 1080p to 720p at 30 fps) and climbs back when
+the load goes. For these two qualities a smaller picture at the chosen speed beats a sharp one at half of it. The text
+trade-off is gone for them (a stepped-down picture is softer), and the 4K choices are unchanged. This is a guess
+at the cure, not a measured one: the cause of the 15 fps is not known yet (the capture may be what is slow, and
+then no encoder setting helps). The game-log lines below tell us which it is. It only works with
+`contentHint = "motion"`, which every quality uses (Chrome ignores the preference for `detail`/`text`). `contentHint = "detail"` (Chrome's screen-share mode) was the planned choice for
 4K, but measured on the same 4K picture it was worse on every count, with no sharper result:
 
 | 4K test picture | fps | encode per frame | delay (median) | QP (lower = sharper) |
@@ -403,6 +428,11 @@ on the same Wi-Fi it is no problem. The share page shows:
 - a **warning** after 4 s of shortage: "Not enough bandwidth for Sam … Choose Sharp, or fewer guests", or
   "This PC cannot encode fast enough for 3 copies at 4K: let fewer guests watch, or choose Sharp (1080p)."
   A low estimate alone does not warn (a still screen needs little, and the estimate only grows when used).
+- a **software-encoder warning** (2026-12-11): when the browser says a watcher's encoder is not hardware
+  (`powerEfficientEncoder === false`) and the picture it sends is 1080p or more, the share page and F8 say "This PC is
+  encoding in software; sharing may be choppy. Lower the quality or close other programs." It is the browser's own
+  answer, not a guess; where the browser does not say (no value), nothing is shown. It sits beside the other
+  shortage warnings (all together up to 420 characters).
 - Encoder load: every watcher is a separate encode. Consumer GPUs encode several 4K streams at once (NVIDIA
   GeForce cards allow a limited number of simultaneous encoder sessions, 8 on current drivers), but without a
   hardware encoder 4K H.264 runs in software (OpenH264) once per watcher: expect "limited by this PC's encoder"
@@ -421,16 +451,23 @@ on the same Wi-Fi it is no problem. The share page shows:
   `scaleResolutionDownBy` = capture height / that, top rate × (that / quality height)^1.5. So the small Watch
   box gets 360p, a phone about 720–1080p, a 1280×800 laptop's watch page 540p, a 4K screen 4K. A page that
   never reports keeps the quality's full size.
-- **Stats** (watch page): a small line, off by default and remembered, with what really arrives: e.g.
-  "3840×2160 · 30 fps · 11.8 Mbit/s · AV1 (hardware) · delay here 24 ms (network 1, buffer 15, decode 8) ·
-  shown at 2880×1620". "shown at" is the picture's size
-  on the screen in device pixels: if it is much smaller than what arrives, a lower quality looks the same.
+- **Stats** (watch page): a small readout, off by default and remembered, four lines of what really arrives, e.g.
+  "3840×2160 · 30 fps · 11.8 Mbit/s · av1 (hardware) · shown at 2880×1620" /
+  "Decoder: hardware decode (ExternalDecoder) · frames dropped: 0" /
+  "Packet loss: 0.0 % · jitter: 3 ms · round trip: 24 ms · delay here 24 ms (network 12, buffer 8, decode 4)" /
+  "Browser: firefox (computer)", then "updated 4 s ago" and a **Copy** button. It is read when switched on, again 2 s
+  later (the first rates), then **every 10 s** (changed 2026-12-11 from every second: one `getStats` per 10 s, nothing
+  running while it is off, only a one-second text update of the age). Rates are over the time since the last reading.
+  **Copy** puts the same text on the clipboard as plain text (with a heading), using the clipboard API where the page
+  is secure and the older copy command on plain http; it holds no address or key (none is in the readout).
+  "shown at" is the picture's size on the screen in device pixels: if it is much smaller than what arrives, a lower
+  quality looks the same. Firefox does not say whether its decoder is hardware: the line then says so.
 - **Sound:** the captured track as it comes (no echo cancelling, noise suppression or gain control; the host
   keeps hearing the game), Opus in stereo, about 65 kbit/s (see "Saving bandwidth").
 
 ## The viewer
 
-- **Watch page** (watch link): the picture with **Full screen**, **Mute** and **volume**, the status line
+- **Watch page** (watch link): the picture with **Full screen** (it says **Exit full screen**, with the same label for screen readers, while in full screen, and goes back by itself when Esc or the browser leaves it), **Mute** and **volume**, the status line
   ("Watching as Sam · game sound"), and the "CONTROLLER QR (player link)" box with the player code, link and Copy. No game tabs,
   no seat. If the host stops, it says "The host stopped sharing." and the picture returns when they share
   again. After a blocked network or a removal it waits for **Watch again**.
@@ -483,6 +520,94 @@ A TURN server relays the video when a direct connection fails. What it would nee
   Never a password in the mod.
 - **Mod side:** add the TURN entry to the `ice` list; no page change.
 
+## What the game log says (added 2026-12-11, to find what limits the frame rate)
+
+A real play test ran Sharp (1080p) at about 15 fps for a watcher in Firefox, with good bandwidth on both sides. We do
+not know the limit, so the share page now writes numbers to the game's log (`BepInEx/LogOutput.log`, through the mod's
+usual log) while sharing. The share page sends `{type:"slog", k, w, line}`; `CoopHub.ShareLog` (Hub/ScreenShare.cs)
+caps, cleans and writes it. Every line starts with `screen share`. A watcher is named by seat number
+(`seat 2`) or `watcher w3`, never by name. No address, key or user-agent text is ever in a line (the page sends
+only numbers and short words; the mod masks IPv4/IPv6 addresses and 32+ character tokens as a second lock).
+Keys are `name=value`; `-` means not available; `hw` hardware, `sw` software, `?` unknown.
+
+**1. At the start of a share (once, after the hardware probe):**
+
+    screen share env: browser=edge 158 cores=16 surface=window capture=1920x1080@30.0 asked=30 quality=sharp hwenc4k30=av1:no,vp9:no,h264:hw hwenc1080p60=av1:no,vp9:no,h264:hw,vp8:sw hw=hardware,sw=software only,no=not supported gpu=ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Direct3D11 vs_5_0 ps_5_0, D3D11)
+    screen share capture: preview showed 29.8 fps over 4 s window=1920x1080 settings_fps=30.0
+
+`env`: the share window's browser and major version, CPU threads, the capture size and frame rate the browser
+reports (`capture=WxH@fps`; the window size is the game window's) against the rate asked for, the Media
+Capabilities answer per codec for hardware encoding at 4K 30 and at 1080p 60 (`hw` = encodes in hardware,
+`sw` = only in software, `no` = not supported), and the graphics adapter's name (WebGL renderer text; hardware, not a
+person). `capture`: how many frames a second the preview of the capture drew over 4 s, a few seconds after the start (0
+means the off-screen preview did not draw; then rely on `src=` below).
+
+**2. Every ~10 s per watcher (first 10 minutes; then once a minute; never while their tab is paused):**
+
+    screen share stats seat 2: q=sharp lvl=0 tgt=1080 sent=1920x1080 fps=15 enc=15 src=30 kbps=3100 aob_kbps=8200 qlr=cpu codec=h264 impl=OpenH264 hwenc=sw enc_ms=41.2 rtt_ms=24 loss_pct=0.0 | watcher: fps=15 dropped=0 codec=h264 decoder=hw(ExternalDecoder) ua=firefox mobile=0
+
+| Field | Meaning |
+|---|---|
+| `q` `lvl` `tgt` | The quality chosen; Auto's step for this watcher (0 when not Auto); the height the page aims at for them. |
+| `sent=` | Picture size the encoder really sends. |
+| `fps=` `enc=` `src=` | Frames a second **sent** (the browser's `framesPerSecond`), **encoded** (counted over the interval), and **handed to the encoder by the capture** (`src`, the media source's frame counter). `src` low = the capture or the game's own drawing is the limit; `src` high and `enc` low = the encoder; `enc` high and `fps` lower should not happen. |
+| `kbps=` `aob_kbps=` | Bit rate going out; the browser's estimate of the line (`availableOutgoingBitrate`). |
+| `qlr=` | `qualityLimitationReason`: `none`, `cpu` (this PC's encoder), `bandwidth`, `other`. |
+| `codec=` `impl=` `hwenc=` | Codec in use; the encoder's name (`OpenH264`, `libvpx`, `ExternalEncoder`, a Media Foundation name …); hardware or software (`powerEfficientEncoder`). |
+| `enc_ms=` | Encode time per frame over the interval. Above the frame time (33 ms at 30 fps) the encoder cannot keep up. |
+| `rtt_ms=` `loss_pct=` | Round trip and the share of packets the watcher reports lost. |
+| `\| watcher:` | What the **watcher's** browser reports back in its `view` message: `fps` decoded a second, `dropped` frames since last report, `codec`, `decoder=hw`/`sw`/`?` with its name in brackets where the browser tells, `ua` (family only: chrome, firefox, safari, edge, other) and `mobile=0/1`. |
+
+**3. When the limit changes (a full snapshot, at most one per 4 s per watcher, e.g. `none` to `cpu`):**
+
+    screen share snapshot seat 2: limit none->cpu q=sharp lvl=0 tgt=1080 sent=1920x1080 fps=15 enc=15 src=30 kbps=3100 aob_kbps=8200 qlr=cpu codec=h264 impl=OpenH264 hwenc=sw enc_ms=41.2 rtt_ms=24 loss_pct=0.0 qld_s=none:80.1,cpu:12.3,bandwidth:0.0,other:0.0 qlrc=3 jit_ms=3.0 nack=0 pli=2 fir=0 keyframes=5 maxkbps=4000 view=1280x720 remote=0 capture=1920x1080@30.0 | watcher: fps=15 dropped=0 codec=h264 decoder=hw(ExternalDecoder) ua=firefox mobile=0 buf+dec_ms=22
+
+Adds: how many seconds the browser spent in each limitation state (`qld_s`), resolution-change count (`qlrc`), jitter,
+NACK/PLI/FIR counts and key frames (a lossy line shows many NACKs/PLIs), the rate ceiling, the size the watcher
+reported, whether the watcher is on the internet, and the capture settings.
+
+**Cost and caps.** One compact line per watcher per 10 s at most (the mod drops a second one within 9 s); 60 lines per
+watch, then one per minute; a snapshot at most every 4 s per watcher; start lines at most every 3 s; and 3000 lines
+per game run in all, then one note ("no more") and silence. Nothing is written while sharing is off or a watcher's
+tab is hidden. Tests: `tests/Bridge/ScreenShareTests` (the format, seat naming, each cap, the budget, address and
+key masking, length) and the share page checks.
+
+**How to read it.** Compare `src`, `enc` and the watcher's `fps`:
+
+| You see | The limit is |
+|---|---|
+| `src` about 15 (in a fight, not a still screen) | the capture: the game window hands over few frames (the game's own frame rate, or the browser's window capture). No encoder setting fixes it. |
+| `src` 30, `enc` 15, `qlr=cpu`, `hwenc=sw`, big `enc_ms` | this PC's encoder: software encoding. See `hwenc4k30`/`hwenc1080p60` in `env` and `edge://gpu`. |
+| `src` 30, `enc` 30, `fps` 30, watcher `fps` 15, `dropped` high or `decoder=sw` | the watcher's decoder (Firefox software H.264/VP9 on a weak machine). |
+| `qlr=bandwidth`, `aob_kbps` low, `loss_pct` above 1, many `nack`/`pli` | the line. |
+| everything 30 and clean | not a limit on our side: the watcher's screen or their browser's playback. |
+
+## Firefox as a watcher (read 2026-12-11; what is fixed and what is a guess)
+
+What the watch page does that depends on the browser, and what we found:
+
+- **Jitter buffer hint** (`jitterBufferTarget = 0`, older Chrome `playoutDelayHint = 0`): guarded by `in`; Firefox
+  either lacks it or ignores it. Harmless, no effect there. Not Chrome-only in a harmful way.
+- **Codec order.** When the host offers AV1 or VP9 first (only where the host's PC encodes them in hardware at 4K),
+  the watch page asks Media Capabilities `decodingInfo({type:"webrtc"})`. Firefox does not answer that for WebRTC (it
+  rejects or says not supported), so the code counts AV1/VP9 as "no hardware decoder" and moves them behind H.264
+  through `setCodecPreferences` (Firefox 128+). That is the right outcome for Firefox, which decodes AV1/VP9 in
+  software. On a Firefox without `setCodecPreferences` the browser's own choice stands, which may be AV1 (software
+  decode). **Not fixed** (a guess how often it matters): an older Firefox could end up on a software AV1 decode.
+- **H.264 decoding in Firefox** is a platform decoder on some systems and OpenH264 (software) on others. We cannot tell
+  from here; the watcher's report now says `decoder=hw|sw|?` (Firefox sends `?`, it has no flag), plus its decoded fps
+  and dropped frames. A Firefox that cannot take the host's H.264 profile (the host's hardware encoder offers High
+  profiles) will answer VP8, which the host then encodes **in software** per watcher: a possible cause of the observed 15
+  fps. The `codec=` and `impl=` fields in the host's line will show it. Guess, not confirmed.
+- **Fixed: this side's delay was never reported by Firefox.** The delay readout needed `jitterBufferEmittedCount` and
+  `totalDecodeTime`, which Firefox lacks or has late; without them the page silently stopped reporting (the host
+  showed "their side not reported" and the Stats line had no delay). It now falls back to frames decoded as the
+  divisor and reports what it has. (Whether Firefox exposes `jitterBufferDelay` at all is not checked here.)
+- **Fixed: the watch page's report**: decoded fps, frames dropped, codec, decoder flag and name, browser family and
+  mobile flag now travel in the `view` message (limits above) and appear in the host's log line.
+- The host-side `x-google-start-bitrate` hint is added to the **answer** the host reads; Firefox ignores it, the
+  bandwidth estimate does the same job a few seconds later. Not a cause of low fps.
+
 ## Tests
 
 - Bridge (`tests/Bridge/ScreenShareTests.cs`, `WatcherTests.cs`): share handshake and key, who may watch,
@@ -505,6 +630,12 @@ A TURN server relays the video when a direct connection fails. What it would nee
   stays ≤540p; Auto climbing; the delay readout; per-quality resolution, fps, bitrate, QP, encode time and
   real delay read from a clock drawn in the test picture; `motion` vs `detail`; still vs moving bitrate; a hidden
   tab getting no video but sound, and a key frame on return. It prints the measurements quoted above.
+- The game-log lines and the watcher's report (2026-12-11): Bridge tests for the `slog` message (format, seat naming, rates,
+  budget, masking, length), for each added `view` field (valid ones pass, bad ones are dropped one by one, the
+  user-agent text never passes) and for the launch switch (exactly one `--disable-features`, no GPU switch); share-page
+  checks: Sharp keeps the frame rate, the env and watch lines arrive with their fields and no address or key, a limit
+  change gives a snapshot, the software warning, the Stats readout (four lines, 10 s, "updated N s ago", Copy with and
+  without the clipboard API) and the Full screen label going both ways.
 - Picker probe (`tools/screenshare-test/picker_probe.py`): the switch findings above.
 
 ## Check in the real game
@@ -512,7 +643,7 @@ A TURN server relays the video when a direct connection fails. What it would nee
 1. F8 → Connect → Online (Online Co-op) → step 2 → **Share My Screen**: a small window opens and shares straight away; the panel says
    sharing, game sound (application audio). Check no browser share box appeared.
 2. Watch link (F8 → Connect → Online (Online Co-op) → Copy Invite) on a laptop: the host gets "wants to watch", accepts; picture and
-   sound arrive; the join code on the laptop opens the normal join (PIN, Accept).
+   sound arrive; the join code on the laptop opens the normal join (Accept).
 3. A player phone on the same Wi-Fi: **Watch**, small and big, fight screen does not jump.
 4. Exclusive full screen: the panel should say "Switch to borderless or windowed for screen share…" under the share
    line once the share window opens (and Share My Screen flashes it); in borderless or windowed it must not. If
@@ -529,8 +660,60 @@ A TURN server relays the video when a direct connection fails. What it would nee
    fps, delay, and why it is limited. A phone watching at the same time should settle at 720–1080p.
 9. Pick **4K 60**, then **1080p 60**: note fps and delay on the TV, and the game's own frame rate on the PC
    (two 4K encodes at 60 fps is the heaviest case).
-10. Put the watcher's browser tab in the background: the share page says "Picture paused"; back in front, the
+10. **Frame-rate test for the log (2026-12-11):** see "The next play test" below.
+11. Put the watcher's browser tab in the background: the share page says "Picture paused"; back in front, the
     picture is whole at once.
+
+## Left out, and why
+
+## Why it sat at 15 to 20 frames a second (found 2026-12-15)
+
+**Seen in the game's log** (play test 2026-12-13, Sharp, 4K game window, watchers in Edge and Chrome, 200 stats lines):
+`src` (frames the capture hands the encoder) median 18, never above 29; `enc` the same as `src`; the encoder was the
+graphics card (`D3D12VideoEncodeAccelerator`) at 8 ms a frame; `aob_kbps` about 8,500 against a 4,000 limit;
+`loss_pct` 0; `rtt_ms` 92; `qlr=none` in 167 of 200 lines. So the encoder, the upload and the watcher were all idle
+waiting for frames. **The window capture was the limit**, not the internet. A relay or SFU would not have changed it.
+(The `hwenc...` words in the `env` line said `sw` in that session while the real encoder was hardware: that probe is
+not to be trusted; `impl=` and `hwenc=` in the watcher lines are.)
+
+**Seen in a stand-in test, not yet in the game** (`tools/screenshare-test/capture_size_probe.py`: a browser window
+that repaints a 4K picture 60 times a second, captured by an off-screen Edge started as the mod starts it):
+
+| Capture asked for | Frames a second the capture gave (4K window) |
+| --- | --- |
+| 30 (what the mod asked) | 18 to 24 |
+| 31, 45, 60, 61, 90, 120 | 25 to 30 |
+
+- Asking for exactly 30 is the trouble: the capture skips a frame that arrives a moment before its 33 ms are up and
+  waits for the next one (read from the WebRTC source, `wgc_capture_session.cc`, `MinUpdateInterval`; the numbers
+  above fit it). **Fix built 2026-12-15:** the capture is asked for 60 and the encoder still sends 30
+  (`captureFps` in share.html; the `env` line now shows `asked=60 send=30`).
+- The window's size hardly matters: a 1080p window gave the same numbers.
+- Asking the browser to shrink the capture to 1080p made it slower (20 to 25), so that is not done.
+- The share window being off screen does not matter (same numbers in view).
+- Chromium's `WebRtcAllowWgcUsingTexture` switch did not help; `ZeroCopyDesktopCapture` gave no picture at all.
+- **Nothing lifted the capture above about 30** on this PC, whatever was asked. So the "1080p 60" and "4K 60"
+  qualities cannot reach 60 through the browser's capture here. A real 60 needs our own capture program (Windows
+  Graphics Capture with the graphics card's encoder, as OBS does): the "native capture" item under "Left out".
+
+## The next play test (to give us the numbers)
+
+**First, after the 2026-12-15 fix is installed:** share on Sharp for two minutes in a fight and look for `src=` in the
+`screen share stats` lines. 26 to 30 means the fix works in the game; still 15 to 20 means the stand-in misled us.
+The older steps below still apply for a Firefox watcher.
+
+
+1. Choose **Sharp** by hand in F8 (not Auto), one watcher in **Firefox** (the one that saw 15 fps), in a fight with
+   animation (a still screen sends few frames and would look like a low rate). Keep the game borderless/windowed.
+2. Let it run **3 minutes**. In Firefox open the watch page's **Stats** and press **Copy** once at the end (it is
+   plain text; paste it into the message).
+3. Repeat once with a **Chrome or Edge** watcher (one minute is enough), and once with **Normal** and Firefox (one
+   minute) so we can compare.
+4. If it can be done in a minute: open `edge://gpu` in Edge on the gaming PC and note the "Video Encode" line
+   (hardware accelerated or software only).
+5. Send: the lines that begin `screen share` from `BepInEx/LogOutput.log` in the game's folder (they are all in one
+   block: search for "screen share env"), the Copy text, which quality and how many watchers, and what the watcher
+   felt (choppy, how long). Nothing in them names an address or key.
 
 ## Left out, and why
 

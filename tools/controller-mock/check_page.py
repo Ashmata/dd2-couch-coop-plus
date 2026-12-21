@@ -305,8 +305,9 @@ def main():
         page_checks_typed_code.run(t)
         page_checks_sealed.run(t)
         page_checks_host_claim.run(t)
-        bag_shot, code_shot, comfort_shot, desk_heroes_shot, desk_shot, dibs_shot, door_shot, gloss_shot, heroes_shot, icon_shot, moment_shot, phone_shot, pin_shot, pin_wrong_shot, ping_shot, sell_shot, shots_dec, upnext_shot, wish_shot = \
-            t.bag_shot, t.code_shot, t.comfort_shot, t.desk_heroes_shot, t.desk_shot, t.dibs_shot, t.door_shot, t.gloss_shot, t.heroes_shot, t.icon_shot, t.moment_shot, t.phone_shot, t.pin_shot, t.pin_wrong_shot, t.ping_shot, t.sell_shot, t.shots_dec, t.upnext_shot, t.wish_shot
+        page_checks_extras.run_drive(t)
+        bag_shot, code_shot, comfort_shot, desk_heroes_shot, desk_shot, dibs_shot, door_shot, gloss_shot, heroes_shot, icon_shot, moment_shot, phone_shot, ping_shot, sell_shot, shots_dec, upnext_shot, wish_shot = \
+            t.bag_shot, t.code_shot, t.comfort_shot, t.desk_heroes_shot, t.desk_shot, t.dibs_shot, t.door_shot, t.gloss_shot, t.heroes_shot, t.icon_shot, t.moment_shot, t.phone_shot, t.ping_shot, t.sell_shot, t.shots_dec, t.upnext_shot, t.wish_shot
 
         # ---------- bye ----------
         ctl(clear=1)
@@ -378,7 +379,7 @@ def main():
         cdp.js("document.getElementById('name').value = 'Quinn'; document.getElementById('join').click()")
         check("legacy: pending -> lobby", until("__t.scr() === 'lobby'", 8000), cdp.js("__t.scr()"))
         h = log()["hellos"]
-        check("legacy: plain hello without connection id or PIN", len(h) == 1 and h[0]["wire"] == "legacy" and "peer_ok" not in h[0] and h[0]["pin"] is None, h)
+        check("legacy: plain hello without connection id or anything else", len(h) == 1 and h[0]["wire"] == "legacy" and "peer_ok" not in h[0] and h[0]["extra"] == [], h)
         check("legacy: no lock in the footer, debug log says so",
               cdp.js("document.getElementById('lock').hidden") and "legacy link (not sealed)" in cdp.js("__t.dlog()"))
         ctl(clear=1, goto="hero:271")
@@ -399,7 +400,7 @@ def main():
         csp_ok("legacy run")
 
         print("\nview timings (headless browser on this PC):\n  " + "\n  ".join(timings).replace("after -1.0 ms", "not measured (this headless browser drew no frames)"))
-        print("\nscreenshots:\n  " + "\n  ".join([phone_shot, desk_shot, icon_shot, heroes_shot, bag_shot, desk_heroes_shot, pin_shot, pin_wrong_shot, comfort_shot, upnext_shot, gloss_shot, moment_shot, door_shot, ping_shot, dibs_shot, wish_shot, sell_shot, code_shot, t.host_claim_shot, t.host_stale_shot, t.lan_tip_shot, t.lan_blocked_shot] + shots_dec + shots_share))
+        print("\nscreenshots:\n  " + "\n  ".join([phone_shot, desk_shot, icon_shot, heroes_shot, bag_shot, desk_heroes_shot, comfort_shot, upnext_shot, gloss_shot, moment_shot, door_shot, ping_shot, dibs_shot, wish_shot, sell_shot, code_shot, t.host_claim_shot, t.host_stale_shot, t.lan_tip_shot, t.lan_blocked_shot] + shots_dec + shots_share))
     finally:
         proc.terminate()
         mock.terminate()

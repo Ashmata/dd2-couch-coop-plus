@@ -8,10 +8,10 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
     /// <summary>
     /// The game's side of typed codes over the relay (docs/typed-code.md): asks the relay for a first half, keeps the
     /// code's life and its wrong tries, and runs CPace with every guest who comes with the code. A good run hands the
-    /// guest the normal link key; the guest then joins like everyone else (PIN, Accept).
+    /// guest the normal link key; the guest then joins like everyone else (the host's Accept).
     /// Everything it says to the relay goes through one callback, as relay lines ("t0:", "x0:", "m&lt;guest&gt;:...",
     /// "c&lt;guest&gt;:&lt;code&gt;"). Thread-safe: the relay reader, the relay writer and the game call it.
-    /// Guests on the home network, a forwarded port or the tunnel reach the same desk through the game's own web server
+    /// Guests on the home network or a forwarded port reach the same desk through the game's own web server
     /// (<see cref="ArriveHere"/>): same code, same tries, same limit of runs at once. Their runs are bound to
     /// <see cref="HomeRoom"/> instead of the relay room. Without a relay, <see cref="AskHere"/> makes the whole code here.
     /// </summary>
@@ -83,7 +83,7 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
 
         /// <summary>
         /// A code without the relay: both halves are made here, so it works only through the game's own web server
-        /// (home network, own port forward, tunnel). A new one replaces any old one at once.
+        /// (home network, router way, own port forward). A new one replaces any old one at once.
         /// </summary>
         public void AskHere()
         {
@@ -192,7 +192,7 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
                     _wrong--;
                     run.Counted = false;
                     _joined++;
-                    _log("a guest typed the code and got the link (PIN and Accept still to come)");
+                    _log("a guest typed the code and got the link (Accept still to come)");
                     End(guest, 1000);
                     return;
                 }

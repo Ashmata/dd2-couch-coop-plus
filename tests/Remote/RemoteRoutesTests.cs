@@ -47,7 +47,7 @@ namespace Dd2CouchCoopPlus.Remote.Tests
         public void Nothing_runs_before_the_host_presses_start()
         {
             var g = new Rig(RemoteRoute.Relay, RemoteRoute.Router);
-            g.Routes.SetOn(RemoteRoute.Tunnel, true);
+            g.Routes.SetOn(RemoteRoute.OwnPort, true);
             Assert.All(g.Ways.Values, w => Assert.Equal(0, w.Starts));
             Assert.Equal(RemotePhase.Off, g.Routes.Summary().Phase);
             Assert.Empty(g.Routes.Summary().AllowedHosts);
@@ -56,12 +56,11 @@ namespace Dd2CouchCoopPlus.Remote.Tests
         [Fact]
         public void Start_runs_only_the_switched_on_ways()
         {
-            var g = new Rig(RemoteRoute.Relay, RemoteRoute.Tunnel);
+            var g = new Rig(RemoteRoute.Relay, RemoteRoute.OwnPort);
             g.Routes.Start();
             Assert.Equal(1, g[RemoteRoute.Relay].Starts);
-            Assert.Equal(1, g[RemoteRoute.Tunnel].Starts);
+            Assert.Equal(1, g[RemoteRoute.OwnPort].Starts);
             Assert.Equal(0, g[RemoteRoute.Router].Starts);
-            Assert.Equal(0, g[RemoteRoute.OwnPort].Starts);
             Assert.Equal(RemotePhase.Off, g.Routes.StatusOf(RemoteRoute.Router).Phase);
             Assert.Equal(RemoteRoutes.SwitchedOff, g.Routes.StatusOf(RemoteRoute.Router).Step);
         }
@@ -69,27 +68,26 @@ namespace Dd2CouchCoopPlus.Remote.Tests
         [Fact]
         public void The_web_server_accepts_every_way_that_is_on_and_no_other()
         {
-            var g = new Rig(RemoteRoute.Relay, RemoteRoute.Router, RemoteRoute.Tunnel);
+            var g = new Rig(RemoteRoute.Relay, RemoteRoute.Router, RemoteRoute.OwnPort);
             g[RemoteRoute.Router].FailWith = "Your router would not open a port automatically.";
             g.Routes.Start();
             var sum = g.Routes.Summary();
             Assert.Equal(RemotePhase.On, sum.Phase);
-            Assert.Equal(new[] { "relay.example", "tunnel.example" }, sum.AllowedHosts);
-            Assert.Equal(new[] { "https://relay.example", "https://tunnel.example" }, sum.AllowedOrigins);
+            Assert.Equal(new[] { "relay.example", "ownport.example" }, sum.AllowedHosts);
+            Assert.Equal(new[] { "https://relay.example", "https://ownport.example" }, sum.AllowedOrigins);
             Assert.True(sum.RelayOn);
-            Assert.True(sum.TunnelOn);
         }
 
         [Fact]
         public void Turning_one_way_off_leaves_the_others_running()
         {
-            var g = new Rig(RemoteRoute.Relay, RemoteRoute.Tunnel);
+            var g = new Rig(RemoteRoute.Relay, RemoteRoute.Router);
             g.Routes.Start();
-            g.Routes.SetOn(RemoteRoute.Tunnel, false);
-            Assert.Equal(2, g[RemoteRoute.Tunnel].Stops);      // the clean-start Stop, then the switch's Stop
+            g.Routes.SetOn(RemoteRoute.Router, false);
+            Assert.Equal(2, g[RemoteRoute.Router].Stops);     // the clean-start Stop, then the switch's Stop
             Assert.Equal(1, g[RemoteRoute.Relay].Stops);      // only the clean-start Stop before its own Start
             Assert.Equal(RemotePhase.On, g.Routes.StatusOf(RemoteRoute.Relay).Phase);
-            Assert.Equal(RemotePhase.Off, g.Routes.StatusOf(RemoteRoute.Tunnel).Phase);
+            Assert.Equal(RemotePhase.Off, g.Routes.StatusOf(RemoteRoute.Router).Phase);
             Assert.Equal(new[] { "relay.example" }, g.Routes.Summary().AllowedHosts);
         }
 
@@ -129,21 +127,22 @@ namespace Dd2CouchCoopPlus.Remote.Tests
             Assert.Equal(RemotePhase.On, g.Routes.StatusOf(RemoteRoute.Router).Phase);
             Assert.Equal(RemotePhase.On, g.Routes.Summary().Phase);
             Assert.Equal(new[] { "router.example" }, g.Routes.Summary().AllowedHosts);
-            Assert.Equal(0, g[RemoteRoute.Tunnel].Starts); // nothing was switched to in its place
+            Assert.Equal(0, g[RemoteRoute.OwnPort].Starts); // nothing was switched to in its place
         }
 
         [Fact]
         public void When_every_way_fails_each_reason_is_given()
         {
-            var g = new Rig(RemoteRoute.Relay, RemoteRoute.Tunnel);
+            const string noPort = "Your router would not open a port automatically.";
+            var g = new Rig(RemoteRoute.Relay, RemoteRoute.Router);
             g[RemoteRoute.Relay].FailWith = RemoteAccess.NoRelayAddress;
-            g[RemoteRoute.Tunnel].FailWith = TunnelHelper.MissingText;
+            g[RemoteRoute.Router].FailWith = noPort;
             g.Routes.Start();
-            var sum = g.Routes.Summary(r => r == RemoteRoute.Relay ? "Auto Relay" : "Tunnel");
+            var sum = g.Routes.Summary(r => r == RemoteRoute.Relay ? "Auto Relay" : "Router");
             Assert.Equal(RemotePhase.Failed, sum.Phase);
-            Assert.Equal("Auto Relay: " + RemoteAccess.NoRelayAddress + " Tunnel: " + TunnelHelper.MissingText, sum.Step);
+            Assert.Equal("Auto Relay: " + RemoteAccess.NoRelayAddress + " Router: " + noPort, sum.Step);
             Assert.Empty(sum.AllowedHosts);
-            Assert.Equal(0, g[RemoteRoute.Router].Starts);
+            Assert.Equal(0, g[RemoteRoute.OwnPort].Starts);
         }
 
         [Fact]
@@ -192,12 +191,12 @@ namespace Dd2CouchCoopPlus.Remote.Tests
             var queued = new List<System.Action>();
             var ways = new Dictionary<RemoteRoute, FakeWay>();
             var routes = new RemoteRoutes(r => ways[r] = new FakeWay { Route = r }, queued.Add);
-            routes.Preset(RemoteRoute.Tunnel, true);
+            routes.Preset(RemoteRoute.Router, true);
             routes.Start();
-            routes.SetOn(RemoteRoute.Tunnel, false);
+            routes.SetOn(RemoteRoute.Router, false);
             foreach (var a in queued.ToArray()) a();
-            Assert.Equal(0, ways[RemoteRoute.Tunnel].Starts);
-            Assert.Equal(RemotePhase.Off, routes.StatusOf(RemoteRoute.Tunnel).Phase);
+            Assert.Equal(0, ways[RemoteRoute.Router].Starts);
+            Assert.Equal(RemotePhase.Off, routes.StatusOf(RemoteRoute.Router).Phase);
         }
 
         [Fact]
@@ -221,46 +220,122 @@ namespace Dd2CouchCoopPlus.Remote.Tests
         public void Each_way_has_its_own_runner_in_its_own_mode()
         {
             var g = new Rig();
-            Assert.Equal(4, g.Ways.Values.Distinct().Count());
+            Assert.Equal(3, g.Ways.Values.Distinct().Count());
+            Assert.Equal(new[] { RemoteRoute.Relay, RemoteRoute.Router, RemoteRoute.OwnPort }, RemoteRoutes.All);
+            Assert.Equal(new[] { RemoteRoute.Router, RemoteRoute.OwnPort }, RemoteRoutes.Direct);
             Assert.Equal(RemoteMode.Relay, RemoteRoutes.ModeOf(RemoteRoute.Relay));
-            Assert.Equal(RemoteMode.DirectOnly, RemoteRoutes.ModeOf(RemoteRoute.Router)); // never falls back to the tunnel
+            Assert.Equal(RemoteMode.DirectOnly, RemoteRoutes.ModeOf(RemoteRoute.Router));
             Assert.Equal(RemoteMode.Manual, RemoteRoutes.ModeOf(RemoteRoute.OwnPort));
-            Assert.Equal(RemoteMode.TunnelOnly, RemoteRoutes.ModeOf(RemoteRoute.Tunnel));
+        }
+
+        // ---- a settings file written by an earlier version (1.0.1 still had the Cloudflare tunnel) ----
+
+        [Theory]
+        [InlineData("DirectOnly", true, false, true, false)]   // the host's own pick of one direct way stays
+        [InlineData("Manual", true, false, false, true)]
+        [InlineData("Auto", true, true, false, false)]         // was router, then tunnel: now the relay, no direct way by itself
+        [InlineData("TunnelOnly", true, true, false, false)]   // the tunnel is gone: the relay
+        [InlineData(" auto ", true, true, false, false)]
+        [InlineData("Relay", false, false, false, false)]      // nothing to turn: the saved switches stay
+        [InlineData("", false, false, false, false)]
+        [InlineData(null, false, false, false, false)]
+        [InlineData("Banana", false, false, false, false)]
+        public void The_old_how_to_connect_choice_becomes_switches(string old, bool turned, bool relay, bool router, bool own)
+        {
+            Assert.Equal(turned, RemoteRoutes.FromLegacy(old, out bool a, out bool b, out bool c));
+            Assert.Equal(new[] { relay, router, own }, new[] { a, b, c });
         }
 
         [Theory]
-        [InlineData(RemoteMode.Relay, true, false, false, false)]
-        [InlineData(RemoteMode.Auto, false, true, false, true)]
-        [InlineData(RemoteMode.DirectOnly, false, true, false, false)]
-        [InlineData(RemoteMode.TunnelOnly, false, false, false, true)]
-        [InlineData(RemoteMode.Manual, false, false, true, false)]
-        public void The_old_how_to_connect_choice_becomes_switches(RemoteMode old, bool relay, bool router, bool own, bool tunnel)
+        [InlineData("Relay", RemoteRoute.Relay)]
+        [InlineData("Router", RemoteRoute.Router)]
+        [InlineData("OwnPort", RemoteRoute.OwnPort)]
+        [InlineData(" ownport ", RemoteRoute.OwnPort)]
+        [InlineData("Tunnel", RemoteRoute.Relay)]   // saved by 1.0.1: falls back to the relay
+        [InlineData("3", RemoteRoute.Relay)]
+        [InlineData("", RemoteRoute.Relay)]
+        [InlineData(null, RemoteRoute.Relay)]
+        public void A_saved_link_shown_that_is_no_longer_a_way_falls_back_to_the_relay(string saved, RemoteRoute shown)
         {
-            RemoteRoutes.FromLegacy(old, out bool a, out bool b, out bool c, out bool d);
-            Assert.Equal(new[] { relay, router, own, tunnel }, new[] { a, b, c, d });
+            Assert.Equal(shown, RemoteRoutes.ShownFromSaved(saved));
         }
 
         [Fact]
-        public void A_real_relay_way_without_an_address_fails_with_its_reason_and_does_not_become_a_tunnel()
+        public void A_file_that_had_only_the_tunnel_on_ends_with_no_way_on_and_says_so()
+        {
+            // 1.0.1: relay off, router off, own port off, tunnel on (its switch is no longer read), link shown = Tunnel.
+            var saved = new[] { false, false, false };
+            Assert.False(RemoteRoutes.FromSaved("Relay", saved, "Tunnel", out RemoteRoute shown));
+            Assert.Equal(new[] { false, false, false }, saved); // nothing was switched on for the host
+            Assert.Equal(RemoteRoute.Relay, shown);
+
+            var g = new Rig();
+            foreach (RemoteRoute r in RemoteRoutes.All) g.Routes.Preset(r, saved[(int)r]);
+            g.Routes.Start();
+            Assert.Equal(RemotePhase.Failed, g.Routes.Summary().Phase);
+            Assert.Equal(RemoteRoutes.NoneOn, g.Routes.Summary().Step);
+            Assert.All(g.Ways.Values, w => Assert.Equal(0, w.Starts));
+        }
+
+        [Fact]
+        public void A_file_with_the_tunnel_and_the_relay_on_keeps_the_relay_and_nothing_else()
+        {
+            var saved = new[] { true, false, false };
+            Assert.False(RemoteRoutes.FromSaved("Relay", saved, "Tunnel", out RemoteRoute shown));
+            Assert.Equal(new[] { true, false, false }, saved);
+            Assert.Equal(RemoteRoute.Relay, shown);
+        }
+
+        [Fact]
+        public void A_saved_direct_way_and_its_link_stay_as_the_host_left_them()
+        {
+            var saved = new[] { true, true, false };
+            Assert.False(RemoteRoutes.FromSaved("Relay", saved, "Router", out RemoteRoute shown));
+            Assert.Equal(new[] { true, true, false }, saved);
+            Assert.Equal(RemoteRoute.Router, shown);
+        }
+
+        [Theory]
+        [InlineData("Auto")]
+        [InlineData("TunnelOnly")]
+        public void An_old_auto_or_tunnel_only_choice_becomes_the_relay_alone(string old)
+        {
+            // Whatever the switches said, and whatever link was shown: the relay, and no direct way by itself.
+            var saved = new[] { false, true, true };
+            Assert.True(RemoteRoutes.FromSaved(old, saved, "Tunnel", out RemoteRoute shown));
+            Assert.Equal(new[] { true, false, false }, saved);
+            Assert.Equal(RemoteRoute.Relay, shown);
+        }
+
+        [Fact]
+        public void An_old_direct_only_or_manual_choice_keeps_that_way_and_shows_its_link()
+        {
+            var saved = new[] { true, false, false };
+            Assert.True(RemoteRoutes.FromSaved("DirectOnly", saved, "Relay", out RemoteRoute shown));
+            Assert.Equal(new[] { false, true, false }, saved);
+            Assert.Equal(RemoteRoute.Router, shown);
+            Assert.True(RemoteRoutes.FromSaved("Manual", saved, "Relay", out shown));
+            Assert.Equal(new[] { false, false, true }, saved);
+            Assert.Equal(RemoteRoute.OwnPort, shown);
+        }
+
+        [Fact]
+        public void A_real_relay_way_without_an_address_fails_with_its_reason_and_does_not_become_another_way()
         {
             var opts = new RemoteAccessOptions { Mode = RemoteMode.Relay, Relay = null };
-            var tun = new TunnelRig(helperPresent: true);
-            try
-            {
-                var relay = new RemoteAccess(opts, null, null, tun.Tunnel, new FakeNet(), null);
-                var router = new FakeWay { Route = RemoteRoute.Router };
-                var routes = new RemoteRoutes(r => r == RemoteRoute.Relay ? (IRouteRunner)relay : r == RemoteRoute.Router ? router : new FakeWay { Route = r }, a => a());
-                routes.Preset(RemoteRoute.Relay, true);
-                routes.Preset(RemoteRoute.Router, true);
-                routes.Start();
-                Assert.True(T.WaitUntil(() => relay.Status.Phase == RemotePhase.Failed), relay.Status.Step);
-                Assert.Equal(RemoteAccess.NoRelayAddress, routes.StatusOf(RemoteRoute.Relay).Step);
-                Assert.Equal(RemoteMode.Relay, relay.Options.Mode);
-                Assert.Equal(0, tun.Runner.Count); // the tunnel helper was never started in its place
-                Assert.Equal(RemotePhase.On, routes.StatusOf(RemoteRoute.Router).Phase);
-                routes.StopForGood();
-            }
-            finally { tun.Dispose(); }
+            var relay = new RemoteAccess(opts, null, null, new FakeNet(), null);
+            var router = new FakeWay { Route = RemoteRoute.Router };
+            var own = new FakeWay { Route = RemoteRoute.OwnPort };
+            var routes = new RemoteRoutes(r => r == RemoteRoute.Relay ? (IRouteRunner)relay : r == RemoteRoute.Router ? router : own, a => a());
+            routes.Preset(RemoteRoute.Relay, true);
+            routes.Preset(RemoteRoute.Router, true);
+            routes.Start();
+            Assert.True(T.WaitUntil(() => relay.Status.Phase == RemotePhase.Failed), relay.Status.Step);
+            Assert.Equal(RemoteAccess.NoRelayAddress, routes.StatusOf(RemoteRoute.Relay).Step);
+            Assert.Equal(RemoteMode.Relay, relay.Options.Mode);
+            Assert.Equal(0, own.Starts); // nothing was started in its place
+            Assert.Equal(RemotePhase.On, routes.StatusOf(RemoteRoute.Router).Phase);
+            routes.StopForGood();
         }
     }
 }

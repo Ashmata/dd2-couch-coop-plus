@@ -18,6 +18,7 @@
     ui.banner = ''; ui.passAt = 0;
     if (!send(m)) { ui.banner = 'Not connected. Try again in a moment.'; render(); return; }
     const p = ui.pend = { m, v: t.v, sock: ws, resent: false, timer: 0 };
+    holdSeenNow();
     acted();
     armPend(p);
     render();
@@ -37,7 +38,10 @@
       targets: arr(m.targets).map(x => { x = obj(x); return { id: idOrNull(x.id), text: str(x.text, 80), notes: arr(x.notes).map(n => str(n, 60)).filter(Boolean).slice(0, 6), also: arr(x.also).filter(n => idOrNull(n) !== null) }; }) };
     const theirs = !myTurn() && l.hero === fol.hero && l.skill === fol.skill;
     if (theirs) fol.look = l;
-    if (!theirs || ui.off && ui.off.hero === l.hero && ui.off.skill === l.skill) ui.look = l;   // what I am reading myself stays
+    // Reading is local: while I read a card, only the answer for that very card may change it. A partner's answer (even a late
+    // one for a skill they have moved off) never replaces what I am reading.
+    const reading = !!ui.off && ui.off.hero === l.hero && ui.off.skill === l.skill;
+    if (reading || !ui.off && !theirs) ui.look = l;
     render();
   }
   // What a hero brings to the fight: the equipped skills, then the combat item. The game uses the item's own id for its move.
@@ -68,7 +72,7 @@
         [x.text].concat(x.notes, x.also.length ? ['also reaches ' + [...new Set(x.also)].map(named).join(', ')] : []).filter(Boolean).join(' \u00b7 ')))) : null];
   }
   // ---------- Auto-Focus: in a fight the screen follows the hero whose turn it is, and what their player points at ----------
-  const K_FOCUS = 'dd2ss.focus', fol = { hero: null, v: null, skills: [], skill: '', target: null, look: null, at: null };
+  const K_FOCUS = 'dd2ss.focus', fol = { hero: null, v: null, skills: [], skill: '', target: null, look: null, at: null, by: 0 };
   let autoFocus = store(K_FOCUS) !== '0', picked = '';   // picked: the skill selected on the Shared Screen
   // Works out what to follow. True = something changed. Once the order is given, what was picked stays until the next turn.
   function followTurn() {
@@ -86,9 +90,12 @@
       const own = seatInfo(t.owner), by = own && own.takeover ? 1 : t.owner, m = marks.find(x => x.seat === by), at = m ? m.name : '';
       const has = id => !!id && (t.skills.some(s => s.id === id) || heroMoves(hero).some(s => s.id === id));
       const pointing = at.indexOf('skill:') === 0 && has(at.slice(6)) ? at.slice(6) : '', skill = pointing || (has(picked) ? picked : '');
+      fol.by = by;
       if (skill !== fol.skill) {
         fol.skill = skill; fol.target = fol.look = null;
-        if (!myTurn()) { if (ui.off && ui.off.hero === hero.id) ui.off = null; if (skill) send({ type: 'look', skill, hero: hero.id }); }
+        // A partner's highlight only moves the marker and the followed card: a card I tapped to read stays until I close it
+        // (tap it again) or the turn moves on (above).
+        if (!myTurn() && skill) send({ type: 'look', skill, hero: hero.id });
       }
       const s = t.skills.find(x => x.id === skill), aim = at.indexOf('unit:') === 0 ? +at.slice(5) : null;
       if (s && aim !== null && s.targets.indexOf(aim) >= 0) fol.target = aim;
@@ -119,11 +126,16 @@
     else tiles = all.map(s => {
       const i = can.indexOf(s), grey = can.length > 0 && i < 0 || me && !s.targets.length, read = ui.off && ui.off.hero === u.id && ui.off.skill === s.id;
       // One skill is picked out: mine (or the one I read). A partner's pick I follow stays marked, but lighter, while I read another.
+      // Two markers, as on the Shared Screen (PanelHighlight: a bracket and a numbered badge in the player's colour):
+      //  - MINE (the skill I chose or am reading): a thick outline in my colour and a tick. The tick is the cue that needs no colour.
+      //  - A PARTNER'S (the skill they are looking at): the bracket bar and their number on a badge at the top (pointers-host-pc.js,
+      //    drawMarks), plus a dashed outline in their colour. Never a tick, so the two cannot be mistaken for each other.
       const mineRead = !!ui.off && ui.off.hero === u.id, followed = !me && acting && fol.skill === s.id;
-      const on = me ? sk === s || read : read || followed && !mineRead, pic = icon('s' + s.id, s.icon, 'sk', '');
-      const kids = [pic, h('span', { class: 'nm' }, s.name), s.kind && s.kind !== 'skill' ? h('span', { class: 'tag' }, s.kind) : null];
-      if (!me || i < 0) return btn({ disabled: me && lock, class: 'skill' + (grey ? ' off' : '') + (on ? ' sel' : followed ? ' follow' : ''), 'data-off': s.id, 'data-k': 'x' + s.id, 'aria-label': s.name + (grey ? ': cannot be used now. Tap to see why' : ': tap to read'), click: () => lookOff(u.id, s.id) }, kids);
-      const b = btn({ class: 'skill' + (on ? ' sel' : '') + (grey ? ' off' : ''), 'data-skill': s.id, 'data-k': 's' + s.id, 'aria-pressed': sk === s ? 'true' : 'false', disabled: lock }, kids, i < 9 && !sk && h('span', { class: 'kh', 'aria-hidden': 'true' }, i + 1));
+      const mineOn = me ? sk === s || read : read, pic = icon('s' + s.id, s.icon, 'sk', '');
+      const mark = mineOn ? ' sel ' + seatCls(view.you.seat) : followed ? ' follow ' + seatCls(fol.by || view.turn.owner || 1) : '';
+      const kids = [pic, h('span', { class: 'nm' }, s.name), s.kind && s.kind !== 'skill' ? h('span', { class: 'tag' }, s.kind) : null, mineOn ? h('span', { class: 'tick', 'aria-hidden': 'true' }, '\u2713') : null];
+      if (!me || i < 0) return btn({ disabled: me && lock, class: 'skill' + (grey ? ' off' : '') + mark, 'data-off': s.id, 'data-k': 'x' + s.id, 'aria-label': s.name + (grey ? ': cannot be used now. Tap to see why' : ': tap to read') + (mineOn ? '. You are reading this' : followed ? '. ' + seatName(fol.by || view.turn.owner) + ' is looking at this' : ''), click: () => lookOff(u.id, s.id) }, kids);
+      const b = btn({ class: 'skill' + mark + (grey ? ' off' : ''), 'data-skill': s.id, 'data-k': 's' + s.id, 'aria-pressed': sk === s ? 'true' : 'false', disabled: lock }, kids, i < 9 && !sk && h('span', { class: 'kh', 'aria-hidden': 'true' }, i + 1));
       if (!s.targets.length) { b.addEventListener('click', () => lookOff(t.actor, s.id)); return b; }
       const onSelf = s.targets.length === 1 && s.targets[0] === t.actor;   // nothing to aim at: holding the skill itself uses it
       return tapHold(b, () => { if (ui.skill === s.id) changeSkill(); else pickSkill(s.id); }, () => { if (onSelf) act('skill', s.id, t.actor); else pickSkill(s.id); }, () => false);
@@ -151,12 +163,23 @@
   const infoBox = h('div', { id: 'info' });
   let infoKey = '', infoTop = 0;
   infoBox.addEventListener('scroll', () => { if (infoBox.isConnected) infoTop = infoBox.scrollTop; });
+  // New players do not know that a skill needs a hold: on the first turn a short note says so (until "Got it" or the first order
+  // given), after that a small "Hold to choose" line stays. Remembered for this page load and, like the install hint, on this device.
+  const K_HOLDHINT = 'dd2ss.holdhint';
+  let holdSeen = store(K_HOLDHINT) === '1';
+  function holdSeenNow() { if (holdSeen) return; holdSeen = true; store(K_HOLDHINT, '1'); }
+  function holdLead(move) {
+    if (!myTurn() || move || ui.off || ui.unit != null || !view.turn.skills.some(s => s.targets.length)) return null;
+    return holdSeen ? h('p', { class: 'holdcap', id: 'holdcap' }, 'Hold to choose')
+      : h('div', { class: 'holdhint', id: 'holdhint', role: 'status' }, h('p', null, 'Press and hold a skill to choose it. A tap only shows what it does.'),
+        btn({ id: 'holdok', 'data-k': 'holdok', click: () => { holdSeenNow(); render(); } }, 'Got it'));
+  }
   function infoFrame(move) {
     const u = subject(), body = (ui.off ? offCard() : null) || ui.unit == null && (move || (myTurn() ? null : followCard())) || unitCard(u), n = Array.isArray(body) ? body : [body];
     const key = ui.off ? 'o' + ui.off.hero + ui.off.skill : ui.unit == null && move ? 'm' + ui.skill : n[0].id + (n[0].id === 'focusabout' ? fol.skill : u ? u.id : '');
     if (key !== infoKey) { infoKey = key; infoTop = 0; }
     infoBox.replaceChildren(...[ui.banner && myTurn() ? h('div', { class: 'banner', id: 'banner', role: 'alert' }, h('p', null, ui.banner), btn({ id: 'dismiss', 'data-k': 'dismiss', click: () => { ui.banner = ''; render(); } }, 'OK')) : null,
-      ui.dbanner ? dBanner() : null, view.heroes.some(x => x.owner === view.you.seat) ? null : h('p', { class: 'dim' }, 'No heroes are assigned to you yet.'), n].flat(4).filter(Boolean));
+      ui.dbanner ? dBanner() : null, holdLead(move), view.heroes.some(x => x.owner === view.you.seat) ? null : h('p', { class: 'dim' }, 'No heroes are assigned to you yet.'), n].flat(4).filter(Boolean));
     return infoBox;
   }
   function fightScreen(head, legal, sk, move, lock) {
@@ -208,40 +231,6 @@
         Promise.resolve(lock.release()).catch(() => {});
       }
     } catch (e) { wakeBusy = false; }
-  }
-
-  function submitPin(digits) {
-    if (pinValue || !/^\d{6}$/.test(digits)) return;
-    pinValue = digits; ui.pinDraft = ''; ui.pinMsg = ''; ui.pinTries = null;
-    if (ws && ws.readyState === 1 && conn && (conn.hi || !conn.chan)) sendHello();   // same connection when there is one
-    else { attempt = 0; connect(); }
-    render();
-  }
-  function pinScreen() {
-    const busy = !!pinValue;
-    const input = h('input', { id: 'pin', 'data-k': 'pin', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'one-time-code',
-      maxlength: 16, 'aria-label': '6-digit PIN', placeholder: '••••••', disabled: busy });
-    input.value = busy ? pinValue : ui.pinDraft;
-    const go = btn({ class: 'primary', id: 'pinGo', type: 'submit', disabled: busy || ui.pinDraft.length !== 6 }, busy ? 'Checking…' : 'Join');
-    // Typing, pasting ("123 456") and the phone's one-time-code suggestion all end up here.
-    input.addEventListener('input', () => {
-      const d = input.value.replace(/\D/g, '').slice(0, 6);
-      if (input.value !== d) input.value = d;
-      ui.pinDraft = d;
-      go.disabled = d.length !== 6;
-      if (d.length === 6) submitPin(d);
-    });
-    const form = h('form', { novalidate: true }, input, go);
-    form.addEventListener('submit', e => { e.preventDefault(); submitPin(ui.pinDraft); });
-    // The host's sentence usually says how many tries are left; add the number only when it does not.
-    const says = /tr(y|ies) left/i.test(ui.pinMsg);
-    const note = [ui.pinMsg, ui.pinTries !== null && !says ? ui.pinTries + (ui.pinTries === 1 ? ' try left.' : ' tries left.') : ''].filter(Boolean).join(' ');
-    return h('div', { class: 'msg' }, everLive ? null : logo, h('h1', null, 'Enter the PIN'),
-      h('p', null, 'The host can see the PIN on their screen.'),
-      note ? h('p', { class: 'why', id: 'pinMsg', role: 'alert' }, note) : null,
-      form,
-      lnaMay() && !(busy && !live && attempt > 1) ? h('p', { class: lnaDenied ? 'why' : 'dim', id: 'lnaTip' }, lnaDenied ? LNA_BLOCKED : LNA_TIP) : null,
-      busy && !live && attempt > 1 ? h('p', { class: netNote() === LNA_BLOCKED || netNote() === LAN_LOST ? 'why' : 'dim' }, netNote()) : null);
   }
 
   function saveName(value) {

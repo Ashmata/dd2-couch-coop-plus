@@ -15,14 +15,14 @@ namespace WebHostHarness
     /// serving the real embedded page, with a scripted game instead of Darkest Dungeon II. For proving the real
     /// page and the real server work together outside the game (tools/integration-smoke/run_smoke.py).
     ///
-    ///   --serve-v3 [--port N] [--pin 123456] [--auto-accept] [--legacy-off] [--fight-after S] [--verbose]
+    ///   --serve-v3 [--port N] [--auto-accept] [--legacy-off] [--fight-after S] [--verbose]
     ///              [--journey] [--host-votes agree|differ|decline|never] [--host-delay MS]
     ///
     /// --journey adds the scripted road for group decisions (ServeJourney.cs): after the first fight a fork, then an
     /// encounter, the Inn and the setting-out screen; the pretend host answers a moment after the guest
     /// (--host-votes, default agree; --host-delay, default 800 ms). Without --journey nothing about decisions is sent.
     ///
-    /// Prints exactly one line "JOIN &lt;link&gt;" and, with a PIN, one line "PIN &lt;digits&gt;". Commands on standard
+    /// Prints exactly one line "JOIN &lt;link&gt;". Commands on standard
     /// input, one per line: fight, endfight, drop (cut every connection, like a network drop), quit; with --journey
     /// also: journey road|fork|node|inn|embark|lair, hostvotes agree|differ|decline|never, and
     /// hostclick &lt;Kind&gt; [option] (the host clicks one of the game's own controls, e.g. "hostclick Fork 2").
@@ -418,7 +418,6 @@ namespace WebHostHarness
             int port = 26953, fightAfter = 20;
             if (Arg(a, "--port") != null) int.TryParse(Arg(a, "--port"), out port);
             if (Arg(a, "--fight-after") != null) int.TryParse(Arg(a, "--fight-after"), out fightAfter);
-            string pin = Arg(a, "--pin");
             bool autoAccept = a.Contains("--auto-accept"), legacyOff = a.Contains("--legacy-off");
 
             var page = ExperimentSession.LoadPage(typeof(Program).Assembly);
@@ -459,7 +458,6 @@ namespace WebHostHarness
             hub.Pc = new PcRemote(new Dd2CouchCoopPlus.Plugin.Coop.Testing.LogPc(log)) { GuestsMay = a.Contains("--guests-drive") };
             hub.TogglePanel = () => log("panel toggled");
             game.HostPlays = id => session.OwnerOf(id) == Session.HostSeat;
-            if (pin != null && !hub.SetPin(pin)) { Console.WriteLine("--pin must be six digits"); return 2; }
 
             try { server.Start(port); }
             catch (Exception e) { Console.WriteLine("could not listen on port " + port + ": " + e.Message); return 1; }
@@ -523,7 +521,6 @@ namespace WebHostHarness
             var homeCodes = new Dd2CouchCoopPlus.Plugin.Remote.TypedCodeDesk(Dd2CouchCoopPlus.Plugin.Remote.TypedCodeDesk.HomeRoom, () => hub.KeyText, _ => { }, s => Console.WriteLine("CODELOG " + s));
             server.CodeDoor = new CodeDoor(() => homeCodes.Code != null ? homeCodes : relay != null && relay.Linked ? relay.Codes : homeCodes);
             new Thread(() => { while (true) { Thread.Sleep(1000); homeCodes.Tick(); } }) { IsBackground = true, Name = "home-codes" }.Start();
-            if (pin != null) Console.WriteLine("PIN " + pin);
             if (!legacyOff) Console.WriteLine("OLDLINK http://127.0.0.1:" + server.Port + "/?t=" + session.SessionToken);
             foreach (var c in NetInfo.FindLanAddresses(new List<string>()))
                 Console.WriteLine("LAN " + hub.BuildJoinUrl("http://" + c.Address + ":" + server.Port));
@@ -541,7 +538,7 @@ namespace WebHostHarness
                     if (line == "quit") break;
                     if (line == "fight") HubJobs.Enqueue(() => { fightAt = long.MaxValue; game.StartFight(); hub.RequestPoll(); Console.WriteLine("OK fight"); });
                     else if (line == "endfight") HubJobs.Enqueue(() => { game.EndFight("console"); hub.RequestPoll(); Console.WriteLine("OK endfight"); });
-                    else if (line == "newlink") HubJobs.Enqueue(() => { hub.RotateKey(); Console.WriteLine("NEWKID " + hub.KeyId); });
+                    else if (line == "newlink") HubJobs.Enqueue(() => { hub.RotateKey(); Console.WriteLine("NEWJOIN " + hub.BuildJoinUrl("http://127.0.0.1:" + server.Port)); Console.WriteLine("NEWKID " + hub.KeyId); });   // the F8 panel's New Link
                     else if (line == "typedcode" && relay != null) // typed codes (dd2-62): ask the relay, print the code once it is there
                     {
                         relay.Codes.Ask();

@@ -13,7 +13,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             var on = new RemoteStatus { Phase = RemotePhase.On, Method = RemoteMethod.Relay, BaseUrl = "https://play.example.dev/g/abcdefghijklmnop/" };
             return RemotePanelPresenter.Build(new RemotePanelInput
             {
-                Status = on, Wanted = true, Route = route, RelayHost = "play.example.dev", Pin = "123456", Link = "https://play.example.dev/g/abcdefghijklmnop/#k=x",
+                Status = on, Wanted = true, Route = route, RelayHost = "play.example.dev", Link = "https://play.example.dev/g/abcdefghijklmnop/#k=x",
                 TypedCode = code, TypedCodeSeconds = seconds, TypedCodeWaiting = waiting, TypedCodeProblem = problem
             });
         }
@@ -41,8 +41,8 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         public void Nothing_without_a_desk_and_other_ways_name_their_own_address()
         {
             Assert.Null(Show(null).TypedCode);
-            // Since home typed codes: the tunnel's view shows the code with its own address (HomeTypedCodePanelTests).
-            Assert.Contains("They open https://play.example.dev and type K7MP-3QXD", Show("K7MP-3QXD", 300, route: RemoteRoute.Tunnel).TypedCode);
+            // Since home typed codes: another way's link shows the code with its own address (HomeTypedCodePanelTests).
+            Assert.Contains("They open https://play.example.dev and type K7MP-3QXD", Show("K7MP-3QXD", 300, route: RemoteRoute.OwnPort).TypedCode);
         }
     }
 }

@@ -155,6 +155,8 @@
       row(sw('acting'), 'Gold glow', '', 'Whose turn it is now.', 'acting', 1),
       row(sw('mine', 'Aa'), 'Teal name', '', 'One of your heroes.', 'mine', 1),
       row(sw('hp'), 'Bar and dots', '', 'The bar is health; the dots under a hero are stress, out of 10.', 'hp', 1),
+      row(sw('picked'), 'Thick outline and a tick', '', 'The skill you chose or are reading, in your colour. The tick shows it without colour.', 'picked', 1),
+      row(sw('looking'), 'Bar and number on top', '', 'A skill another player is looking at: their number and colour on the top bar, like their bracket on the Shared Screen. It never changes what you are reading.', 'looking', 1),
       row(sw('grey'), 'Grey skill', '', 'Cannot be used now. Tap it to see why.', 'grey', 1),
       row(sw('next'), 'Dashed teal edge', '', 'Your hero acts next (turn order).', 'next', 1),
       row(sw('sugg'), 'Dashed gold edge', '', 'What another player suggested.', 'sugg', 1),

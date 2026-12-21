@@ -108,8 +108,20 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     {
         public int Seat;
         public string Name;
-        /// <summary>"internet (tunnel), 73.12.x.x"</summary>
+        /// <summary>"internet (relay), 73.12.x.x"</summary>
         public string Where;
+    }
+
+    /// <summary>One connection way under "Remote Play: How It Connects": its name, its switch, its state and its words.</summary>
+    public sealed class RemotePanelWay
+    {
+        /// <summary>"Auto Relay (Recommended)"; the plain line about it; the same in the usual technical words.</summary>
+        public string Label, Hint, Tech;
+        public bool On;
+        /// <summary>"Connected", "Switched off", "On when you start remote play", "Starting: …", "Not connected: why".</summary>
+        public string State;
+        /// <summary>The state is a problem: shown in red.</summary>
+        public bool Bad;
     }
 
     /// <summary>
@@ -127,13 +139,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         public List<string> Lines = new List<string>();
         /// <summary>On: "Reachable from the internet".</summary>
         public string Headline;
-        /// <summary>On: how, in plain words ("Private tunnel (Cloudflare)").</summary>
+        /// <summary>On: how, in plain words ("Auto Relay", "Direct connection through your router").</summary>
         public string MethodText;
-        /// <summary>On: the PIN as it is read out, "482 913". Null = none. Host screen only.</summary>
-        public string Pin;
         /// <summary>On: the join link for friends outside the home network; shown in a box with its own Copy button. Null = none.</summary>
         public string Link;
-        /// <summary>A problem to show in red (why it failed; joins paused after wrong PINs); null = none.</summary>
+        /// <summary>A problem to show in red (why it failed); null = none.</summary>
         public string Alert;
         /// <summary>Typed codes (dd2-62, docs/typed-code.md): the line about the code, and the button's words; null = not offered.</summary>
         public string TypedCode, TypedCodeButton;
@@ -142,16 +152,21 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         /// <summary>On: the remote library's warnings, word for word.</summary>
         public List<string> Warnings = new List<string>();
         public List<RemotePanelDevice> Devices = new List<RemotePanelDevice>();
-        /// <summary>The remembered "How to connect" choice in words, and one line about what it means.</summary>
-        public string ModeLabel, ModeHint, ModeTech;
-        /// <summary>Where the choice is in the row of choices, and whether it is the host's own forwarded port.</summary>
-        public int ModeIndex, ModeCount;
-        public bool ModeManual;
-        /// <summary>The switch of the route in view, its state in words, and one line per route ("Auto Relay (Recommended): Connected").</summary>
-        public bool RouteOn;
-        public string RouteState;
-        public List<string> RouteLines = new List<string>();
-        /// <summary>On, but the route in view is not: why there is no link, instead of quietly showing another route's.</summary>
+        /// <summary>Auto Relay: the one way "Remote Play: How It Connects" shows by default.</summary>
+        public RemotePanelWay Relay;
+        /// <summary>The two direct ways, under the "Advanced" fold: through the router (UPnP or NAT-PMP), the host's own port forward.</summary>
+        public RemotePanelWay Router, OwnPort;
+        /// <summary>
+        /// One line per direct way that is switched on ("Direct through your router (Connected)"), shown outside the
+        /// closed fold so nothing that is on is hidden. Empty = both are off.
+        /// </summary>
+        public List<string> DirectOn = new List<string>();
+        /// <summary>"Invite link from": the way whose link the invite and the QR codes use, in words, and where it is in the row of ways.</summary>
+        public string ShownLabel;
+        public int ShownIndex, ShownCount;
+        /// <summary>Show the "Invite link from" chooser: a direct way is switched on, or the link shown is not Auto Relay's.</summary>
+        public bool ShownChoice;
+        /// <summary>On, but the way whose link is shown is not: why there is no link, instead of quietly showing another way's.</summary>
         public string ShownNote;
         /// <summary>"Router Steps": the port-forwarding steps with this PC's address and port filled in.</summary>
         public string InstructionsTitle;

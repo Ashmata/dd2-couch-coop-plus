@@ -235,8 +235,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private bool _versionDead;
 
         /// <summary>
-        /// "DD2 Couch Co-op+ 1.0.1", small and dim in the bottom right corner of the main menu only (the F8 panel is on the
-        /// left). The number is the plugin's one version constant. A problem here only costs the line.
+        /// "DD2 Couch Co-op+ 1.0.1", small and dim in the top right corner of the main menu only. The game puts its profile
+        /// name and button in the bottom right and its Origin / Supporter Pack buttons in the bottom left, the F8 panel opens on
+        /// the left, and the Couch Co-op+ art sits well below the top edge: the top right holds nothing of the game's at any
+        /// resolution or UI scale. The number is the plugin's one version constant. A problem here only costs the line.
         /// </summary>
         private void DrawVersion()
         {
@@ -244,11 +246,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             try
             {
                 int size = Mathf.Max(11, Mathf.RoundToInt(Screen.height / 68f));
-                if (_versionStyle == null) _versionStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.LowerRight, wordWrap = false };
+                if (_versionStyle == null) _versionStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.UpperRight, wordWrap = false };
                 _versionStyle.fontSize = size;
                 _versionStyle.normal.textColor = new Color(0.85f, 0.80f, 0.72f, 0.55f);
                 float pad = Screen.height / 60f;
-                GUI.Label(new Rect(Screen.width - 600f - pad, Screen.height - size * 2f - pad, 600f, size * 2f), Panel.HostFlow.VersionLine(Plugin.Version), _versionStyle);
+                GUI.Label(new Rect(Screen.width - 600f - pad, pad, 600f, size * 2f), Panel.HostFlow.VersionLine(Plugin.Version), _versionStyle);
             }
             catch (ExitGUIException) { throw; }
             catch (Exception e) { _versionDead = true; Say("no version line on the main menu", e); }

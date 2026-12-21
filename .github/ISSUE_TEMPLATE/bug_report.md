@@ -13,4 +13,4 @@ about: Report a problem with the mod
 
 **Other mods installed:**
 
-**Log:** attach `BepInEx/LogOutput.log`. It can contain player names and internet addresses. Look through it first, and never post your invite link or PIN.
+**Log:** attach `BepInEx/LogOutput.log`. It can contain player names and internet addresses. Look through it first, and never post your invite link.

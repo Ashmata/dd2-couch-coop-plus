@@ -366,3 +366,46 @@ def run(t):
     t.ping_shot = ping_shot
     t.sell_shot = sell_shot
     t.wish_shot = wish_shot
+
+
+def run_drive(t):
+    """Run near the end (after the host-claim checks): it leaves the Drive tab's picture running, which slows later timing checks."""
+    check, cdp, ctl, until = t.check, t.cdp, t.ctl, t.until
+    # ---------- after a road fight: results, loot, then the reins (play test, Ashmata, 2026-12-13) ----------
+    # The coach is still parked at the fight's stop (place 'node') until someone drives, so the driver gets Drive.
+    def fight_to_road(who, host):
+        ctl(goto="fight", place="off", youhost=1 if host else 0, clear=1)
+        ctl(tell=json.dumps({"type": "pcnote", "may": not host, "front": True, "panel": False}))
+        until("__t.scr() === 'turn' || __t.scr() === 'wait'", 6000)
+        ctl(tell=json.dumps({"type": "screens", "cards": [{"kind": "tutorial", "key": "tutorial:900", "title": "Victory", "text": "", "lines": [], "may": True, "button": "Continue"}]}))
+        until("__t.scr() === 'screen'")
+        ctl(tell=json.dumps({"type": "screens", "cards": []}))
+        ctl(tell=json.dumps({"type": "loot", "open": True, "title": "Loot", "text": "", "gains": [], "items": [{"key": "0:gold", "name": "Gold", "desc": "", "qty": 20}]}))
+        seen_loot = until("__t.scr() === 'loot'")
+        ctl(combat=0, place="node")
+        ctl(tell=json.dumps({"type": "loot", "open": False}))
+        check(who + ": fight, results, loot, then the Drive tab opens by itself at the stop", seen_loot and until("__t.scr() === 'pc'", 4000), cdp.js("__t.scr()"))
+        ctl(place="road")
+        check(who + ": ... and stays on Drive once the coach rolls", until("__t.scr() === 'pc'"), cdp.js("__t.scr()"))
+    def stop_to_road(who, host, with_loot):
+        ctl(goto="lobby", place="node", youhost=1 if host else 0, clear=1)
+        ctl(combat=0)
+        ctl(tell=json.dumps({"type": "pcnote", "may": not host, "front": True, "panel": False}))
+        ctl(decide="node")
+        seen = until("__t.scr() === 'decision'", 6000)
+        ctl(decide="off")
+        if with_loot:
+            ctl(tell=json.dumps({"type": "loot", "open": True, "title": "Loot", "text": "", "gains": [], "items": [{"key": "0:gold", "name": "Gold", "desc": "", "qty": 5}]}))
+            seen = seen and until("__t.scr() === 'loot'")
+            ctl(tell=json.dumps({"type": "loot", "open": False}))
+        check(who + ": a stop without a fight" + (", with loot" if with_loot else "") + ", then the Drive tab opens by itself",
+              seen and until("__t.scr() === 'pc'", 4000), cdp.js("__t.scr()"))
+    fight_to_road("host's phone", True)
+    fight_to_road("guest allowed to drive", False)
+    for host, who in ((True, "host's phone"), (False, "guest allowed to drive")):
+        stop_to_road(who, host, True)
+        stop_to_road(who, host, False)
+    ctl(goto="fight", place="off", youhost=0, combat=1, clear=1)
+    ctl(tell=json.dumps({"type": "pcnote", "may": False, "front": True, "panel": False}))
+    cdp.js("document.querySelector('[data-tab=\"battle\"]') && document.querySelector('[data-tab=\"battle\"]').click()")
+    until("__t.scr() === 'turn' || __t.scr() === 'wait'", 6000)

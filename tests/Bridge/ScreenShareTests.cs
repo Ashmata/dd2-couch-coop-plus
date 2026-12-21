@@ -140,6 +140,150 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
+        public void The_watchers_own_decoding_report_rides_along_field_by_field_and_bad_fields_are_dropped()
+        {
+            var r = Seated();
+            OpenShare(r);
+            int w = Watch(r, Rig.GuestConn);
+            r.Net.Clear();
+            r.Say(Rig.GuestConn, new { type = "rtc", w, kind = "view", vw = 880, vh = 495, ms = 20, fps = 14, drop = 3, dec = "h264", dhw = 0, dimpl = "OpenH264", ua = "firefox", mob = 0 });
+            r.Say(Rig.GuestConn, new { type = "rtc", w, kind = "view", vw = 880, vh = 495, fps = CoopHub.MaxViewFps + 1, drop = -1, dec = "h264; rm -rf", dhw = 2, dimpl = "a<b>", ua = "Mozilla/5.0 (Windows NT 10.0; Win64) 203.0.113.9", mob = 5 });
+            r.Say(Rig.GuestConn, new { type = "rtc", w, kind = "view", vw = 880, vh = 495, fps = "fast", drop = CoopHub.MaxViewDrop + 1, dec = "av1", dhw = 1, dimpl = new string('x', 33), ua = "safari", mob = 1 });
+            r.Hub.Pump();
+            var got = r.Net.For(ShareConn, "rtc");
+            Assert.Equal(3, got.Count);
+            Assert.Equal(14, got[0].GetProperty("fps").GetInt32());
+            Assert.Equal(3, got[0].GetProperty("drop").GetInt32());
+            Assert.Equal("h264", got[0].GetProperty("dec").GetString());
+            Assert.Equal(0, got[0].GetProperty("dhw").GetInt32());
+            Assert.Equal("OpenH264", got[0].GetProperty("dimpl").GetString());
+            Assert.Equal("firefox", got[0].GetProperty("ua").GetString());
+            Assert.Equal(0, got[0].GetProperty("mob").GetInt32());
+            foreach (string k in new[] { "fps", "drop", "dec", "dhw", "dimpl", "ua", "mob" })
+                Assert.False(got[1].TryGetProperty(k, out _), "the bad field " + k + " is dropped");   // and the user agent text never passes
+            Assert.Equal(880, got[1].GetProperty("vw").GetInt32());                                        // the view itself still goes through
+            Assert.False(got[2].TryGetProperty("fps", out _));
+            Assert.False(got[2].TryGetProperty("drop", out _));
+            Assert.False(got[2].TryGetProperty("dimpl", out _));
+            Assert.Equal("av1", got[2].GetProperty("dec").GetString());
+            Assert.Equal(1, got[2].GetProperty("dhw").GetInt32());
+            Assert.Equal("safari", got[2].GetProperty("ua").GetString());
+        }
+
+        private static List<string> StatLogs(Rig r) { return r.Log.Where(l => l.StartsWith("screen share env") || l.StartsWith("screen share capture") || l.StartsWith("screen share stats") || l.StartsWith("screen share snapshot") || l.StartsWith("screen share log")).ToList(); }
+
+        [Fact]
+        public void The_share_pages_diagnostics_reach_the_game_log_named_by_seat_never_by_name_and_rate_capped()
+        {
+            var r = Seated();
+            OpenShare(r);
+            int w = Watch(r, Rig.GuestConn);
+            r.Say(ShareConn, new { type = "slog", k = "env", line = "browser=edge 158 cores=16 capture=1920x1080@30.0 hwenc4k30=av1:no,vp9:no,h264:hw" });
+            r.Say(ShareConn, new { type = "slog", k = "cap", line = "preview showed 29.8 fps over 4 s" });
+            r.Say(ShareConn, new { type = "slog", k = "watch", w, line = "q=sharp fps=15 qlr=cpu impl=OpenH264 hwenc=sw" });
+            r.Hub.Pump();
+            var logs = StatLogs(r);
+            Assert.Equal(3, logs.Count);
+            Assert.Equal("screen share env: browser=edge 158 cores=16 capture=1920x1080@30.0 hwenc4k30=av1:no,vp9:no,h264:hw", logs[0]);
+            Assert.Equal("screen share capture: preview showed 29.8 fps over 4 s", logs[1]);
+            Assert.Equal("screen share stats seat 2: q=sharp fps=15 qlr=cpu impl=OpenH264 hwenc=sw", logs[2]);
+            Assert.DoesNotContain(logs, l => l.Contains("Quinn"));
+
+            // One line per watcher per 9 s: a second one at once, or 5 s later, is dropped; 10 s later it is written.
+            r.Say(ShareConn, new { type = "slog", k = "watch", w, line = "second" });
+            r.Clock.NowMs += 5000;
+            r.Say(ShareConn, new { type = "slog", k = "watch", w, line = "third" });
+            r.Hub.Pump();
+            Assert.Equal(3, StatLogs(r).Count);
+            r.Clock.NowMs += 5000;
+            r.Say(ShareConn, new { type = "slog", k = "watch", w, line = "fourth" });
+            r.Hub.Pump();
+            Assert.EndsWith("seat 2: fourth", StatLogs(r).Last());
+
+            // A snapshot when the limit changes has its own cap (4 s) and its own words.
+            r.Say(ShareConn, new { type = "slog", k = "change", w, line = "limit none->cpu q=sharp" });
+            r.Say(ShareConn, new { type = "slog", k = "change", w, line = "flap" });
+            r.Hub.Pump();
+            Assert.Equal("screen share snapshot seat 2: limit none->cpu q=sharp", StatLogs(r).Last());
+            Assert.Equal(1, StatLogs(r).Count(l => l.StartsWith("screen share snapshot")));
+
+            // Not a known kind, not a watch of ours, an empty line: nothing is written.
+            int before = StatLogs(r).Count;
+            r.Say(ShareConn, new { type = "slog", k = "other", w, line = "x" });
+            r.Say(ShareConn, new { type = "slog", k = "watch", w = w + 9, line = "nobody" });
+            r.Say(ShareConn, new { type = "slog", k = "change", w = w + 9, line = "nobody" });
+            r.Say(ShareConn, new { type = "slog", k = "env", line = "   " });
+            r.Hub.Pump();
+            Assert.Equal(before, StatLogs(r).Count);
+            // Only the share page may send it: a phone's slog goes nowhere.
+            r.Say(Rig.GuestConn, new { type = "slog", k = "env", line = "from a phone" });
+            r.Hub.Pump();
+            Assert.Equal(before, StatLogs(r).Count);
+        }
+
+        [Fact]
+        public void A_diagnostics_line_is_cut_cleaned_and_loses_addresses_and_key_like_tokens()
+        {
+            var r = Seated();
+            OpenShare(r);
+            string key = r.Hub.ShareKeyText;
+            r.Say(ShareConn, new { type = "slog", k = "env", line = "ip=192.168.1.20 v6=2001:db8:0:1:2:3:4:5 key=" + key + " tab\there é ok" });
+            r.Hub.Pump();
+            string line = StatLogs(r).Single();
+            Assert.DoesNotContain("192.168.1.20", line);
+            Assert.DoesNotContain("2001:db8", line);
+            Assert.DoesNotContain(key, line);
+            Assert.DoesNotContain("\t", line);
+            Assert.Contains("x.x.x.x", line);
+            Assert.Contains("ok", line);
+
+            r.Clock.NowMs += 5000;
+            r.Say(ShareConn, new { type = "slog", k = "cap", line = new string('a', 20) + " " + new string('b', CoopHub.MaxShareLogChars * 2) });
+            r.Hub.Pump();
+            Assert.True(StatLogs(r).Last().Length <= "screen share capture: ".Length + CoopHub.MaxShareLogChars);
+            Assert.Equal("a ...", CoopHub.CleanLogLine("a " + new string('z', 40)));       // 32+ character tokens are masked
+        }
+
+        [Fact]
+        public void The_diagnostics_stop_after_their_budget_with_one_note()
+        {
+            var r = Seated();
+            OpenShare(r);
+            Assert.Equal(CoopHub.ShareLogBudget, r.Hub.ShareLogLeft);
+            r.Hub.ShareLogLeft = 4;
+            for (int i = 0; i < 9; i++)
+            {
+                r.Clock.NowMs += CoopHub.ShareLogStartMs + 1;
+                r.Say(ShareConn, new { type = "slog", k = "cap", line = "n " + i });
+                r.Hub.Pump();
+            }
+            var logs = StatLogs(r);
+            Assert.Equal(4, logs.Count);                                             // three lines, then the one note, then silence
+            Assert.Contains("no more", logs.Last());
+        }
+
+        [Fact]
+        public void A_long_watch_is_logged_every_ten_seconds_at_first_then_once_a_minute()
+        {
+            var r = Seated();
+            OpenShare(r);
+            int w = Watch(r, Rig.GuestConn);
+            int written = 0;
+            for (int i = 0; i < CoopHub.ShareLogFirstLines + 3; i++)
+            {
+                r.Clock.NowMs += 10000;
+                r.Say(ShareConn, new { type = "slog", k = "watch", w, line = "n " + i });
+                r.Hub.Pump();
+                written = StatLogs(r).Count;
+            }
+            Assert.Equal(CoopHub.ShareLogFirstLines, written);                       // after the first 60, a line every 10 s is too often
+            r.Clock.NowMs += 60000;
+            r.Say(ShareConn, new { type = "slog", k = "watch", w, line = "later" });
+            r.Hub.Pump();
+            Assert.Equal(written + 1, StatLogs(r).Count);
+        }
+
+        [Fact]
         public void The_watchers_picture_size_reaches_the_share_page_and_nothing_else()
         {
             var r = Seated();
@@ -459,6 +603,9 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Contains("\"" + ShareBrowser.AutoSelectSwitch + "Darkest Dungeon II\"", a);
             Assert.Contains(ShareBrowser.SoundOnSwitch, a);
             Assert.Contains("--disable-renderer-backgrounding", a);
+            Assert.Contains("--disable-features=CalculateNativeWinOcclusion", a);       // one switch, nothing that touches the GPU or the encoder
+            Assert.DoesNotContain("--enable-features", a);
+            Assert.DoesNotContain("gpu", a.ToLowerInvariant());
             Assert.False(ShareBrowser.TitleUsable("Darkest \"Dungeon\""));
         }
     }

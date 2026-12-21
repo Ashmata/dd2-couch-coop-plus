@@ -204,6 +204,9 @@ namespace WebHostHarness
         /// The pretend host for group decisions: answers through the same door the input guard uses in the game
         /// (CoopHub.OnNativeDecision), a moment after the guest. Modes: agree, differ (picks another option, so the
         /// dice come out; says "ready" to ready checks), decline (says no to a ready check that allows it), never.
+        /// At the Inn it sets out the way a host does in the game: the greyed Embark button first (no region wish yet,
+        /// so not ready; the game would open its region cards), then a region card (the host's own wish: the guest's
+        /// region, or another one in "differ"), then the button again. Each player says where before Set out counts.
         /// </summary>
         private sealed class ScriptedHost
         {
@@ -211,15 +214,38 @@ namespace WebHostHarness
             public int DelayMs = 800;
             private int _decision;
             private long _guestAt = long.MaxValue, _restAt = long.MaxValue;
+            private bool _pressedEarly;
 
             public void Tick(CoopHub hub, Session session, IClock clock, Action<string> log)
             {
                 DecisionDirector d = hub.Decisions;
                 PartyView pv = session.GetViewFor(Session.HostSeat).Party;
-                // Rest for the night: the pretend host follows the guest there too.
-                if (d == null || Mode == "never" || !d.IsResting(2) || d.IsResting(Session.HostSeat)) _restAt = long.MaxValue;
+                // Set out from the Inn: the pretend host follows the guest there too, one click at a time.
+                if (d == null || Mode == "never" || !d.IsResting(2) || d.IsResting(Session.HostSeat)) { _restAt = long.MaxValue; _pressedEarly = false; }
                 else if (_restAt == long.MaxValue) _restAt = clock.NowMs + 3 * DelayMs;
-                else if (clock.NowMs >= _restAt) { _restAt = long.MaxValue; log("host: rest"); hub.OnNativeDecision("LeaveInn", "needs-region"); }
+                else if (clock.NowMs >= _restAt)
+                {
+                    _restAt = clock.NowMs + DelayMs;
+                    List<KeyValuePair<int, int>> wishes = d.RegionWishes();   // region index, seat
+                    if (wishes.Any(w => w.Value == Session.HostSeat))
+                    {
+                        log("host: rest");
+                        hub.OnNativeDecision("LeaveInn", "needs-region");
+                    }
+                    else if (!_pressedEarly)
+                    {
+                        _pressedEarly = true;
+                        hub.OnNativeDecision("LeaveInn", "needs-region");
+                        log("host: set out before choosing a region -> " + (d.IsResting(Session.HostSeat) ? "ready" : "not ready"));
+                    }
+                    else
+                    {
+                        int theirs = wishes.Where(w => w.Value != Session.HostSeat).Select(w => w.Key).DefaultIfEmpty(0).First();
+                        int mine = Mode == "differ" ? (theirs + 1) % 3 : theirs;
+                        log("host: clicks region " + mine);
+                        hub.OnNativeDecision("Region", mine.ToString(CultureInfo.InvariantCulture));
+                    }
+                }
                 if (d == null || pv == null || pv.Resolved || Mode == "never") { _guestAt = long.MaxValue; return; }
                 if (pv.DecisionId != _decision) { _decision = pv.DecisionId; _guestAt = long.MaxValue; }
                 bool vote = pv.Kind == PartyKind.Vote;

@@ -714,11 +714,15 @@ var Dd2Sealed = (function () {
   const QUALITY = {
     light: { h: 540, fps: 30, bps: 1200000, words: 'Light', hint: 'motion' },
     normal: { h: 720, fps: 30, bps: 2500000, words: 'Normal', hint: 'motion' },
-    sharp: { h: 1080, fps: 30, bps: 4000000, vp9: 2500000, av1: 2000000, words: 'Sharp', hi: true, hint: 'motion' },
-    sharp60: { h: 1080, fps: 60, bps: 6500000, vp9: 4000000, av1: 3300000, words: '1080p 60', hi: true, hint: 'motion' },
-    uhd: { h: 2160, fps: 30, bps: 16000000, vp9: 10000000, av1: 8000000, words: '4K', hi: true, hint: 'motion' },
-    uhd60: { h: 2160, fps: 60, bps: 25000000, vp9: 16000000, av1: 13000000, words: '4K 60', hi: true, hint: 'motion' },
-    auto: { h: 2160, fps: 30, bps: 16000000, vp9: 10000000, av1: 8000000, words: 'Auto', hi: true, auto: true, hint: 'motion' }
+    // keepRes: what gives when this PC's encoder or the line runs short (degradationPreference). true = the resolution is
+    // kept and frames are dropped (4K choices: text stays crisp); false = the browser steps the picture down and keeps the
+    // frame rate (1080p 60 and Sharp: a real play test ran Sharp at 15 fps; a smaller picture at 30 beats a sharp one at 15).
+    // Auto keeps the resolution because it does the stepping itself (a second adaptation on top would step twice).
+    sharp: { h: 1080, fps: 30, bps: 4000000, vp9: 2500000, av1: 2000000, words: 'Sharp', hi: true, hint: 'motion', keepRes: false },
+    sharp60: { h: 1080, fps: 60, bps: 6500000, vp9: 4000000, av1: 3300000, words: '1080p 60', hi: true, hint: 'motion', keepRes: false },
+    uhd: { h: 2160, fps: 30, bps: 16000000, vp9: 10000000, av1: 8000000, words: '4K', hi: true, hint: 'motion', keepRes: true },
+    uhd60: { h: 2160, fps: 60, bps: 25000000, vp9: 16000000, av1: 13000000, words: '4K 60', hi: true, hint: 'motion', keepRes: true },
+    auto: { h: 2160, fps: 30, bps: 16000000, vp9: 10000000, av1: 8000000, words: 'Auto', hi: true, auto: true, hint: 'motion', keepRes: true }
   };
   // Auto's steps (picture height). A smaller picture needs rate × (height ratio)^1.5, i.e. pixels^0.75, the usual codec
   // rule of thumb: 1080p needs 0.35 of the 4K rate, 1440p 0.54.
@@ -730,7 +734,9 @@ var Dd2Sealed = (function () {
     ice: [], max: 4, stream: null, surface: '', patternStop: null, err: '',
     peers: new Map(),      // w -> { pc, name, seat, state, m, order, codec, level, st }
     list: [], quality: 'auto', audioCtx: null, analyser: null,
-    hw: { av1: false, vp9: false, h264: false, known: false }   // this PC encodes 4K in hardware (Media Capabilities)
+    hw: { av1: false, vp9: false, h264: false, known: false },   // this PC encodes 4K in hardware (Media Capabilities)
+    hwLog: {},             // the same probe's raw answers at 4K and 1080p ('hw', 'sw', 'no'), for the game log
+    envLogged: false
   };
   window.shareDebug = S;   // for the automated checks
   // read before the address is cleaned: ?auto=pattern (checks), #s=...&auto=1 (the mod's own share window: start at once)
@@ -831,7 +837,7 @@ var Dd2Sealed = (function () {
     if (!S.stream) return;
     const pc = new RTCPeerConnection({ iceServers: S.ice });
     const q = QUALITY[S.quality] || QUALITY.normal;
-    const p = { pc, name: String(m.name || ''), seat: m.seat, state: 'connecting', remote: m.remote === true, m,
+    const p = { pc, w, name: String(m.name || ''), seat: m.seat, state: 'connecting', remote: m.remote === true, m,
       codec: '', level: q.auto ? START : 0, st: null, prev: null, ups: 0, downs: 0, heldUntil: 0 };
     S.peers.set(w, p);
     for (const t of S.stream.getTracks()) pc.addTrack(t, S.stream);
@@ -862,6 +868,10 @@ var Dd2Sealed = (function () {
       if (m.kind === 'view') {                     // how big this watcher shows the picture (device pixels)
         const vw = +m.vw, vh = +m.vh;
         if (typeof m.ms === 'number' && m.ms >= 0) p.recvMs = m.ms;
+        // What the watcher's own browser reports (the mod already limited every field); only for the game log.
+        p.rx = { fps: typeof m.fps === 'number' ? m.fps : null, drop: typeof m.drop === 'number' ? m.drop : null, dec: typeof m.dec === 'string' ? m.dec : '',
+          dhw: typeof m.dhw === 'number' ? m.dhw : null, dimpl: typeof m.dimpl === 'string' ? m.dimpl : '', ua: typeof m.ua === 'string' ? m.ua : '',
+          mob: typeof m.mob === 'number' ? m.mob : null, ms: typeof m.ms === 'number' ? m.ms : null };
         const paused = m.show === 0;
         if (paused !== !!p.paused) { p.paused = paused; if (!paused) p.resumes = (p.resumes || 0) + 1; applyQuality(p); show(); }
         if (!paused && vw >= 1 && vh >= 1 && vw <= 8192 && vh <= 8192 && (!p.view || p.view.vw !== vw || p.view.vh !== vh)) { p.view = { vw, vh }; applyQuality(p); show(); }
@@ -933,11 +943,20 @@ var Dd2Sealed = (function () {
         try {
           const r = await mc.encodingInfo({ type: 'webrtc', video: { contentType: mime, width: 3840, height: 2160, bitrate: bps, framerate: 30 } });
           S.hw[k] = !!(r && r.supported && r.powerEfficient);
-        } catch (e) { S.hw[k] = false; }
+          S.hwLog['4k.' + k] = r && r.supported ? (r.powerEfficient ? 'hw' : 'sw') : 'no';
+        } catch (e) { S.hw[k] = false; S.hwLog['4k.' + k] = 'err'; }
+      }
+      // For the game log only: the same question at 1080p60 (a PC may encode 1080p in hardware and not 4K), and VP8.
+      for (const [k, mime, bps] of [['av1', 'video/AV1', 4000000], ['vp9', 'video/VP9', 4000000], ['h264', 'video/H264', 6500000], ['vp8', 'video/VP8', 6500000]]) {
+        try {
+          const r = await mc.encodingInfo({ type: 'webrtc', video: { contentType: mime, width: 1920, height: 1080, bitrate: bps, framerate: 60 } });
+          S.hwLog['1080.' + k] = r && r.supported ? (r.powerEfficient ? 'hw' : 'sw') : 'no';
+        } catch (e) { S.hwLog['1080.' + k] = 'err'; }
       }
     }
     S.hw.known = true;
     show();
+    logEnv();
   }
   const rateOf = (q, codec) => (q[codec] || q.bps);
   async function applyQuality(p) {
@@ -961,9 +980,10 @@ var Dd2Sealed = (function () {
         // encoding back on starts again with a key frame, so the picture is whole at once.
         par.encodings[0].active = !p.paused;
         par.encodings[0].scaleResolutionDownBy = Math.max(1, h / target);
-        // Light and Normal: a smooth picture matters most on a small phone screen. From 1080p up the point is readable
-        // text, and the game is turn-based: keep every pixel and let the frame rate give when the line is short.
-        par.degradationPreference = q.h >= 1080 ? 'maintain-resolution' : 'maintain-framerate';
+        // Light, Normal, Sharp and 1080p 60: when the encoder or the line is short, step the picture down and keep the frame
+        // rate (1080p to 720p at 30 beats 1080p at 15). 4K and Auto keep the resolution: the text stays crisp, frames give,
+        // and Auto steps down itself. (Only honoured for contentHint 'motion', which every quality uses.)
+        par.degradationPreference = q.keepRes ? 'maintain-resolution' : 'maintain-framerate';
       } else par.encodings[0].maxBitrate = 128000;
       try { await s.setParameters(par); } catch (e) { /* keep the defaults */ }
     }
@@ -978,13 +998,17 @@ var Dd2Sealed = (function () {
     return RUNGS.find(r => r >= shown - 1) || 4320;
   }
   S._apply = p => applyQuality(p);   // for the automated checks
+  // Frames a second asked of the window capture. Asking for exactly 30 gave only about 20 (play test 2026-12-13: src=14-21;
+  // tools/screenshare-test/capture_size_probe.py: 20-23 asked at 30, 28-30 asked at 60, the same window). The capture
+  // skips a frame that arrives a moment early, so it is asked for double and the encoder drops the extra.
+  function captureFps(q) { return Math.max(60, (q && q.fps) || 30); }
   function hintAll() {
     const q = QUALITY[S.quality] || QUALITY.normal;
     if (!S.stream) return;
     for (const t of S.stream.getVideoTracks()) {
       if ('contentHint' in t) t.contentHint = S.hintOverride || q.hint || 'motion';
-      // The capture itself runs at the quality's frame rate (60 only when a 60 fps quality is chosen).
-      if (S.surface !== 'test' && t.applyConstraints) t.applyConstraints({ frameRate: { ideal: q.fps || 30, max: q.fps || 30 } }).catch(() => { });
+      // The capture is asked for more than is sent (captureFps); the encoder's maxFramerate keeps what is sent at q.fps.
+      if (S.surface !== 'test' && t.applyConstraints) t.applyConstraints({ frameRate: { ideal: captureFps(q), max: captureFps(q) } }).catch(() => { });
     }
   }
 
@@ -993,10 +1017,11 @@ var Dd2Sealed = (function () {
   async function sample(p) {
     let r;
     try { r = await p.pc.getStats(); } catch (e) { return; }
-    let out = null, src = null, pair = null, transport = null;
+    let out = null, src = null, pair = null, transport = null, rin = null;
     const codecs = new Map();
     r.forEach(x => {
       if (x.type === 'outbound-rtp' && x.kind === 'video') out = x;
+      else if (x.type === 'remote-inbound-rtp' && x.kind === 'video') rin = x;
       else if (x.type === 'media-source' && x.kind === 'video') src = x;
       else if (x.type === 'codec') codecs.set(x.id, x);
       else if (x.type === 'transport') transport = x;
@@ -1020,13 +1045,24 @@ var Dd2Sealed = (function () {
       if (src && typeof src.frames === 'number' && typeof prev.srcFrames === 'number')
         st.dropped = Math.max(0, (src.frames - prev.srcFrames) - ((out.framesEncoded || 0) - prev.encoded));
       const fe = (out.framesEncoded || 0) - prev.encoded, ps = (out.packetsSent || 0) - prev.packets;
+      // For the game log: frames really encoded a second, and frames the capture handed over a second (both over this interval).
+      st.encfps = 1000 * fe / (now - prev.t);
+      if (src && typeof src.frames === 'number' && typeof prev.srcFrames === 'number') st.srcfps = 1000 * (src.frames - prev.srcFrames) / (now - prev.t);
       st.enc = fe > 0 ? 1000 * ((out.totalEncodeTime || 0) - prev.encTime) / fe : 0;
       st.pace = ps > 0 ? 1000 * ((out.totalPacketSendDelay || 0) - prev.sendDelay) / ps : 0;
       st.delay = Math.round(st.enc + st.pace + st.rtt / 2 + (p.recvMs || 0));
     }
     p.prev = { t: now, bytes: out.bytesSent || 0, encoded: out.framesEncoded || 0, srcFrames: src && typeof src.frames === 'number' ? src.frames : null,
       packets: out.packetsSent || 0, encTime: out.totalEncodeTime || 0, sendDelay: out.totalPacketSendDelay || 0 };
+    // Counters for the game log (cumulative on the browser's side; only a few are read as changes).
+    st.dur = out.qualityLimitationDurations || null;
+    st.qlrc = out.qualityLimitationResolutionChanges;
+    st.nack = out.nackCount; st.pli = out.pliCount; st.fir = out.firCount; st.kf = out.keyFramesEncoded;
+    st.lossPct = rin && typeof rin.fractionLost === 'number' ? rin.fractionLost * 100 : null;
+    st.jit = rin && typeof rin.jitter === 'number' ? rin.jitter * 1000 : null;
+    if (rin && typeof rin.roundTripTime === 'number' && !st.rtt) st.rtt = rin.roundTripTime * 1000;
     p.st = st;
+    watchLog(p, st);
     if (codec && codec !== p.codec) { p.codec = codec; applyQuality(p); }
     if (p.paused) { p.bwN = p.cpuN = p.ups = p.downs = 0; return; }
     // Short of bandwidth or encoder for two samples in a row (4 s): a fresh connection's estimate needs a moment to climb.
@@ -1057,6 +1093,97 @@ var Dd2Sealed = (function () {
     if (!next || short_ || performance.now() < p.heldUntil || !room) { p.ups = 0; return; }
     if (++p.ups >= 3) { p.level = next; p.ups = 0; applyQuality(p); }
   }
+  // ---------- the game log: what the next play test needs to find the limit (docs/screen-share.md, "What the game log says") ----------
+  // Lines go to the mod as {type:'slog'}; it limits, cleans and writes them into BepInEx's LogOutput.log. Numbers and
+  // short words only: never an address, key or a person's name (a watcher is named by its seat in the mod).
+  const lg = (v, d) => typeof v === 'number' && isFinite(v) ? (d ? v.toFixed(d) : String(Math.round(v))) : '-';
+  const word = s => (s == null || s === '' ? '-' : String(s).replace(/[^A-Za-z0-9._\-]/g, '_').slice(0, 32));
+  const hwWord = v => v === true || v === 1 ? 'hw' : v === false || v === 0 ? 'sw' : '?';
+  function slog(k, line, w) { tell({ type: 'slog', k, w, line: String(line).slice(0, 700) }); }
+  // "chrome 147", "edge 158", "firefox 133": the family and the major version only.
+  function browserName() {
+    const ua = navigator.userAgent || '';
+    let m;
+    const r = (re) => (m = re.exec(ua));
+    if (r(/(?:Edg|Edge|EdgA|EdgiOS)\/(\d+)/)) return 'edge ' + m[1];
+    if (r(/(?:Firefox|FxiOS)\/(\d+)/)) return 'firefox ' + m[1];
+    if (r(/(?:Chrome|CriOS)\/(\d+)/)) return 'chrome ' + m[1];
+    if (r(/Version\/(\d+).*Safari/)) return 'safari ' + m[1];
+    return 'other';
+  }
+  function gpuName() {
+    try {
+      const c = document.createElement('canvas'), gl = c.getContext('webgl'), e = gl && gl.getExtension('WEBGL_debug_renderer_info');
+      const n = e ? String(gl.getParameter(e.UNMASKED_RENDERER_WEBGL)) : '';
+      const l = gl && gl.getExtension('WEBGL_lose_context'); if (l) l.loseContext();
+      return n.replace(/[^A-Za-z0-9 ._(),\-]/g, '_').slice(0, 80);
+    } catch (e) { return ''; }
+  }
+  // Once per share start (after the hardware probe is in): the share window's browser, this PC's hardware encoders, the capture.
+  function logEnv() {
+    if (S.envLogged || !S.hw.known || !S.stream) return;
+    S.envLogged = true;
+    const v = S.stream.getVideoTracks()[0], set = v && v.getSettings ? v.getSettings() : {}, q = QUALITY[S.quality] || QUALITY.normal;
+    const hw = (res, ks) => ks.map(k => k + ':' + (S.hwLog[res + '.' + k] || '?')).join(',');
+    slog('env', 'browser=' + browserName() + ' cores=' + (navigator.hardwareConcurrency || '-') + ' surface=' + (S.surface || '-') +
+      ' capture=' + (set.width || '-') + 'x' + (set.height || '-') + '@' + lg(set.frameRate, 1) + ' asked=' + captureFps(q) + ' send=' + (q.fps || 30) + ' quality=' + S.quality +
+      ' hwenc4k30=' + hw('4k', ['av1', 'vp9', 'h264']) + ' hwenc1080p60=' + hw('1080', ['av1', 'vp9', 'h264', 'vp8']) +
+      ' hw=hardware,sw=software only,no=not supported gpu=' + (gpuName() || '-'));
+    measureCapture(S.stream);
+  }
+  // How many frames a second the capture really hands over, counted on the preview for 4 s, a few seconds after the start.
+  // (The per-watcher lines carry src=, the rate the encoder is fed, which does not depend on this window drawing anything.)
+  function measureCapture(stream) {
+    const pv = $('preview');
+    setTimeout(() => {
+      if (S.stream !== stream) return;
+      if (!pv || !pv.requestVideoFrameCallback) { slog('cap', 'not measurable here (no requestVideoFrameCallback); see src= in the watcher lines'); return; }
+      let n = 0; const t0 = performance.now();
+      const tick = () => {
+        if (S.stream !== stream) return;
+        const dt = performance.now() - t0;
+        if (dt >= 4000) {
+          const set = stream.getVideoTracks()[0].getSettings();
+          slog('cap', 'preview showed ' + lg(n * 1000 / dt, 1) + ' fps over 4 s' + (n === 0 ? ' (the preview is not drawing here; use src=)' : '') + ' window=' + (set.width || '-') + 'x' + (set.height || '-') + ' settings_fps=' + lg(set.frameRate, 1));
+          return;
+        }
+        n++; pv.requestVideoFrameCallback(tick);
+      };
+      pv.requestVideoFrameCallback(tick);
+    }, 4000);
+  }
+  // One watcher: the numbers that separate the possible limits. src= (frames the capture hands the encoder a second) against
+  // enc= (frames encoded) and fps= (frames sent) says whether the capture, the encoder or the line is the limit.
+  function watchLine(p, st, full) {
+    const q = QUALITY[S.quality] || QUALITY.normal, rx = p.rx || {};
+    let t = 'q=' + S.quality + ' lvl=' + (q.auto ? p.level : 0) + ' tgt=' + lg(p.target) + ' sent=' + (st.w || 0) + 'x' + (st.h || 0) + ' fps=' + lg(st.fps) + ' enc=' + lg(st.encfps) +
+      ' src=' + lg(st.srcfps) + ' kbps=' + lg(st.kbps) + ' aob_kbps=' + lg(st.aob / 1000) + ' qlr=' + st.reason + ' codec=' + word(st.codec) + ' impl=' + word(st.impl) +
+      ' hwenc=' + hwWord(st.hw) + ' enc_ms=' + lg(st.enc, 1) + ' rtt_ms=' + lg(st.rtt) + ' loss_pct=' + lg(st.lossPct, 1);
+    if (full) {
+      const d = st.dur || {};
+      t += ' qld_s=' + ['none', 'cpu', 'bandwidth', 'other'].map(k => k + ':' + lg(d[k], 1)).join(',') + ' qlrc=' + lg(st.qlrc) + ' jit_ms=' + lg(st.jit, 1) +
+        ' nack=' + lg(st.nack) + ' pli=' + lg(st.pli) + ' fir=' + lg(st.fir) + ' keyframes=' + lg(st.kf) + ' maxkbps=' + lg((p.maxBps || 0) / 1000) +
+        ' view=' + (p.view ? p.view.vw + 'x' + p.view.vh : '-') + ' remote=' + (p.remote ? 1 : 0);
+      const v = S.stream && S.stream.getVideoTracks()[0], set = v && v.getSettings ? v.getSettings() : {};
+      t += ' capture=' + (set.width || '-') + 'x' + (set.height || '-') + '@' + lg(set.frameRate, 1);
+    }
+    t += ' | watcher: fps=' + lg(rx.fps) + ' dropped=' + lg(rx.drop) + ' codec=' + word(rx.dec) + ' decoder=' + hwWord(rx.dhw) + (rx.dimpl ? '(' + word(rx.dimpl) + ')' : '') +
+      ' ua=' + word(rx.ua) + ' mobile=' + lg(rx.mob) + (full ? ' buf+dec_ms=' + lg(rx.ms) : '');
+    return t;
+  }
+  function watchLog(p, st) {
+    const now = performance.now();
+    if (p.lastReason == null) p.lastReason = st.reason;
+    else if (p.lastReason !== st.reason) {
+      const was = p.lastReason; p.lastReason = st.reason;
+      // A full snapshot when the limit changes (at most one every 4 s per watcher; the mod keeps the same cap).
+      if (!p.paused && (!p.snapAt || now - p.snapAt >= 4000)) { p.snapAt = now; slog('change', 'limit ' + was + '->' + st.reason + ' ' + watchLine(p, st, true), p.w); }
+    }
+    if (p.paused) return;
+    if (!p.logAt) { p.logAt = now; p.logN = 0; return; }
+    // Every 10 s for the first 10 minutes of a watch, then once a minute.
+    if (now - p.logAt >= (p.logN < 60 ? 10000 : 60000)) { p.logAt = now; p.logN++; slog('watch', watchLine(p, st, false), p.w); }
+  }
   setInterval(async () => {
     if (!S.peers.size) return;
     await Promise.all([...S.peers.values()].filter(p => p.state === 'connected').map(sample));
@@ -1067,7 +1194,7 @@ var Dd2Sealed = (function () {
   function tellStats() {
     if (!S.ready) return;
     const live = [...S.peers.values()].filter(p => p.state === 'connected' && p.st), sent = live.reduce((a, p) => a + p.st.kbps * 1000, 0);
-    send({ type: 'stats', q: S.quality, up: S.stream ? 'Going out now: ' + mbit(sent) + ' Mbit/s to ' + live.length + (live.length === 1 ? ' guest' : ' guests') + ' (one copy each).' : '', warn: $('warn').textContent.slice(0, 300) });
+    send({ type: 'stats', q: S.quality, up: S.stream ? 'Going out now: ' + mbit(sent) + ' Mbit/s to ' + live.length + (live.length === 1 ? ' guest' : ' guests') + ' (one copy each).' : '', warn: $('warn').textContent.slice(0, 420) });
     for (const [w, p] of S.peers) {
       const s = p.st;
       const line = p.paused ? 'picture paused (their tab is in the background), sound only' : !s ? '' :
@@ -1091,7 +1218,7 @@ var Dd2Sealed = (function () {
     note('');
     let stream = null;
     // The options proven by tools/screenshare-test on 2026-12-10: window sound only ("Application Audio") where the browser can.
-    const fps = (QUALITY[S.quality] || QUALITY.normal).fps || 30;
+    const fps = captureFps(QUALITY[S.quality] || QUALITY.normal);
     // Only ever one window: no whole screens, no browser tabs, no switching to another source while sharing.
     const opts = { video: { displaySurface: 'window', frameRate: { ideal: fps, max: fps } }, audio: audioConstraints(), windowAudio: 'window',
       systemAudio: 'include', selfBrowserSurface: 'exclude', surfaceSwitching: 'exclude', monitorTypeSurfaces: 'exclude' };
@@ -1211,12 +1338,13 @@ var Dd2Sealed = (function () {
     startMeter();
     sendState();
     show();
+    logEnv();
   }
 
   function quiet() {
     if (S.patternStop) { S.patternStop(); S.patternStop = null; }
     if (S.stream) for (const t of S.stream.getTracks()) { t.onended = null; t.stop(); }
-    S.stream = null; S.surface = ''; S.first = null;
+    S.stream = null; S.surface = ''; S.first = null; S.envLogged = false;
     S.analyser = null;
     closeAllPeers();
     $('preview').srcObject = null;
@@ -1307,6 +1435,9 @@ var Dd2Sealed = (function () {
     if (bw.length) w.push('Not enough bandwidth for ' + bw.map(p => p.name || 'a guest').join(', ') + ': ' + (q.h >= 1080 ? 'the picture stays sharp but turns jerky. ' : 'the picture gets softer. ') +
       'Your upload (or their download) carries less than ' + n + ' × ' + mbit(want / n) + ' Mbit/s. Choose ' + lower + ', or fewer guests.');
     if (cpu.length) w.push('This PC cannot encode fast enough' + (k4 && peers.length >= 2 ? ' for ' + peers.length + ' copies at 4K: let fewer guests watch, or choose Sharp (1080p).' : k4 ? ' at 4K: choose Sharp (1080p).' : ': choose ' + lower + '.'));
+    // Software encoder at 1080p or more (the browser's own answer, powerEfficientEncoder): every copy is encoded on the CPU.
+    if (live.some(p => p.st.hw === false && (p.st.h || 0) >= 1080 && !p.paused))
+      w.push('This PC is encoding in software; sharing may be choppy. Lower the quality or close other programs.');
     $('warn').textContent = w.join(' ');
     $('codecs').textContent = !q.hi ? 'Codec: H.264 (hardware on phones and most PCs), else VP8.'
       : !S.hw.known ? 'Checking which codecs this PC encodes in hardware…'

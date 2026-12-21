@@ -17,7 +17,7 @@ learns nothing that helps them guess the code. Someone who tries to guess gets e
 the game only allows a few tries.
 
 Over that strong key the game hands the phone the normal link key. From there on everything is the same as a
-scanned link: the PIN is still asked, the host still has to press Accept, and all limits stay.
+scanned link: the host still has to press Accept, and all limits stay.
 
 The code:
 
@@ -25,9 +25,9 @@ The code:
   `0`, `O`, `1`, `I`. Lower case, spaces and dashes are fine when typing.
 - The first four (`K7MP`) tell the relay which game it is. The relay chose them and knows them. The last four
   (`3QXD`) are made by the game and never leave the host's screen and the guest's fingers.
-- Made only when the host asks for one (F8 panel, "Code to Type" under the PIN, while remote play is on).
+- Made only when the host asks for one (F8 panel, "Code to Type" under More Options, while remote play is on).
 - Lives **10 minutes**. Dies after **5 wrong tries**. Several friends may use the same code while it lives.
-- Works over Auto Relay and at the game's own address: home network, own port forward, the tunnel (see "Home network").
+- Works over Auto Relay and at the game's own address: home network, the router way, own port forward (see "Home network").
 
 What the relay sees: the first four characters, which room they belong to, when someone looks them up, and the
 key-exchange messages, which are random-looking numbers. It does not see the last four characters or any key.
@@ -37,7 +37,7 @@ key-exchange messages, which are random-looking numbers. It does not see the las
 | Who | Tries to | What stops it |
 |---|---|---|
 | Someone watching the network, or the relay itself, passively | Work out the code or the key from the recorded exchange | CPace: the messages are random curve points; testing a guess needs a live run. |
-| A stranger online | Guess the code | One guess per run, 5 wrong runs kill the code, 10 minutes at most. Chance per code about 5 in a million. Then still the PIN and Accept. |
+| A stranger online | Guess the code | One guess per run, 5 wrong runs kill the code, 10 minutes at most. Chance per code about 5 in a million. A right guess only reaches the host's waiting list: then still Accept. |
 | A stranger online | Find live codes by trying first halves | The first half only finds a room, which already is public in every link. Lookups count against the relay's 60-per-minute limit. |
 | The relay, actively | Pretend to be the game to a guest, or a guest to the game | Still one guess per run; it does not know the last four characters. |
 | Someone who replays an old exchange | Get a new link key | The game picks a fresh random session id (`sid`) for every run; old messages do not fit. |
@@ -47,8 +47,8 @@ key-exchange messages, which are random-looking numbers. It does not see the las
 
 1. **The relay hands out the page.** Whoever controls the relay (its Cloudflare account) could serve a page that
    sends the typed code, or the link key, somewhere else. Same as today with `#k=`.
-2. **Anyone who hears or sees the code** in its 10 minutes can use it, like anyone who sees the link. The PIN and
-   Accept are the guard for that.
+2. **Anyone who hears or sees the code** in its 10 minutes can use it, like anyone who sees the link: they can ask to
+   join under any name. The host's Accept is the guard for that (PIN removed 2026-12-15, Ashmata).
 3. **Burning a code.** A stranger who finds a live first half can spend its 5 tries on purpose. The host then makes
    a new code. Annoying, not dangerous.
 4. **After joining, the guest holds the normal link key**, exactly like a guest who scanned the QR code. Everything
@@ -159,7 +159,7 @@ the mock (`code=<8 characters>|off`). The room page is `/g/<room>/`; the home pa
 2. On start, before looking for `#k=`: `var typed = Dd2Code.fromFragment(location.hash)`. If there is one, remove the
    fragment from the address bar (as for `#k=`), show "Checking the code…", and call
    `Dd2Code.join(typed, function (err, key) { ... })`. On success treat `key` exactly like a key from `#k=`: store
-   `Dd2Sealed.b64uEncode(key)` as `dd2ss.k`, then connect and show the name/PIN screens as usual.
+   `Dd2Sealed.b64uEncode(key)` as `dd2ss.k`, then connect and show the name screen as usual.
 3. When the page is opened at `/g/<room>/` with no key and no code (today: "ask the host for a new link"), also show
    a field "Type the code from the host's screen" (8 characters, `autocapitalize="characters"`, `autocomplete="off"`)
    and a Join button that calls the same `Dd2Code.join`.
@@ -189,7 +189,7 @@ A wrong try costs one of the code's 5 tries, so do not retry by yourself.
 `tools/crypto-vectors/cpace-vectors.json` is made by `official_cpace.py` from the two published texts, so no value
 was typed by hand. A whole run (both ends) takes about 30 ms in headless Chrome on the development PC.
 
-### Home network, own port forward, tunnel
+### Home network, router way, own port forward
 
 Status (2026-12-10): game side built and tested outside the game (`wt/sturdy`); the page offers it on `/` (`wt/page2`).
 

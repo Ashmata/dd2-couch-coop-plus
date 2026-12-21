@@ -175,10 +175,9 @@
     if (mode === 'none') return ['nocode', msgScreen(badLink ? 'This link is incomplete' : 'No access code', 'Open the full link from the host (or scan the code on their screen).')];
     if (ui.naming || !name && !asHost && !hostClaim) return ['name', nameScreen()];
     if (stopped) return [stopped.kind, msgScreen(stopped.title, stopped.text, { btn: stopped.btn, click: connectAgain })];
-    if (ui.pinAsk) return ['pin', pinScreen()];
     if (!live && gameFull) return ['full', msgScreen('The game is full right now.', 'Try again in a moment.', { btn: 'Try again', click: connectAgain })];
     if (!live) { const note = netNote(), lost = note === LAN_LOST; return [everLive ? 'reconnecting' : 'connecting', msgScreen(attempt >= 5 || lost || note === LNA_BLOCKED ? 'Can\'t reach the game' : everLive ? 'Reconnecting…' : 'Connecting…', lost ? LAN_ASK : note, { spin: true, bad: lost ? 'lanLost' : note === LNA_BLOCKED })]; }
-    if (status === 'pending' && asHost) return ['pending', msgScreen('Confirm on the PC', 'Press \u201CYes, That\u2019s Me\u201D at the top of the F8 panel. No PIN needed: this phone becomes your controller.', { spin: true })];
+    if (status === 'pending' && asHost) return ['pending', msgScreen('Confirm on the PC', 'Press \u201CYes, That\u2019s Me\u201D at the top of the F8 panel. This phone then becomes your controller.', { spin: true })];
     if (status === 'pending') return ['pending', msgScreen(WATCH ? 'Waiting for the host to let ' + (serverName || name) + ' watch…' : 'Waiting for the host to let ' + (serverName || name) + ' in…', claimStale ? welcomeNote : '', { spin: true })];
     if (WATCH) return status === 'watch' ? ['watch', watchScreen()] : ['waiting', msgScreen('You are in', 'Waiting for the host…', { spin: true })];
     if (status !== 'seated' || !view) return ['waiting', msgScreen('You are in', 'Waiting for the game…', { spin: true })];
@@ -200,7 +199,7 @@
   function foot() {
     const s = stopped ? 'down' : live ? 'live' : (attempt >= 4 ? 'down' : 'wait');
     el.dot.setAttribute('data-s', s);
-    el.conn.textContent = stopped ? 'Closed' : ui.pinAsk ? 'Not joined yet' : live ? 'Live' + (rtt !== null ? ' ' + rtt + ' ms' : '') : mode !== 'none' && name ? 'Offline' : 'Not connected';
+    el.conn.textContent = stopped ? 'Closed' : live ? 'Live' + (rtt !== null ? ' ' + rtt + ' ms' : '') : mode !== 'none' && name ? 'Offline' : 'Not connected';
     const n = (view && view.you.name) || serverName || name, st = (view && view.you.seat) || seat;
     el.who.textContent = n || (st ? 'Seat ' + st : '');
     el.who.title = st ? 'Seat ' + st : '';
@@ -211,7 +210,7 @@
     $('reactBtn').hidden = !live || status !== 'seated' || !view;
     legendFoot();
     tvFoot();
-    el.rename.hidden = !name || mode === 'none' || shown === 'name' || shown === 'pin';
+    el.rename.hidden = !name || mode === 'none' || shown === 'name';
     appFoot();
   }
 
@@ -234,7 +233,10 @@
     if (inn.d && inn.d.place !== 'inn') return ['shop', 'battle', true];
     if (view.hostScreen === 'drive') return ['host drive' + (mayPc() ? '' : ' no'), mayPc() ? 'pc' : 'battle', false];   // the main menu
     if (view.hostScreen && p !== 'inn') return ['host ' + view.hostScreen, view.hostScreen, false];
-    return ['place ' + p + (p === 'road' && mayPc() ? ' drive' : ''), p === 'road' ? (mayPc() ? 'pc' : 'map') : 'battle', false];   // whoever may drive gets the reins
+    // Whoever may drive gets the reins. After a fight on the road the coach is still parked at that stop ('node' until
+    // it moves on), and only driving leaves it, so a stop with nothing to decide hands out the reins too.
+    const drive = (p === 'road' || p === 'node') && mayPc();
+    return ['place ' + p + (drive ? ' drive' : ''), drive ? 'pc' : p === 'road' ? 'map' : 'battle', false];
   }
   function autoTab() {
     if (!view || status !== 'seated' || !live) return;
@@ -296,7 +298,6 @@
       const b = $('ready');
       try { if (b && !b.disabled && (!document.activeElement || document.activeElement === document.body)) b.focus({ preventScroll: true }); } catch (e) {}
     }
-    if (kind === 'pin') { const i = $('pin'); try { if (i && !i.disabled && document.activeElement !== i) i.focus(); } catch (e) {} }
     foot();
     syncWake();
     return true;

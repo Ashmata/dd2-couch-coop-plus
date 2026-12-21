@@ -1,4 +1,5 @@
 using System;
+using Dd2CouchCoopPlus.Plugin.Remote;
 using UnityEngine;
 using B = Dd2CouchCoopPlus.Plugin.Coop.Panel.PanelBrush;
 
@@ -39,29 +40,35 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             return Say(0f, y, Wide, HostPanelModel.Legal, t.PanelSmall);
         }
 
-        /// <summary>For the few who need it: the way chooser, its switch, its words, and the own-port address and router steps.</summary>
+        /// <summary>
+        /// How remote play connects. Auto Relay is the one way shown. The two direct ways (router, own port forward) are
+        /// under the "Advanced" fold, closed at every opening, with the warning first. A direct way that is on is named
+        /// under the closed fold, and "Invite link from" (whose link the invite shows) appears whenever there is a choice:
+        /// nothing that is on is hidden, and nothing switches by itself.
+        /// </summary>
         private float Connection(PanelTheme t, RemotePanelModel r, HostPanelActions a, float y)
         {
-            int step = B.Choose(t, new Rect(0f, y, Wide, High), r.ModeLabel ?? "", r.ModeIndex, r.ModeCount);
-            if (step != 0 && a.RemoteStepMode != null) a.RemoteStepMode(step);
-            y += High + 18f;
-            // Each way has its own switch; turning one on or off leaves the others as they are.
-            if (!string.IsNullOrEmpty(r.RouteState)) y = Say(0f, y, Wide, r.RouteState, r.RouteState.StartsWith("Not connected", StringComparison.Ordinal) ? t.PanelBad : t.PanelText) + 8f;
-            if (B.Press(t, new Rect(0f, y, Wide, High), r.RouteOn ? "Turn This Way Off" : "Turn This Way On", true, false) && a.RemoteToggleRoute != null)
+            y = Way(t, r.Relay, RemoteRoute.Relay, r, a, y) + 4f;
+
+            if (B.Fold(t, new Rect(0f, y, Wide, 32f), RemotePanelPresenter.AdvancedTitle, _advanced)) _next = () => _advanced = !_advanced;
+            y += 38f;
+            if (!_advanced)
+                foreach (string line in r.DirectOn) y = Say(22f, y, Wide - 22f, "On: " + line, t.PanelGoldText) + 4f;
+            else
             {
-                // Switching the own-port way on takes the address in the field. A bad one is said in red (the bridge) and
-                // the switch stays off, instead of quietly going on with the old address.
-                bool taking = r.ModeManual && !r.RouteOn;
-                if (taking && a.RemoteSetAddress != null) a.RemoteSetAddress(_manual);
-                if (!taking || AddressOk()) a.RemoteToggleRoute();
+                y = Say(0f, y, Wide, RemotePanelPresenter.AdvancedWarning, t.PanelGoldText) + 16f;
+                y = Way(t, r.Router, RemoteRoute.Router, r, a, y);
+                y = Way(t, r.OwnPort, RemoteRoute.OwnPort, r, a, y);
+                y = OwnAddress(t, r, a, y);
             }
-            y += High + 14f;
-            y = Say(0f, y, Wide, r.ModeHint ?? "", t.PanelText);
-            if (!string.IsNullOrEmpty(r.ModeTech)) y = Say(0f, y + 10f, Wide, "Technical: " + r.ModeTech, t.PanelSmall);
-            if (r.RouteLines.Count > 0)
+
+            if (r.ShownChoice)
             {
-                y += 10f;
-                foreach (string line in r.RouteLines) y = Say(0f, y, Wide, line, t.PanelSmall) + 2f;
+                // Which way's link the invite shows: the host's own choice, in reach whenever more than Auto Relay is in play.
+                y = Say(0f, y + 12f, Wide, RemotePanelPresenter.ShownTitle, t.PanelText) + 4f;
+                int step = B.Choose(t, new Rect(0f, y, Wide, High), r.ShownLabel ?? "", r.ShownIndex, r.ShownCount);
+                if (step != 0 && a.RemoteStepShown != null) a.RemoteStepShown(step);
+                y = Say(0f, y + High + 18f, Wide, RemotePanelPresenter.ShownAbout, t.PanelSmall);
             }
             if (!string.IsNullOrEmpty(r.MethodText)) y = Say(0f, y + 6f, Wide, "The invite's watch link uses: " + r.MethodText + ".", t.PanelSmall);
             foreach (RemotePanelAction act in r.Actions)
@@ -71,8 +78,32 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 if (B.Press(t, new Rect(0f, y, Wide, High), act.Label, true, act.Primary) && act.Run != null && a.Run != null) a.Run(act.Run);
                 y += High;
             }
-            if (!r.ModeManual) return y;
-            y = Say(0f, y + 14f, Wide, "Your public address. Leave it empty to find it automatically.", t.PanelText) + 4f;
+            return y;
+        }
+
+        /// <summary>One way: its switch with the plain words, its state, the technical words. Turning one on or off leaves the others as they are.</summary>
+        private float Way(PanelTheme t, RemotePanelWay w, RemoteRoute route, RemotePanelModel r, HostPanelActions a, float y)
+        {
+            if (w == null) return y;
+            if (Switch(t, ref y, w.On, w.Label ?? "", w.Hint ?? "") && a.RemoteToggleRoute != null)
+            {
+                // Switching the own-port way on takes the address in the field. A bad one is said in red (the bridge) and
+                // the switch stays off, instead of quietly going on with the old address.
+                bool taking = route == RemoteRoute.OwnPort && !w.On;
+                if (taking && a.RemoteSetAddress != null) a.RemoteSetAddress(_manual);
+                if (!taking || AddressOk()) a.RemoteToggleRoute(route);
+            }
+            y -= 8f;
+            if (!string.IsNullOrEmpty(w.State)) y = Say(40f, y, Wide - 40f, w.State, w.Bad ? t.PanelBad : t.PanelText) + 4f;
+            if (!string.IsNullOrEmpty(w.Tech)) y = Say(40f, y, Wide - 40f, "Technical: " + w.Tech, t.PanelSmall);
+            return y + 14f;
+        }
+
+        /// <summary>Under the own-port way: the host's public address, Paste and Apply, and the router steps.</summary>
+        private float OwnAddress(PanelTheme t, RemotePanelModel r, HostPanelActions a, float y)
+        {
+            bool on = r.OwnPort != null && r.OwnPort.On;
+            y = Say(40f, y, Wide - 40f, "Your public address. Leave it empty to find it automatically.", t.PanelText) + 4f;
             const float bw = 96f;
             Address(t, new Rect(0f, y, Wide - 2f * bw - 20f, 36f));
             if (B.Press(t, new Rect(Wide - 2f * bw - 8f, y - 2f, bw, High), "Paste", true, false))
@@ -87,8 +118,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 if (AddressOk()) _appliedAt = Time.unscaledTime;
                 a.RemoteApplyAddress(_manual);
             }
-            y = Say(0f, y + 46f, Wide, "Apply saves the address" + (r.RouteOn ? " and starts this way again with it." : "; it is used when you turn this way on."), t.PanelSmall) - 52f + 8f;
-            y += 52f;
+            y = Say(0f, y + 46f, Wide, "Apply saves the address" + (on ? " and starts this way again with it." : "; it is used when you turn this way on."), t.PanelSmall) + 8f;
             if (B.Fold(t, new Rect(0f, y, Wide, 32f), "Router Steps", _steps)) _next = () => _steps = !_steps;
             y += 38f;
             if (!_steps) return y;

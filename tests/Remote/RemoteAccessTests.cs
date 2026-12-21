@@ -17,31 +17,30 @@ namespace Dd2CouchCoopPlus.Remote.Tests
             public FakeSsdp Ssdp = new FakeSsdp();
             public FakeIgd Igd = new FakeIgd();
             public FakePmp Pmp = new FakePmp();
-            public TunnelRig Tun;
+            public FakeHttp Http = new FakeHttp();
             public string StunAnswer = T.PublicIp;
             public FakeLookup Lookup = new FakeLookup { Address = T.PublicIp };
-            public bool HairpinWorks, LinkWorks = true;
-            public string LinkAsked;
-            public RemoteStatus StatusWhileAsked;
+            public bool HairpinWorks;
+            /// <summary>Holds the "what is my address" answer back, so a test can act while the route is still working.</summary>
+            public ManualResetEventSlim StunHold;
             public List<string> Probes = new List<string>();
             public RemoteAccessOptions Options = new RemoteAccessOptions();
             public RemoteAccess Remote;
 
-            public Rig(RemoteMode mode, bool upnp = true, bool helper = true, int avoidPort = 0)
+            public Rig(RemoteMode mode, bool upnp = true, int avoidPort = 0)
             {
                 Options.Mode = mode;
-                Tun = new TunnelRig(helper);
                 if (upnp) Ssdp.Replies.Add(Igd.Reply());
-                Tun.Http.Handlers.Add(Igd.Handle);
-                var mapper = new PortMapper(new PortMapperOptions { Port = 26953, AvoidExternalPort = avoidPort == 0 ? null : (System.Func<int>)(() => avoidPort) }, Net, Ssdp, Tun.Http, Pmp, null, null);
+                Http.Handlers.Add(Igd.Handle);
+                var mapper = new PortMapper(new PortMapperOptions { Port = 26953, AvoidExternalPort = avoidPort == 0 ? null : (System.Func<int>)(() => avoidPort) }, Net, Ssdp, Http, Pmp, null, null);
                 var pub = new PublicAddress(new PublicAddressOptions
                 {
                     StunServers = new List<string> { "stun.test:3478" },
-                    StunQuery = (h, p, t, c) => StunAnswer == null ? null : T.Ip(StunAnswer),
+                    StunQuery = (h, p, t, c) => { if (StunHold != null) StunHold.Wait(c); return StunAnswer == null ? null : T.Ip(StunAnswer); },
                     Lookups = new List<IPublicIpLookup> { Lookup }
                 }, null);
-                Remote = new RemoteAccess(Options, mapper, pub, Tun.Tunnel, Net, null,
-                    (h, p, t) => { lock (Probes) Probes.Add(h + ":" + p); return HairpinWorks; }, (h, c) => { LinkAsked = h; StatusWhileAsked = Remote.Status; return LinkWorks; });
+                Remote = new RemoteAccess(Options, mapper, pub, Net, null,
+                    (h, p, t) => { lock (Probes) Probes.Add(h + ":" + p); return HairpinWorks; });
             }
 
             public RemoteStatus Run()
@@ -51,13 +50,13 @@ namespace Dd2CouchCoopPlus.Remote.Tests
                 return Remote.Status;
             }
 
-            public void Dispose() { Remote.Stop(); Tun.Dispose(); }
+            public void Dispose() { Remote.Stop(); if (StunHold != null) StunHold.Set(); }
         }
 
         [Fact]
         public void Off_before_start()
         {
-            using (var g = new Rig(RemoteMode.Auto))
+            using (var g = new Rig(RemoteMode.DirectOnly))
             {
                 var s = g.Remote.Status;
                 Assert.Equal(RemotePhase.Off, s.Phase);
@@ -69,9 +68,9 @@ namespace Dd2CouchCoopPlus.Remote.Tests
         }
 
         [Fact]
-        public void Auto_public_upnp_success_goes_direct()
+        public void Router_way_public_upnp_success_goes_direct()
         {
-            using (var g = new Rig(RemoteMode.Auto))
+            using (var g = new Rig(RemoteMode.DirectOnly))
             {
                 g.HairpinWorks = true;
                 var s = g.Run();
@@ -87,14 +86,13 @@ namespace Dd2CouchCoopPlus.Remote.Tests
                 Assert.DoesNotContain(RemoteAccess.WarnUnconfirmed, s.Warnings);
                 Assert.Equal(new[] { "93.184.216.34:26953" }, g.Probes.ToArray());
                 Assert.Single(g.Igd.Mappings);
-                Assert.Empty(g.Tun.Runner.Starts);
             }
         }
 
         [Fact]
         public void Hairpin_failure_is_inconclusive_not_a_failure()
         {
-            using (var g = new Rig(RemoteMode.Auto))
+            using (var g = new Rig(RemoteMode.DirectOnly))
             {
                 g.HairpinWorks = false;
                 var s = g.Run();
@@ -117,81 +115,39 @@ namespace Dd2CouchCoopPlus.Remote.Tests
             }
         }
 
-        [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void The_tunnel_link_is_tested_before_anyone_sees_it(bool works)
-        {
-            using (var g = new Rig(RemoteMode.TunnelOnly))
-            {
-                g.LinkWorks = works;
-                var s = g.Run();
-                Assert.Equal("calm-river-test.trycloudflare.com", g.LinkAsked);
-                Assert.Equal(RemotePhase.Working, g.StatusWhileAsked.Phase);
-                Assert.Null(g.StatusWhileAsked.BaseUrl);
-                Assert.Equal(RemotePhase.On, s.Phase);
-                Assert.Equal(!works, Array.IndexOf(s.Warnings, RemoteAccess.WarnTunnelUnchecked) >= 0);
-            }
-        }
-
         [Fact]
-        public void Dns_answers_are_read()
+        public void Router_way_behind_carrier_nat_fails_and_removes_the_mapping()
         {
-            byte[] q = LinkCheck.Question("a.bc", 0x1234);
-            Assert.Equal(new byte[] { 0x12, 0x34, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, (byte)'a', 2, (byte)'b', (byte)'c', 0, 0, 1, 0, 1 }, q);
-            Assert.True(LinkCheck.Answer(q, new byte[] { 0x12, 0x34, 0x84, 0, 0, 1, 0, 2, 0, 0, 0, 0 }, 12));
-            Assert.False(LinkCheck.Answer(q, new byte[] { 0x12, 0x34, 0x84, 3, 0, 1, 0, 0, 0, 0, 0, 0 }, 12));
-            Assert.Null(LinkCheck.Answer(q, new byte[] { 0x12, 0x35, 0x84, 0, 0, 1, 0, 2, 0, 0, 0, 0 }, 12));
-        }
-
-        [Fact]
-        public void Auto_double_nat_removes_the_mapping_and_uses_the_tunnel()
-        {
-            using (var g = new Rig(RemoteMode.Auto))
-            {
-                g.Igd.ExternalIp = "192.168.0.14";
-                var s = g.Run();
-                Assert.Equal(RemotePhase.On, s.Phase);
-                Assert.Equal(RemoteMethod.Tunnel, s.Method);
-                Assert.Equal(new[] { "calm-river-test.trycloudflare.com" }, s.AllowedHosts);
-                Assert.Equal(new[] { "https://calm-river-test.trycloudflare.com" }, s.AllowedOrigins);
-                Assert.Equal("https://calm-river-test.trycloudflare.com/", s.BaseUrl);
-                Assert.DoesNotContain(RemoteAccess.WarnHomeAddressVisible, s.Warnings);
-                Assert.Contains(RemoteAccess.WarnTunnelThirdParty, s.Warnings);
-                Assert.Empty(g.Igd.Mappings);
-                Assert.Equal(new[] { 26953 }, g.Igd.DeleteCalls.ToArray());
-                Assert.Empty(g.Probes); // no self-test for the tunnel
-            }
-        }
-
-        [Fact]
-        public void Auto_carrier_nat_uses_the_tunnel()
-        {
-            using (var g = new Rig(RemoteMode.Auto))
+            using (var g = new Rig(RemoteMode.DirectOnly))
             {
                 g.Igd.ExternalIp = "100.70.3.3";
                 var s = g.Run();
-                Assert.Equal(RemoteMethod.Tunnel, s.Method);
+                Assert.Equal(RemotePhase.Failed, s.Phase);
+                Assert.Null(s.BaseUrl);
+                Assert.Empty(s.AllowedHosts);
+                Assert.NotNull(s.Instructions);
                 Assert.Empty(g.Igd.Mappings);
             }
         }
 
         [Fact]
-        public void Auto_router_address_not_matching_stun_uses_the_tunnel()
+        public void Router_address_not_matching_stun_fails_and_removes_the_mapping()
         {
-            using (var g = new Rig(RemoteMode.Auto))
+            using (var g = new Rig(RemoteMode.DirectOnly))
             {
                 g.Igd.ExternalIp = "8.8.4.4"; // public-looking, but not what the internet sees
                 var s = g.Run();
-                Assert.Equal(RemoteMethod.Tunnel, s.Method);
+                Assert.Equal(RemotePhase.Failed, s.Phase);
+                Assert.Contains("not the device facing the internet", s.Step);
+                Assert.Null(s.BaseUrl);
                 Assert.Empty(g.Igd.Mappings);
             }
         }
 
         [Fact]
-        public void Auto_public_address_that_cannot_be_cross_checked_is_accepted_with_a_warning()
+        public void Router_way_public_address_that_cannot_be_cross_checked_is_accepted_with_a_warning()
         {
-            using (var g = new Rig(RemoteMode.Auto))
+            using (var g = new Rig(RemoteMode.DirectOnly))
             {
                 g.StunAnswer = null;
                 g.Lookup.Address = null;
@@ -202,22 +158,9 @@ namespace Dd2CouchCoopPlus.Remote.Tests
         }
 
         [Fact]
-        public void Auto_upnp_unavailable_uses_the_tunnel()
+        public void Router_way_natpmp_public_goes_direct()
         {
-            using (var g = new Rig(RemoteMode.Auto, upnp: false))
-            {
-                var s = g.Run();
-                Assert.Equal(RemotePhase.On, s.Phase);
-                Assert.Equal(RemoteMethod.Tunnel, s.Method);
-                Assert.Equal(T.PublicIp, s.PublicAddress);
-                Assert.Single(g.Tun.Runner.Starts);
-            }
-        }
-
-        [Fact]
-        public void Auto_natpmp_public_goes_direct()
-        {
-            using (var g = new Rig(RemoteMode.Auto, upnp: false))
+            using (var g = new Rig(RemoteMode.DirectOnly, upnp: false))
             {
                 g.Pmp.Present = true;
                 var s = g.Run();
@@ -227,14 +170,14 @@ namespace Dd2CouchCoopPlus.Remote.Tests
         }
 
         [Fact]
-        public void Helper_missing_fails_and_offers_instructions()
+        public void Router_way_without_upnp_or_natpmp_fails_and_offers_instructions()
         {
-            using (var g = new Rig(RemoteMode.Auto, upnp: false, helper: false))
+            using (var g = new Rig(RemoteMode.DirectOnly, upnp: false))
             {
                 var s = g.Run();
                 Assert.Equal(RemotePhase.Failed, s.Phase);
-                Assert.True(s.HelperMissing);
-                Assert.Equal("Your router would not open a port automatically. " + TunnelHelper.MissingText, s.Step);
+                Assert.False(string.IsNullOrEmpty(s.Step));
+                Assert.Equal(T.PublicIp, s.PublicAddress);
                 Assert.Empty(s.AllowedHosts);
                 Assert.Empty(s.AllowedOrigins);
                 Assert.Null(s.BaseUrl);
@@ -244,32 +187,30 @@ namespace Dd2CouchCoopPlus.Remote.Tests
         }
 
         [Fact]
-        public void Tampered_helper_fails_with_the_reinstall_message()
+        public void Relay_way_never_touches_the_router()
         {
-            using (var g = new Rig(RemoteMode.TunnelOnly))
+            // No relay address: the route says so and stops there. It never falls back to opening a port.
+            using (var g = new Rig(RemoteMode.Relay))
             {
-                g.Tun.Options.PinnedSha256 = new string('0', 64);
                 var s = g.Run();
                 Assert.Equal(RemotePhase.Failed, s.Phase);
-                Assert.True(s.HelperTampered);
-                Assert.Equal(TunnelHelper.TamperedText, s.Step);
-            }
-        }
-
-        [Fact]
-        public void TunnelOnly_never_touches_the_router()
-        {
-            using (var g = new Rig(RemoteMode.TunnelOnly))
-            {
-                var s = g.Run();
-                Assert.Equal(RemoteMethod.Tunnel, s.Method);
+                Assert.Equal(RemoteAccess.NoRelayAddress, s.Step);
+                Assert.Null(s.BaseUrl);
                 Assert.Equal(0, g.Ssdp.Searches);
                 Assert.Empty(g.Igd.SoapCalls);
+                Assert.Empty(g.Http.Calls);
+                Assert.Empty(g.Pmp.Requests);
             }
         }
 
         [Fact]
-        public void DirectOnly_never_starts_the_helper()
+        public void The_default_way_is_the_relay()
+        {
+            Assert.Equal(RemoteMode.Relay, new RemoteAccessOptions().Mode);
+        }
+
+        [Fact]
+        public void Router_way_behind_double_nat_fails_with_the_steps_and_removes_the_mapping()
         {
             using (var g = new Rig(RemoteMode.DirectOnly))
             {
@@ -278,8 +219,10 @@ namespace Dd2CouchCoopPlus.Remote.Tests
                 Assert.Equal(RemotePhase.Failed, s.Phase);
                 Assert.Contains("double NAT", s.Step);
                 Assert.NotNull(s.Instructions);
-                Assert.Empty(g.Tun.Runner.Starts);
+                Assert.Null(s.BaseUrl);
+                Assert.Empty(s.AllowedHosts);
                 Assert.Empty(g.Igd.Mappings);
+                Assert.Equal(new[] { 26953 }, g.Igd.DeleteCalls.ToArray());
             }
         }
 
@@ -299,16 +242,15 @@ namespace Dd2CouchCoopPlus.Remote.Tests
                 Assert.NotNull(s.Instructions);
                 Assert.Contains(RemoteAccess.WarnUnconfirmed, s.Warnings);
                 Assert.Equal(0, g.Ssdp.Searches);
-                Assert.Empty(g.Tun.Http.Calls);
+                Assert.Empty(g.Http.Calls);
                 Assert.Empty(g.Pmp.Requests);
-                Assert.Empty(g.Tun.Runner.Starts);
             }
         }
 
         [Fact]
         public void Manual_accepts_a_typed_host_and_port()
         {
-            using (var g = new Rig(RemoteMode.Auto))
+            using (var g = new Rig(RemoteMode.DirectOnly))
             {
                 Assert.True(g.Remote.UseManualAddress(" MyHome.Example.ORG ", 8080));
                 Assert.True(T.WaitUntil(() => g.Remote.Status.Phase == RemotePhase.On));
@@ -368,7 +310,7 @@ namespace Dd2CouchCoopPlus.Remote.Tests
         [Fact]
         public void Stop_removes_the_mapping_and_clears_the_allow_list()
         {
-            using (var g = new Rig(RemoteMode.Auto))
+            using (var g = new Rig(RemoteMode.DirectOnly))
             {
                 g.Run();
                 Assert.Single(g.Igd.Mappings);
@@ -391,54 +333,21 @@ namespace Dd2CouchCoopPlus.Remote.Tests
         }
 
         [Fact]
-        public void Stop_kills_the_helper()
-        {
-            using (var g = new Rig(RemoteMode.TunnelOnly))
-            {
-                g.Run();
-                var p = g.Tun.Runner.Last;
-                Assert.False(p.Killed);
-                g.Remote.Stop();
-                Assert.True(p.Killed);
-                Assert.Equal(RemotePhase.Off, g.Remote.Status.Phase);
-                Assert.Empty(g.Remote.Status.AllowedHosts);
-                Assert.Empty(g.Tun.TempEntries());
-            }
-        }
-
-        [Fact]
         public void Stop_while_working_undoes_everything()
         {
-            using (var g = new Rig(RemoteMode.Auto, upnp: false))
+            using (var g = new Rig(RemoteMode.DirectOnly))
             {
-                g.Tun.Options.StartTimeoutMs = 20000;
-                g.Tun.Metrics.HostnameForAttempt = i => "";
+                g.StunHold = new ManualResetEventSlim(false); // the address check does not come back
                 g.Remote.Start();
-                Assert.True(T.WaitUntil(() => g.Tun.Runner.Count == 1));
+                Assert.True(T.WaitUntil(() => g.Remote.Status.Step == "Checking your internet address…"), g.Remote.Status.Step);
                 Assert.Equal(RemotePhase.Working, g.Remote.Status.Phase);
-                Assert.Equal("Starting the tunnel helper…", g.Remote.Status.Step);
+                Assert.Single(g.Igd.Mappings); // the router had already opened the port
                 g.Remote.Stop();
-                Assert.True(g.Tun.Runner.Last.Killed);
+                Assert.Empty(g.Igd.Mappings);
+                g.StunHold.Set();
                 Thread.Sleep(200);
                 Assert.Equal(RemotePhase.Off, g.Remote.Status.Phase); // the worker cannot overwrite Off afterwards
-            }
-        }
-
-        [Fact]
-        public void Helper_dying_later_turns_the_status_to_failed()
-        {
-            using (var g = new Rig(RemoteMode.TunnelOnly))
-            {
-                g.Run();
-                g.Tun.Runner.Last.Exited = true;
-                Assert.True(T.WaitUntil(() => g.Remote.Status.Phase == RemotePhase.Failed, 4000));
-                var s = g.Remote.Status;
-                Assert.StartsWith("The tunnel helper stopped unexpectedly.", s.Step);
-                Assert.Empty(s.AllowedHosts);
-
-                // Start() after a failure retries cleanly.
-                Assert.Equal(RemotePhase.On, g.Run().Phase);
-                Assert.Equal(2, g.Tun.Runner.Count);
+                Assert.Empty(g.Igd.Mappings);
             }
         }
 

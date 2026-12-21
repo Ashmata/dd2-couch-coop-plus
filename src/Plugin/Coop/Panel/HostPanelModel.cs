@@ -108,16 +108,16 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public Action<bool> SetShield;
         /// <summary>Which link the one code on screen is made from (the plain panel's swap, the guided panel's views).</summary>
         public Action<QrLink> ShowQr;
-        /// <summary>Remote play: start (also "Try again"), stop (also "Cancel"), new PIN, next "How to connect" choice.</summary>
-        public Action RemoteStart, RemoteStop, RemoteNewPin;
+        /// <summary>Remote play: start (also "Try again"), stop (also "Cancel"), new link (also without remote play).</summary>
+        public Action RemoteStart, RemoteStop, RemoteNewLink;
         /// <summary>Make a short code to type (docs/typed-code.md); a new one replaces the old.</summary>
         public Action RemoteTypedCode;
-        /// <summary>The arrows beside "How to Connect": -1 or 1.</summary>
-        public Action<int> RemoteStepMode;
+        /// <summary>The arrows of "Invite link from" (which way's link the invite shows): -1 or 1. Turns nothing on or off.</summary>
+        public Action<int> RemoteStepShown;
         /// <summary>Start with the host's own forwarded port, and whatever is in the address field (may be empty).</summary>
         public Action<string> RemoteUseManual;
-        /// <summary>The on/off switch of the way in view under "Remote Play: How It Connects" (Players &amp; Settings).</summary>
-        public Action RemoteToggleRoute;
+        /// <summary>The on/off switch of one way under "Remote Play: How It Connects" (Players &amp; Settings).</summary>
+        public Action<Remote.RemoteRoute> RemoteToggleRoute;
         /// <summary>Keep the address field's text for the own-port way, without starting anything.</summary>
         public Action<string> RemoteSetAddress;
         /// <summary>Apply beside the address field: keep the address and, if the own-port way is on, start it again with it.</summary>

@@ -128,7 +128,7 @@ def main():
     args = ("--relay", base + "/")
     relay, h, a, c = start_relay(port), None, None, None
     try:
-        h = rs.Harness(cp.free_port(), "246810", args)
+        h = rs.Harness(cp.free_port(), args)
         link = (h.wait_line("RELAY ") or "RELAY ")[5:].strip()
         check("the mod opens the relay", bool(h.wait_line("RELAYLOG connected to the relay", 15)), h.all("RELAYLOG"))
         room = link.split("#")[0]
@@ -138,12 +138,13 @@ def main():
         a.go(link, 2)
         check("the page opens at the game's own address, key hidden", a.js("__t.scr()") == "name" and a.js("location.href") == room, a.js("location.href"))
         a.js("document.getElementById('name').value = 'Quinn'; document.getElementById('join').click()")
-        check("PIN is asked", a.until("__t.scr() === 'pin'", 8000), a.js("__t.scr()"))
-        a.js("__t.type('#pin', '246810')")
-        check("joined through the relay", a.until("__t.scr() === 'lobby'", 10000), a.js("__t.scr()"))
+        check("joined through the relay once the host lets them in", a.until("__t.scr() === 'lobby'", 10000), a.js("__t.scr()"))
         check("the host sees an internet guest", bool(h.all("internet (relay)")), h.all("conn")[-4:])
-        code, head, body = get(room + "icon/dice/a.png")
-        check("pictures come through", code == 200 and body[8:12] == b"WEBP" and head.get("Content-Type") == "image/webp", [code, len(body)])
+        # The one dice picture left since the dice are drawn live (2026-12-11): the sheet of face numbers that dice.js loads
+        # when a die is first drawn. Asked for directly here, since no dice are out in the lobby.
+        code, head, body = get(room + "icon/dice/faces.png")
+        with open(os.path.join(HERE, "..", "src", "Plugin", "Web", "page", "assets", "dice-faces.webp"), "rb") as f:
+            check("pictures come through", code == 200 and body[8:12] == b"WEBP" and head.get("Content-Type") == "image/webp" and body == f.read(), [code, len(body)])
         check("a missing picture says so", get(room + "icon/ui/nope.png")[0] == 404)
         check("nothing on the page was blocked", a.js("__csp.join(', ')") == "", a.js("__csp.join(', ')"))
         app_checks(base, path, a)
@@ -161,7 +162,7 @@ def main():
               w.js("__csp.join(', ')"))
         w.close()
         a.reload()
-        check("after a reload the same seat, no PIN", a.until("__t.scr() === 'lobby'", 10000) and "seat 2" in a.js("__t.text()"), a.js("__t.scr()"))
+        check("after a reload the same seat, not asked again", a.until("__t.scr() === 'lobby'", 10000) and "seat 2" in a.js("__t.text()"), a.js("__t.scr()"))
         h.say("fight")
         check("the fight shows on the phone", a.until("__t.scr() !== 'lobby'", 10000), a.js("__t.scr()"))
         if shots:
@@ -237,6 +238,13 @@ def main():
         fresh = (h.wait_line("NEWKID ", 10) or "")[7:].strip()
         time.sleep(2.5)
         check("after a new link the relay turns the old one away itself", "403" in knock(port, path + "ws?kid=" + kid, old) and "101" in knock(port, path + "ws?kid=" + fresh, old), [kid, fresh])
+        # The room comes from the relay secret, not the link key, so the new link has the same address and the phone keeps its seat token.
+        link2 = room + "#k=" + (h.wait_line("NEWJOIN ", 10) or "#k=").split("#k=")[-1]
+        token, asked = a.js("localStorage.getItem('dd2ss.token')"), len(h.all("auto-accept: "))
+        a.go(link2, 2)
+        check("the new link through the relay: the guest is back in seat 2 with its old device token, and the host is not asked again",
+              a.until("document.getElementById('ping').textContent.startsWith('Connected') && document.getElementById('who').title === 'Seat 2'", 15000) and (time.sleep(2.5) or True)
+              and a.js("localStorage.getItem('dd2ss.token')") == token and len(h.all("auto-accept: ")) == asked, [a.js("__t.scr()"), a.js("document.getElementById('who').title"), h.all("auto-accept: ")])
         h.stop()
         h = None
         time.sleep(2)

@@ -43,5 +43,5 @@ X25519 in `Curve25519.cs` and `sealed.js` is ported from TweetNaCl / TweetNaCl.j
   Source: https://github.com/BepInEx/BepInEx
 
 Not in the package any more: **cloudflared** (Apache-2.0, https://github.com/cloudflare/cloudflared) was bundled
-until 2026-12-08, when the relay replaced it. The optional "Tunnel only" mode can still run a copy the player
-installs themselves; the mod does not ship it.
+until 2026-12-08, when the relay replaced it. Since 1.0.2 the mod has no Cloudflare tunnel way at all and never
+runs cloudflared.

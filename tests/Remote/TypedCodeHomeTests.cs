@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Dd2CouchCoopPlus.Remote.Tests
 {
-    /// <summary>Typed codes through the game's own web server (home network, own port, tunnel): same desk, same limits.</summary>
+    /// <summary>Typed codes through the game's own web server (home network, router way, own port forward): same desk, same limits.</summary>
     public class TypedCodeHomeTests
     {
         private const string Room = "abcdefghijklmnop";

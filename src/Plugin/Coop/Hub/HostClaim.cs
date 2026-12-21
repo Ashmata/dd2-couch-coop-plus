@@ -11,9 +11,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     /// link's #fragment (<c>#k=KEY&amp;h=CODE</c>), so no server sees it, and the phone sends it only inside the sealed
     /// channel, in its hello (<c>claim</c>). The code: 128 random bits, one at a time (a new one replaces the old),
     /// single use, dead after <see cref="HostClaimMs"/> or as soon as the panel stops showing it (<see cref="EndHostClaim"/>).
-    /// A phone with the live code skips the PIN, but still waits in "Needs You Now" for one confirm on the PC
+    /// A phone with the live code asks for the host seat, and still waits in "Needs You Now" for one confirm on the PC
     /// ("Yes, That's Me" = <see cref="ClaimHost"/>, "No" = <see cref="RejectPending"/>). A wrong, used or expired code
-    /// changes nothing: the phone joins like any new device (PIN, Let Them In) and is told why in plain words.
+    /// changes nothing: the phone joins like any new player (Let Them In) and is told why in plain words.
     /// Part of <see cref="CoopHub"/> (Coop/CoopHub.cs). Main thread only (Pump and the panel's queued actions).
     /// </summary>
     public sealed partial class CoopHub

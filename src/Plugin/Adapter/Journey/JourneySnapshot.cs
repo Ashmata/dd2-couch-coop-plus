@@ -276,12 +276,17 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Journey
         public bool CanEmbark;
         /// <summary>A sub screen (store, mastery, region select...) is open over the inn.</summary>
         public bool SubScreenOpen;
+        /// <summary>
+        /// This Inn ends the run (InnPresentationBhv.IsForcedRunEnd): the prologue's last Inn, an Inn with no road on, or a
+        /// party that cannot go on. The game offers no region and hides every room but End Run; Embark does nothing.
+        /// </summary>
+        public bool RunEnds;
         /// <summary>The game's own "you still have ..." reminders it would show when leaving, as lines.</summary>
         public List<string> ExitReminders = new List<string>();
 
         internal void AppendLines(List<string> l)
         {
-            l.Add($"  inn state={State} waitingOnPlayer={WaitingOnPlayer} regionChosen={RegionChosen} canEmbark={CanEmbark} subScreenOpen={SubScreenOpen}");
+            l.Add($"  inn state={State} waitingOnPlayer={WaitingOnPlayer} regionChosen={RegionChosen} canEmbark={CanEmbark} subScreenOpen={SubScreenOpen} runEnds={RunEnds}");
             foreach (string r in ExitReminders) l.Add("    exit reminder: " + r);
         }
     }

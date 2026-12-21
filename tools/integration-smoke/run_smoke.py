@@ -2,10 +2,11 @@
 """Integration smoke test: the REAL controller page against the REAL server (MiniServer + CoopHub + rules Session),
 outside the game. The game itself is replaced by the scripted fight and party of `WebHostHarness --serve-v3`.
 
-    python3 tools/integration-smoke/run_smoke.py [--shots DIR] [--no-build] [--only plain|pin|decisions]
+    python3 tools/integration-smoke/run_smoke.py [--shots DIR] [--no-build] [--only plain|gate|decisions|camp]
 
-Three runs: without a PIN, with one, and group decisions (the harness's scripted road: fork, encounter, the Inn,
-setting out, retreat). Exit code 0 = every check passed.
+The runs: a whole game with a host who accepts (plain), the way in with nobody accepting and a new link (gate), group
+decisions (the harness's scripted road: fork, encounter, the Inn, setting out, retreat) and the camp screens.
+Exit code 0 = every check passed.
 
 The harness is a Windows program (Windows dotnet.exe), so its server listens on the Windows side. When this script
 is started from WSL it therefore re-starts itself with the Windows python.exe, which can reach 127.0.0.1 there and
@@ -66,10 +67,8 @@ HOLD_FRAMES = r"""
 class Harness:
     """WebHostHarness --serve-v3 as a child process: its printed lines, and a way to type commands to it."""
 
-    def __init__(self, port, pin, extra=()):
-        args = [DOTNET, DLL, "--serve-v3", "--port", str(port), "--auto-accept", "--legacy-off", "--fight-after", "0", "--verbose"] + list(extra)
-        if pin:
-            args += ["--pin", pin]
+    def __init__(self, port, extra=(), accept=True):
+        args = [DOTNET, DLL, "--serve-v3", "--port", str(port), "--legacy-off", "--fight-after", "0", "--verbose"] + (["--auto-accept"] if accept else []) + list(extra)
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
         self.lines, self.lock = [], threading.Lock()
         threading.Thread(target=self._read, daemon=True).start()
@@ -168,12 +167,12 @@ class Browser:
         self.proc.terminate()
 
 
-def run(tag, pin, exe, shots):
-    print("\n===== real page + real server, %s =====" % ("PIN " + pin if pin else "no PIN"), flush=True)
+def run(tag, exe, shots):
+    print("\n===== real page + real server, a host who accepts =====", flush=True)
     before = len(cp.results)
     T = "[%s] " % tag
     port = cp.free_port()
-    h = Harness(port, pin)
+    h = Harness(port)
     a = b = c = None
     try:
         join = h.wait_line("JOIN ")
@@ -183,8 +182,8 @@ def run(tag, pin, exe, shots):
         link = join[5:].strip()
         base = "http://127.0.0.1:%d" % port
         key = link.split("#k=")[-1]
-        check(T + "exactly one JOIN line, link is <base>/#k=<43 characters>; PIN line %s" % ("printed" if pin else "absent"),
-              len(h.all("JOIN ")) == 1 and link == base + "/#k=" + key and len(key) == 43 and ([l for l in h.all() if l.startswith("PIN ")] == (["PIN " + pin] if pin else [])), link[:40])
+        check(T + "exactly one JOIN line, link is <base>/#k=<43 characters>",
+              len(h.all("JOIN ")) == 1 and link == base + "/#k=" + key and len(key) == 43, link[:40])
         with urllib.request.urlopen(base + "/", timeout=5) as r:
             body = r.read()
             check(T + "real server sends the page with the agreed Content-Security-Policy header", r.headers.get("Content-Security-Policy") == CSP,
@@ -198,16 +197,8 @@ def run(tag, pin, exe, shots):
         check(T + "page loads, asks for a name, fragment removed, key stored",
               a.js("__t.scr()") == "name" and a.js("location.href") == base + "/" and a.js("localStorage.getItem('dd2ss.k')") == key, [a.js("__t.scr()"), a.js("location.href")])
         a.js("document.getElementById('name').value = 'Quinn'; document.getElementById('join').click()")
-        if pin:
-            check(T + "host announces a PIN -> PIN screen before joining", a.until("__t.scr() === 'pin'", 6000), a.js("__t.scr()"))
-            a.metrics(T + "PIN screen")
-            a.js("__t.type('#pin', '000000')")
-            ok = a.until("!!document.getElementById('pinMsg') && /Wrong PIN/.test(document.getElementById('pinMsg').innerText)", 6000)
-            msg = a.js("(document.getElementById('pinMsg') || {innerText: ''}).innerText")
-            check(T + "wrong PIN -> the real server's message with tries left, said once", ok and "4 tries left" in msg and msg.count("tries left") == 1, msg)
-            a.js("__t.type('#pin', '%s')" % pin)
         seen_pending = a.until("__t.scr() === 'pending' && __t.text().includes(\"Waiting for the host to let Quinn in…\")", 6000)
-        check(T + ("right PIN -> " if pin else "") + "pending: 'Waiting for the host to let ... in'", seen_pending, a.js("__t.text()"))
+        check(T + "pending: 'Waiting for the host to let ... in'", seen_pending, a.js("__t.text()"))
         check(T + "auto-accept -> seated -> lobby", a.until("__t.scr() === 'lobby'", 8000), a.js("__t.scr()"))
         check(T + "lobby: seat 2, my two heroes with hp and stress from the real view",
               a.until("__t.q('.card').length === 2", 5000) and all(x in a.js("__t.text()") for x in ("seat 2", "Vann", "Odile", "HP 35/35", "HP 22/28", "Stress 3")),
@@ -372,7 +363,7 @@ def run(tag, pin, exe, shots):
 
         # ---------- reconnects ----------
         a.reload()
-        check(T + "page reload: same seat, no name or PIN prompt", a.until("(__t.scr() === 'wait' || __t.scr() === 'turn') && (w => w.title + ' · ' + w.textContent)(document.getElementById('who')).includes('Seat 2 · Quinn')", 8000),
+        check(T + "page reload: same seat, no name prompt, no waiting for the host again", a.until("(__t.scr() === 'wait' || __t.scr() === 'turn') && (w => w.title + ' · ' + w.textContent)(document.getElementById('who')).includes('Seat 2 · Quinn')", 8000),
               [a.js("__t.scr()"), a.js("(w => w.title + ' · ' + w.textContent)(document.getElementById('who'))")])
         h.say("drop")
         saw = a.until("__t.scr() === 'reconnecting'", 4000)
@@ -389,18 +380,10 @@ def run(tag, pin, exe, shots):
         b = Browser(exe)
         b.go(link)
         b.js("document.getElementById('name').value = 'Mallory'; document.getElementById('join').click()")
-        if pin:
-            b.until("__t.scr() === 'pin'", 6000)
-            b.js("__t.type('#pin', '111111')")
-            refused = b.until("!!document.getElementById('pinMsg') && /Wrong PIN/.test(document.getElementById('pinMsg').innerText)", 6000)
-            time.sleep(2.0)
-            check(T + "second device with the link but the wrong PIN is not let in", refused and b.js("__t.scr()") == "pin"
-                  and not [l for l in h.all("auto-accept") if "Mallory" in l], [b.js("__t.scr()"), h.all("auto-accept")])
-        else:
-            check(T + "second device with the link: accepted as seat 3, with no heroes of its own",
-                  b.until("(__t.scr() === 'wait' || __t.scr() === 'lobby') && (w => w.title + ' · ' + w.textContent)(document.getElementById('who')).includes('Seat 3 · Mallory')", 10000)
-                  and "No heroes are assigned to you yet." in b.js("__t.text()") and b.js("__t.q('button[data-skill]').length") == 0, b.js("__t.text()")[:200])
-            check(T + "the first device sees the new seat and keeps its own", a.until("(w => w.title + ' · ' + w.textContent)(document.getElementById('who')).includes('Seat 2 · Quinn')", 3000))
+        check(T + "second device with the link: accepted as seat 3, with no heroes of its own",
+              b.until("(__t.scr() === 'wait' || __t.scr() === 'lobby') && (w => w.title + ' · ' + w.textContent)(document.getElementById('who')).includes('Seat 3 · Mallory')", 10000)
+              and "No heroes are assigned to you yet." in b.js("__t.text()") and b.js("__t.q('button[data-skill]').length") == 0, b.js("__t.text()")[:200])
+        check(T + "the first device sees the new seat and keeps its own", a.until("(w => w.title + ' · ' + w.textContent)(document.getElementById('who')).includes('Seat 2 · Quinn')", 3000))
 
         # ---------- an old-style link ----------
         c = Browser(exe)
@@ -416,7 +399,7 @@ def run(tag, pin, exe, shots):
             errors = [l for l in br.js("__t.log()") if "error" in l.lower()]
             check(T + who + ": no script errors in the debug log", not errors, errors)
         dl = a.js("__t.dlog()")
-        check(T + "no key, PIN or device token in the debug log", key not in dl and (not pin or pin not in dl) and (a.js("localStorage.getItem('dd2ss.token')") or "x") not in dl)
+        check(T + "no key or device token in the debug log", key not in dl and (a.js("localStorage.getItem('dd2ss.token')") or "x") not in dl)
         bad = [l for l in h.all() if "pump error" in l or "event error" in l or "frame did not open" in l.lower()]
         check(T + "the server logged no errors", not bad, bad[:3])
         views = a.js("__t.views()")
@@ -443,7 +426,7 @@ def run_camp(exe, shots):
     tap = """(s => { const b = __t.one(s); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); b.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })); })('%s')"""
     for screen in ("heroSelect", "altar", "shop", "inn", "host", "drive", "loot", "travelogue"):
         T = "[%s] " % screen
-        h, a = Harness(cp.free_port(), None, ["--host-phone", "--journey"] if screen == "host" else ["--guests-drive", "--journey"] if screen == "drive" else ["--loot", "--journey"] if screen == "loot" else ["--loot", "travelogue", "--inn", "inn", "--guests-drive", "--journey"] if screen == "travelogue" else ["--inn" if screen in ("shop", "inn") else "--camp", screen, "--host-points", "hero:502"] + (["--journey"] if screen == "inn" else [])), None
+        h, a = Harness(cp.free_port(), ["--host-phone", "--journey"] if screen == "host" else ["--guests-drive", "--journey"] if screen == "drive" else ["--loot", "--journey"] if screen == "loot" else ["--loot", "travelogue", "--inn", "inn", "--guests-drive", "--journey"] if screen == "travelogue" else ["--inn" if screen in ("shop", "inn") else "--camp", screen, "--host-points", "hero:502"] + (["--journey"] if screen == "inn" else [])), None
         try:
             join = h.wait_line("JOIN ")
             if not check(T + "harness started", bool(join and h.wait_line("READY", 20)), h.all()[-5:]):
@@ -628,7 +611,7 @@ def run_decisions(exe, shots):
     before = len(cp.results)
     T = "[decisions] "
     port = cp.free_port()
-    h = Harness(port, None, ["--journey", "--host-votes", "agree", "--host-delay", "500"])
+    h = Harness(port, ["--journey", "--host-votes", "agree", "--host-delay", "500"])
     a = None
 
     def calls(name):
@@ -734,6 +717,12 @@ def run_decisions(exe, shots):
               a.until("__t.scr() === 'place' && !!__t.one('#undo') && __t.one('#restwait').innerText.includes('Waiting for')", 2500), a.js("__t.text()")[:300])
         a.js("__t.one('#undo').scrollIntoView({ block: 'center' })")
         a.shot(os.path.join(shots, "smoke-decisions-setout.png"))
+        # Each player says where they want to go before they can be ready (2026-12-11): the host's Set out counts only
+        # after the host's own region. The pretend host presses first, then picks the region, then presses again.
+        early = cp_wait(lambda: len(h.all("host: set out before choosing a region")) > 0, 8)
+        check(T + "the host presses Set out before choosing a region -> not ready, the game is not told a region",
+              early and [l.strip() for l in h.all("host: set out before choosing a region")] == ["host: set out before choosing a region -> not ready"] and calls("TrySelectRegion") == []
+              and a.js("!!__t.one('#undo') && __t.one('#restwait').innerText.includes('Waiting for')"), [h.all("host: set out"), calls("TrySelectRegion"), a.js("__t.text()")[-120:]])
         check(T + "the host is ready too -> the region once, Embark once, 'yes' on the game's dialog once, no more questions",
               cp_wait(lambda: calls("TrySelectRegion") == ["TrySelectRegion(1)"] and calls("TryAdvanceInn") == ["TryAdvanceInn()"] and calls("TryConfirmDialog") == ["TryConfirmDialog(yes)"], 12)
               and calls("TryOpenRegionSelect") == [], [calls("TrySelectRegion"), calls("TryAdvanceInn"), calls("TryConfirmDialog")])
@@ -827,11 +816,84 @@ def default_shots():
     return os.path.join(tempfile.gettempdir(), "opencode", "dd2")
 
 
+def run_gate(exe, shots):
+    """The way in when nobody accepts, then the F8 panel's New Link (the hub's RotateKey): real page, real server."""
+    print("\n===== real page + real server, the way in and a new link =====", flush=True)
+    T = "[gate] "
+    seat = "(w => w.title + ' · ' + w.textContent)(document.getElementById('who'))"
+    h = Harness(cp.free_port(), accept=False)
+    a = b = None
+    try:
+        link = (h.wait_line("JOIN ") or "JOIN ")[5:].strip()
+        if not check(T + "harness started with nobody accepting joins", bool(link and h.wait_line("READY nobody accepts", 20)), h.all()[-5:]):
+            return
+        a = Browser(exe)
+        a.go(link)
+        a.js("document.getElementById('name').value = 'Mallory'; document.getElementById('join').click()")
+        check(T + "a device with the link goes straight to 'Waiting for the host to let ... in', with nothing to type",
+              a.until("__t.scr() === 'pending' && __t.text().includes('Waiting for the host to let Mallory in')", 8000)
+              and a.js("document.querySelectorAll('#app input').length") == 0, a.js("__t.text()"))
+        h.say("fight")
+        time.sleep(4.0)
+        check(T + "... and there it stays while the game goes on: no seat, no view, nothing of the game on the page",
+              a.js("__t.scr()") == "pending" and not h.all("is seat 2") and len(h.all("waiting for the host (")) == 1 and not a.js("__t.views()")
+              and a.js("!document.getElementById('tiles') && !document.getElementById('head')"), [a.js("__t.scr()"), h.all("seat")[-3:], a.js("__t.views()")[:2]])
+        a.reload()
+        time.sleep(2.0)
+        check(T + "a reload is the same one request, still waiting", a.until("__t.scr() === 'pending'", 6000) and not h.all("is seat 2")
+              and len({l.split("token ")[-1] for l in h.all("waiting for the host (")}) == 1, h.all("waiting for the host (")[-3:])
+        errors = [l for l in a.js("__t.log()") if "error" in l.lower()]
+        check(T + "no script errors in the debug log", not errors, errors)
+    except Exception as e:
+        check(T + "run finished without an exception", False, repr(e))
+    finally:
+        if a: a.close()
+        h.stop()
+
+    T = "[new link] "
+    h = Harness(cp.free_port())
+    a = b = None
+    try:
+        link = (h.wait_line("JOIN ") or "JOIN ")[5:].strip()
+        if not check(T + "harness started", bool(link and h.wait_line("READY", 20)), h.all()[-5:]):
+            return
+        a = Browser(exe)
+        a.go(link)
+        a.js("document.getElementById('name').value = 'Quinn'; document.getElementById('join').click()")
+        check(T + "a player is in, seat 2", a.until("__t.scr() === 'lobby'", 10000) and "Seat 2 · Quinn" in a.js(seat), a.js("__t.scr()"))
+        token = a.js("localStorage.getItem('dd2ss.token')")
+        h.say("newlink")
+        fresh = (h.wait_line("NEWJOIN ", 10) or "NEWJOIN ")[8:].strip()
+        check(T + "the host makes a new link: the phone is told so in plain words and stops",
+              bool(fresh) and fresh != link and a.until("__t.scr() === 'bye' && __t.text().includes('The host made a new link. Ask the host for it.')", 8000), a.js("__t.text()"))
+        b = Browser(exe)
+        b.go(link)
+        b.js("document.getElementById('name').value = 'Mallory'; document.getElementById('join').click()")
+        check(T + "the old link no longer works for anyone: 'This link is no longer valid.', and the game never hears of it",
+              b.until("__t.scr() === 'badlink' && __t.text().includes('This link is no longer valid.')", 25000) and not [l for l in h.all("waiting for the host (") if "Mallory" in l],
+              [b.js("__t.scr()"), h.all("waiting for the host (")])
+        a.go(fresh)
+        # The address is the same, so the page keeps its device token (start.js, adoptKey) and the game knows it:
+        # the same seat, no name asked, no second Accept. The New Link text in the panel (HostFlow.NewLinkAbout) says this.
+        lets = len(h.all("auto-accept: "))
+        check(T + "the same phone opens the new link: straight back in seat 2 with its old device token, no name asked",
+              a.until("__t.scr() === 'lobby'", 10000) and "Seat 2 · Quinn" in a.js(seat) and a.js("localStorage.getItem('dd2ss.token')") == token, [a.js("__t.scr()"), a.js(seat)])
+        time.sleep(2.5)                                    # longer than the harness waits before it accepts anyone
+        check(T + "... and the host was not asked again: nobody was waiting, no second seat was made",
+              len(h.all("auto-accept: ")) == lets == 1 and "Seat 3" not in a.js("__t.text()") and "Seat 2 · Quinn" in a.js(seat), [h.all("auto-accept: "), a.js("__t.text()")[:300].replace("\n", " | ")])
+    except Exception as e:
+        check(T + "run finished without an exception", False, repr(e))
+    finally:
+        for br in (a, b):
+            if br: br.close()
+        h.stop()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--shots", default=default_shots())
     ap.add_argument("--no-build", action="store_true", help="use the harness as it was last built")
-    ap.add_argument("--only", choices=("plain", "pin", "decisions", "camp"), default="")
+    ap.add_argument("--only", choices=("plain", "gate", "decisions", "camp"), default="")
     ap.add_argument("--stay", action="store_true", help="do not hop to the Windows python from WSL")
     a = ap.parse_args()
     exe = next((x for x in cp.BROWSERS if os.path.exists(x)), None)
@@ -844,9 +906,9 @@ def main():
         if not check("harness builds (embeds the current page)", b.returncode == 0, (b.stdout + b.stderr)[-600:]):
             return 1
     if a.only in ("", "plain"):
-        run("plain", None, exe, a.shots)
-    if a.only in ("", "pin"):
-        run("pin", "482915", exe, a.shots)
+        run("plain", exe, a.shots)
+    if a.only in ("", "gate"):
+        run_gate(exe, a.shots)
     if a.only in ("", "decisions"):
         run_decisions(exe, a.shots)
     if a.only in ("", "camp"):

@@ -271,7 +271,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (!showing && hub.HostClaimIssued) hub.EndHostClaim();
             if (!_showPanel) _plainHostQr = false;
             // Relay first while remote play is on: its https page needs no "local network" permission on the phone (2026-12-11).
-            f.HostQrPlan = HostFlow.Room(_home ? f.Url : null, !_home, f.RemoteUrl, null, _hostHome);
+            f.HostQrPlan = HostFlow.Room(_home ? f.Url : null, !_home, f.RemoteUrl, _hostHome);
             f.HostQrLeftMs = hub.HostClaimLeftMs;
             f.HostQrLink = HostFlow.HostLink(f.HostQrPlan.Link, hub.HostClaimCode);
             f.HostQrState = HostFlow.HostQr(hub.HostClaimIssued, f.HostQrLeftMs, hub.HostClaimWaiting, hub.HostClaimUsed, f.HostOnPhone);
@@ -428,10 +428,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 ShowQr = which => _uiActions.Add(() => _qrPick = which),
                 RemoteStart = () => _uiActions.Add(() => { RememberAuto(true); StartRemote(); }),
                 RemoteStop = () => _uiActions.Add(() => { RememberAuto(false); StopRemote(); }),
-                RemoteNewPin = () => _uiActions.Add(NewPin),
+                RemoteNewLink = () => _uiActions.Add(NewLink),
                 RemoteTypedCode = () => _uiActions.Add(NewTypedCode), // typed codes (dd2-62)
-                RemoteStepMode = n => _uiActions.Add(() => StepRemoteMode(n)),
-                RemoteToggleRoute = () => _uiActions.Add(ToggleRoute),
+                RemoteStepShown = n => _uiActions.Add(() => StepShownRoute(n)),
+                RemoteToggleRoute = r => _uiActions.Add(() => ToggleRoute(r)),
                 RemoteSetAddress = text => _uiActions.Add(() => SetManualAddress(text)),
                 RemoteUseManual = text => _uiActions.Add(() => { RememberAuto(true); UseManualAddress(text); }), // remembered like the other ways
                 RemoteApplyAddress = text => _uiActions.Add(() => ApplyManualAddress(text)),

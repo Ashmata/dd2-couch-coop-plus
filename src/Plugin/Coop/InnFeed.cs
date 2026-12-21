@@ -142,6 +142,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         /// <summary>The roll for an odd mastery point, for the Shared Screen; else null.</summary>
         public HostDice Dice { get; private set; }
 
+        /// <summary>Why the last piece at checkout was not bought, or null.</summary>
+        public string LastRefusal { get; private set; }
+
         public InnFeed(IGameInn game, Session session, Func<int> d20) { _game = game; _session = session; _d20 = d20; }
 
         /// <summary>What a pointer name ("sale:shop:3:salve") stands for, and its picture; for the Shared Screen.</summary>
@@ -514,6 +517,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 {
                     _missed.Add(label);
                     _why = r == InnBuy.Wait ? "another screen was open" : error ?? "the game refused";
+                    LastRefusal = _why;
                     if (r == InnBuy.Wait) _orders.Clear(); // the rest would wait just as long; it stays in the cart
                 }
             }

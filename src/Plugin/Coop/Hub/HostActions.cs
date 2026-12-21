@@ -15,7 +15,7 @@ using Dd2CouchCoopPlus.Plugin.Web;
 namespace Dd2CouchCoopPlus.Plugin.Coop
 {
     /// <summary>
-    /// Host panel actions (accept, reject, claim) and PIN, kick, who is connecting, takeover and owners.
+    /// Host panel actions (accept, reject, claim) and the new link, kick, who is connecting, takeover and owners.
     /// Part of <see cref="CoopHub"/> (Coop/CoopHub.cs).
     /// </summary>
     public sealed partial class CoopHub
@@ -69,7 +69,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
         /// <summary>
         /// Once a second: a waiting request survives its connection closing (screen lock, Wi-Fi blip; the phone's token
-        /// resumes it, no PIN again) and shows as asleep in the host's list; after <see cref="PendingExpiresMs"/> without
+        /// resumes it, no second request) and shows as asleep in the host's list; after <see cref="PendingExpiresMs"/> without
         /// a connection it is dropped.
         /// </summary>
         private void TickPending(long now)
@@ -129,58 +129,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             return true;
         }
 
-        // ------------------------------------------------------------ PIN, kick, who is connecting
-
-        /// <summary>The PIN new devices must give, or null when none is required.</summary>
-        public string Pin { get { return _pin; } }
-        public bool PinRequired { get { return _pin != null; } }
-
-        /// <summary>Whole seconds until new devices may try again after too many wrong PINs; 0 = not paused.</summary>
-        public int JoinsPausedSeconds
-        {
-            get
-            {
-                long left = _joinsPausedUntilMs - _clock.NowMs;
-                return _pin == null || left <= 0 ? 0 : (int)((left + 999) / 1000);
-            }
-        }
-
-        /// <summary>
-        /// Six digits = require that PIN from every new device; null or "" = no PIN. Anything else is refused
-        /// (false, nothing changes). A changed PIN starts the wrong-PIN counting afresh. Devices already seated
-        /// or waiting are not asked again.
-        /// </summary>
-        public bool SetPin(string sixDigitsOrNull)
-        {
-            string pin = string.IsNullOrEmpty(sixDigitsOrNull) ? null : sixDigitsOrNull;
-            if (pin != null)
-            {
-                if (pin.Length != 6) return false;
-                foreach (char ch in pin) if (ch < '0' || ch > '9') return false;
-            }
-            if (pin == _pin) return true;
-            _pin = pin;
-            _wrongPins.Clear();
-            _joinsPausedUntilMs = long.MinValue / 2;
-            _log(pin == null ? "PIN switched off" : "PIN switched on");
-            return true;
-        }
-
-        /// <summary>Six digits, each PIN equally likely, leading zeros included. From the system's secure random source. Any thread.</summary>
-        public static string GeneratePin()
-        {
-            var b = new byte[4];
-            using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create())
-            {
-                while (true)
-                {
-                    rng.GetBytes(b);
-                    uint v = ((uint)b[0] << 24) | ((uint)b[1] << 16) | ((uint)b[2] << 8) | b[3];
-                    if (v >= 4294000000u) continue; // 4294 * 1 000 000: throw the uneven top away
-                    return (v % 1000000u).ToString("D6", CultureInfo.InvariantCulture);
-                }
-            }
-        }
+        // ------------------------------------------------------------ new link, kick, who is connecting
 
         /// <summary>The game is closing: every phone is told, so it says so instead of trying to reconnect. Returns how many.</summary>
         public int SayGameOver()
@@ -196,15 +145,18 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         }
 
         /// <summary>
-        /// Makes a new link key: old links and QR codes stop working at once and every sealed connection is closed
-        /// (the page shows "ask the host for a new link"). Seats and device tokens are kept, so a player who opens
-        /// the new link is back in their seat without a new Accept.
+        /// Makes a new link key: old links and QR codes stop working at once and every sealed connection on the link is
+        /// closed (the page shows "ask the host for a new link"). Seats and device tokens are kept, so a device that
+        /// says hello on the new link with its token is back in its seat without a new Accept, and the phone page sends
+        /// that token when the new link is for the same address (start.js, adoptKey). A waiting device is still waiting,
+        /// a refused one still refused, and anyone without the new link cannot connect at all. The host's own screen
+        /// share page is left alone: it has a key of its own (Hub/ScreenShare.cs), so the share carries on.
         /// </summary>
         public void RotateKey()
         {
             foreach (var c in _conns.Values)
             {
-                if (c.Channel == null || c.Closed) continue;
+                if (c.Channel == null || c.Closed || c == _shareConn) continue;
                 Send(c, new JsonOut().Obj().Str("type", "bye").Str("message", "The host made a new link. Ask the host for it.").EndObj().ToString());
                 CloseConn(c, 1000, "new link");
             }
@@ -216,7 +168,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         /// Host removes a guest's device(s) from a seat: they get "bye" and are closed, and the seat shows Away.
         /// With <paramref name="forget"/> false the seat and its heroes stay and the device may simply come back
         /// (its token still opens the seat). With true the seat is freed (Session.FreeSeat: its heroes go to the
-        /// host) and its token is no longer honoured: the device must join again (PIN, host Accept) and gets a
+        /// host) and its token is no longer honoured: the device must join again (host Accept) and gets a
         /// clean seat. False for the host seat or a seat that does not exist.
         /// </summary>
         public bool KickSeat(int seat, bool forget = false)
@@ -310,8 +262,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
         /// <summary>
         /// Words for the Accept prompt. "this PC", "home network" (shown in full), "internet (direct)" and
-        /// "internet (tunnel)" (shown as the first half only, e.g. "203.0.x.x"). The tunnel's address is what the
-        /// tunnel reported, which is not proof. Public so tests and the panel can use the same words.
+        /// "internet (proxy)" (shown as the first half only, e.g. "203.0.x.x"). A proxy's address is what the proxy
+        /// (the relay's line, or a reverse proxy on this PC) reported, which is not proof. Public so tests and the
+        /// panel can use the same words.
         /// </summary>
         public static void DescribeAddress(string peerAddress, bool viaProxy, string displayRemote, out string how, out string from)
         {
@@ -326,7 +279,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (viaProxy)
             {
                 bool parsed = System.Net.IPAddress.TryParse(displayRemote ?? "", out ip);
-                return new Where { How = HowTunnel, From = parsed ? Shorten(ip) : "address not reported" };
+                return new Where { How = HowProxy, From = parsed ? Shorten(ip) : "address not reported" };
             }
             if (string.IsNullOrEmpty(peerAddress) || !System.Net.IPAddress.TryParse(peerAddress, out ip)) return new Where { How = UnknownHow, From = "" };
             if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();

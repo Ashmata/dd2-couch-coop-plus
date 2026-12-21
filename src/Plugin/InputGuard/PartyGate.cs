@@ -29,6 +29,7 @@ namespace Dd2CouchCoopPlus.Plugin.InputGuard
             try
             {
                 if (MayEmbark()) return true;
+                if (Waved("hero selection")) return true;
                 if (s_held != null) s_held.SetValue(__instance, false); // the button starts over, or the game would ask again every frame
                 return false;
             }
@@ -42,12 +43,21 @@ namespace Dd2CouchCoopPlus.Plugin.InputGuard
         private static bool AltarPressed()
         {
             if (s_going || MayEmbark == null) return true;
-            try { return MayEmbark(); } // the game resets its hold-to-embark button by itself
+            try { return MayEmbark() || Waved("Altar of Hope"); } // the game resets its hold-to-embark button by itself
             catch (Exception e)
             {
                 NativeInputGuard.Warn("Altar embark check failed, embarking: " + e.GetType().Name + " " + e.Message);
                 return true;
             }
+        }
+
+        /// <summary>For developing the mod: a development tool may let an Embark press through the ready check (it is told where). Never set in the released mod.</summary>
+        internal static Func<string, bool> WaveThrough;
+
+        private static bool Waved(string where)
+        {
+            Func<string, bool> wave = WaveThrough;
+            return wave != null && wave(where);
         }
 
         public static void Embark(AltarOfHopeUiBhv altar)

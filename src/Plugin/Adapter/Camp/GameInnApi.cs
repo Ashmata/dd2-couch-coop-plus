@@ -362,7 +362,7 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
                 if (!clear || strip == null || strip.AreHeroSlotsBlocked() || strip.IsApplyingAffinityOutlines) { wait = true; return null; }
                 PlayerInventoryItemBhv shown = null;
                 foreach (PlayerInventoryItemBhv b in UnityEngine.Object.FindObjectsOfType<PlayerInventoryItemBhv>())
-                    if (b.ItemIndex == slot && ItemUtils.IsValid(b.Item) && b.Item.GetItemDefinition().m_id == part[1]) shown = b;
+                    if (b.ItemIndex == slot && b.ItemContainer != null && b.ItemContainer.Inventory != null && ItemUtils.IsValid(b.Item) && b.Item.GetItemDefinition().m_id == part[1]) shown = b; // a spare widget has slot 0 and nothing behind it
                 if (shown == null)
                 {
                     wait = true;
@@ -500,15 +500,25 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
             int slot = int.Parse(offer.Split(':')[1]);
             foreach (StoreInventoryItemBhv b in shop.GetComponentsInChildren<StoreInventoryItemBhv>(true))
             {
-                if (b.ItemIndex != slot || !ItemUtils.IsValid(b.Item) || b.Item.GetItemDefinition().m_id != o.ItemId) continue;
+                // A spare shelf widget the game keeps around has no shelf behind it and the slot number 0: reading its item
+                // fails. It came before the real one, so nothing in the first slot could be bought (play test 2026-12-11).
+                if (b.ItemIndex != slot || b.ItemContainer == null || b.ItemContainer.Inventory == null) continue;
+                if (!ItemUtils.IsValid(b.Item) || b.Item.GetItemDefinition().m_id != o.ItemId) continue;
                 int before;
                 now.Money.TryGetValue(o.Currency, out before);
                 ShopGate.Buying = true;
+                // The game's own button can throw after the item has already changed hands (seen with pets, which have no
+                // price: something listening to "item purchased" fails). So an error here decides nothing: what the shelf
+                // and the purse show afterwards does. The first such error goes to the log in full.
+                Exception thrown = null;
                 try { b.OnTryBuyItem(); }
+                catch (Exception e) { thrown = e; }
                 finally { ShopGate.Buying = false; }
+                if (thrown != null && _logged.Add("buy button " + thrown.GetType().Name)) Say("the game's buy button reported an error for " + o.ItemId + " (logged once): " + thrown);
                 InnSnapshot after;
                 int left;
                 bool read = TryRead(out after);
+                if (thrown != null && !read) return "the game reported an error";
                 if (read && cost > 0 && after.Money.TryGetValue(o.Currency, out left) && left >= before) return "the game refused; the bag may be full";
                 // Nothing paid for a free item (a pet): it is bought when the shelf has one fewer.
                 InnOffer still = read ? after.Offers.Find(x => x.Id == offer) : null;

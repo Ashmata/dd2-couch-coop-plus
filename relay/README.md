@@ -6,7 +6,7 @@ A relay is a server on the internet that passes messages between the game and th
 2. The link is `<relay>/g/<room>/#k=<key>`. The part after `#` never reaches the relay.
 3. The relay hands the phone the controller page that belongs to the mod's version. A host cannot supply a page.
 4. Locked messages pass through. Pictures of skills and items pass through unlocked; they are game art, not private.
-5. For each guest the mod opens a line to its own web server, so the PIN, Let Them In and all limits work as before.
+5. For each guest the mod opens a line to its own web server, so Let Them In and all limits work as before.
 
 When the host's game is not connected, the link shows a plain page instead of the controller: title "The host's game is not connected", body "If they restarted the game, this link is old: ask them for a new one. Otherwise ask them to turn remote play on, then reload this page.". A guest who arrives at a full room (12 guests), or while too many typed-code guests are joining at once, has the line closed with close code 4503 (reason "full" or "busy") instead of an HTTP 503, because a page cannot read an HTTP status.
 

@@ -95,6 +95,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             public bool Home;          // same home network (or this PC): gets the .local copy with the PC's address
             public string State = "asked";
             public string Stat;        // the share page's measured line for this watcher
+            public long LogAtMs, ChangeAtMs;   // last periodic / quality-limit-change log line (the game log), for the rate cap
+            public int LogCount;               // periodic lines written for this watch
         }
 
         private static readonly Regex HiddenName = new Regex(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.local\b", RegexOptions.CultureInvariant);
@@ -213,6 +215,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 case "peer": PeerState(m); break;
                 case "stats": ShareStats(m); break;
                 case "wstat": WatchStat(m); break;
+                case "slog": ShareLog(m); break;
                 case "notgame":
                     // The share page saw it first and stopped at once: another window, a screen, a changed source, or the whole PC's sound.
                     _log("screen share refused on the share page: " + Short(m, "why", 120));
@@ -328,7 +331,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         /// <summary><c>{type:"stats", q, up, warn}</c> every 2 s from the share page: plain words for the F8 panel.</summary>
         private void ShareStats(Dictionary<string, string> m)
         {
-            string q, up = Short(m, "up", 200), warn = Short(m, "warn", 300);
+            string q, up = Short(m, "up", 200), warn = Short(m, "warn", MaxShareWarnChars);
             if (m.TryGetValue("q", out q) && System.Array.IndexOf(ShareQualities, q) >= 0) _shareQuality = q;
             _shareUpload = up.Length > 0 ? up : null;
             _shareWarn = warn.Length > 0 ? warn : null;
@@ -341,6 +344,88 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (w == null) return;
             string line = Short(m, "line", 200);
             w.Stat = line.Length > 0 ? line : null;
+        }
+
+        /// <summary>Longest shortage/software warning F8 takes from the share page (up to three sentences).</summary>
+        internal const int MaxShareWarnChars = 420;
+
+        // ---- the share diagnostics in the game log (docs/screen-share.md, "What the game log says") ----
+        /// <summary>Longest diagnostics line taken from the share page, in characters.</summary>
+        internal const int MaxShareLogChars = 700;
+        /// <summary>Least time between two lines of a kind: periodic per watch (first 60 lines, then rarer), snapshot after a change, start lines.</summary>
+        internal const int ShareLogWatchMs = 9000, ShareLogLaterMs = 55000, ShareLogChangeMs = 4000, ShareLogStartMs = 3000;
+        /// <summary>Periodic lines per watch before they thin out to one a minute (about 10 minutes at 10 s).</summary>
+        internal const int ShareLogFirstLines = 60;
+        /// <summary>All diagnostics lines in one game run; then one note and silence.</summary>
+        internal const int ShareLogBudget = 3000;
+        private int _shareLogLeft = ShareLogBudget;
+        /// <summary>Lines left in this run's budget (the tests lower it).</summary>
+        internal int ShareLogLeft { get { return _shareLogLeft; } set { _shareLogLeft = value; } }
+        private long _shareLogEnvAt, _shareLogCapAt;
+        private static readonly Regex LogIpv4 = new Regex(@"\b\d{1,3}(?:\.\d{1,3}){3}\b", RegexOptions.CultureInvariant);
+        private static readonly Regex LogIpv6 = new Regex(@"(?:[0-9A-Fa-f]{1,4}:){3,}[0-9A-Fa-f:]*", RegexOptions.CultureInvariant);
+        private static readonly Regex LogToken = new Regex(@"[A-Za-z0-9_\-]{32,}", RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// <c>{type:"slog", k, w, line}</c>: one diagnostics line from the share page for the game log (BepInEx LogOutput.log).
+        /// <c>k</c>: "env" (once at share start), "cap" (capture rate measured at start), "watch" (every ~10 s per watcher),
+        /// "change" (full snapshot when the quality limit changes). Never trusted: cut to <see cref="MaxShareLogChars"/>,
+        /// printable ASCII only, addresses and key-like tokens masked, rate-capped per kind and per watcher, and a budget
+        /// for the whole run. A watcher is named in the log by seat number (or "watcher w3"), never by name.
+        /// </summary>
+        private void ShareLog(Dictionary<string, string> m)
+        {
+            string k;
+            m.TryGetValue("k", out k);
+            string line = CleanLogLine(Short(m, "line", MaxShareLogChars));
+            if (line.Length == 0 || _shareLogLeft <= 0) return;
+            long now = _clock.NowMs;
+            string who = null;
+            switch (k)
+            {
+                case "env":
+                    if (_shareLogEnvAt != 0 && now - _shareLogEnvAt < ShareLogStartMs) return;
+                    _shareLogEnvAt = now;
+                    break;
+                case "cap":
+                    if (_shareLogCapAt != 0 && now - _shareLogCapAt < ShareLogStartMs) return;
+                    _shareLogCapAt = now;
+                    break;
+                case "watch":
+                case "change":
+                    Watch w = WatchOf(m);
+                    if (w == null) return;
+                    if (k == "watch")
+                    {
+                        long gap = w.LogCount < ShareLogFirstLines ? ShareLogWatchMs : ShareLogLaterMs;
+                        if (w.LogAtMs != 0 && now - w.LogAtMs < gap) return;
+                        w.LogAtMs = now;
+                        w.LogCount++;
+                    }
+                    else
+                    {
+                        if (w.ChangeAtMs != 0 && now - w.ChangeAtMs < ShareLogChangeMs) return;
+                        w.ChangeAtMs = now;
+                    }
+                    who = (w.Seat > 0 ? "seat " + w.Seat : "watcher w" + w.W);
+                    break;
+                default:
+                    return;
+            }
+            if (--_shareLogLeft == 0) _log("screen share log: " + ShareLogBudget + " diagnostics lines written this run; no more.");
+            else _log("screen share " + (k == "change" ? "snapshot " : k == "watch" ? "stats " : "") + (who != null ? who + ": " : k == "env" ? "env: " : "capture: ") + line);
+        }
+
+        /// <summary>Printable ASCII only; addresses and long key-like tokens masked (the page never sends them, this is the second lock).</summary>
+        internal static string CleanLogLine(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            var b = new System.Text.StringBuilder(s.Length);
+            foreach (char c in s) b.Append(c >= ' ' && c <= '~' ? c : '?');
+            string t = LogIpv4.Replace(b.ToString(), "x.x.x.x");
+            t = LogIpv6.Replace(t, "x:x");
+            t = LogToken.Replace(t, "...");
+            return t.Trim();
         }
 
         /// <summary>A text from the share page for the F8 panel: at most <paramref name="max"/> characters, no control characters.</summary>
@@ -478,6 +563,16 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 // show: 0 while the picture cannot be seen (tab in the background), so the share page pauses its video.
                 string showText;
                 if (m.TryGetValue("show", out showText) && (showText == "0" || showText == "1")) j.Num("show", showText == "1" ? 1 : 0);
+                // What this watcher's browser reports about its own decoding, for the host's game log only (every field optional):
+                // fps decoded, frames dropped in the last interval, codec, hardware decoder (0/1), decoder name, browser family, phone or not.
+                string sv; int iv;
+                if (m.TryGetValue("fps", out sv) && int.TryParse(sv, out iv) && iv >= 0 && iv <= MaxViewFps) j.Num("fps", iv);
+                if (m.TryGetValue("drop", out sv) && int.TryParse(sv, out iv) && iv >= 0 && iv <= MaxViewDrop) j.Num("drop", iv);
+                if (m.TryGetValue("dec", out sv) && System.Array.IndexOf(ViewCodecs, sv) >= 0) j.Str("dec", sv);
+                if (m.TryGetValue("dhw", out sv) && (sv == "0" || sv == "1")) j.Num("dhw", sv == "1" ? 1 : 0);
+                if (m.TryGetValue("dimpl", out sv) && sv != null && sv.Length > 0 && sv.Length <= 32 && Regex.IsMatch(sv, @"^[A-Za-z0-9._ \-]+$")) j.Str("dimpl", sv);
+                if (m.TryGetValue("ua", out sv) && System.Array.IndexOf(ViewBrowsers, sv) >= 0) j.Str("ua", sv);
+                if (m.TryGetValue("mob", out sv) && (sv == "0" || sv == "1")) j.Num("mob", sv == "1" ? 1 : 0);
                 Send(_shareConn, j.EndObj().ToString());
             }
         }
@@ -487,6 +582,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
         /// <summary>Largest receive-side delay a watcher may report, in milliseconds.</summary>
         internal const int MaxViewMs = 60000;
+
+        /// <summary>Limits for the watcher's own decoding report in <c>view</c>: frames a second, frames dropped in one interval.</summary>
+        internal const int MaxViewFps = 1000, MaxViewDrop = 1000000;
+        internal static readonly string[] ViewCodecs = { "h264", "vp8", "vp9", "av1", "h265" };
+        internal static readonly string[] ViewBrowsers = { "chrome", "firefox", "safari", "edge", "other" };
 
         private static bool ViewSide(Dictionary<string, string> m, string key, out int v)
         {

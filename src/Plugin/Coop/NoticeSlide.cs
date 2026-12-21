@@ -12,7 +12,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     /// Red Hook's notice for mods as a slide between the studio logo and the title screen, in the game's own fonts, with
     /// "Do not show again". It lies over the menu, so no click or key reaches the menu before it is closed.
     /// </summary>
-    internal sealed class NoticeSlide : MonoBehaviour
+    internal sealed partial class NoticeSlide : MonoBehaviour
     {
         private const float Fade = 0.4f;
         private static readonly Color Gold = new Color32(0xA7, 0x8B, 0x59, 255), Grey = new Color32(0x98, 0x92, 0x8A, 255), Line = new Color32(0x6F, 0x59, 0x2F, 255);
@@ -36,6 +36,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 slide._closed = closed;
                 slide.Build(like);
                 IsOpen = true;
+                s_open = slide;
             }
             catch { Destroy(go); throw; }
         }
@@ -123,6 +124,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             b.onClick.AddListener(() => act());
         }
 
+        private static NoticeSlide s_open;
+
         private void Toggle() { _never = !_never; _tick.SetActive(_never); }
 
         private void Close()
@@ -151,6 +154,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (k != null && (k.enterKey.wasPressedThisFrame || k.numpadEnterKey.wasPressedThisFrame) || g != null && (g.buttonSouth.wasPressedThisFrame || g.startButton.wasPressedThisFrame)) Close();
         }
 
-        private void OnDestroy() { IsOpen = false; if (_events != null) _events.sendNavigationEvents = true; }
+        private void OnDestroy() { IsOpen = false; if (s_open == this) s_open = null; if (_events != null) _events.sendNavigationEvents = true; }
     }
 }

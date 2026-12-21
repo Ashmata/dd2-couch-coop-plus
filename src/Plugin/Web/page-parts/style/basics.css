@@ -11,7 +11,7 @@
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--bg); color: var(--text); overscroll-behavior: none; }   /* no pull-to-refresh */
-  /* Title, PIN and waiting screens before the game: the logo, an ember glow, no footer. */
+  /* Title and waiting screens before the game: the logo, an ember glow, no footer. */
   .logo { display: block; width: min(100%, 420px, 62vh); height: auto; aspect-ratio: 720 / 426; pointer-events: none; }
   body.title { background: radial-gradient(ellipse 90% 45% at 50% 26%, #5a260d, transparent) no-repeat var(--bg); min-height: 100vh; }
   body.title .msg { padding-top: 3vh; } body.title #dock { display: none; }

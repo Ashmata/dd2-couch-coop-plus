@@ -12,7 +12,7 @@ The bridge joins the rules core (`src/Core`), the game access (`src/Plugin/Adapt
 | `CoopView.cs` | no | builds the per-seat `view` message (version 1 plus `manage`, `bag`, `sheet`) |
 | `CoopHub.cs` | no | fields, construction, link key, the any-thread entry points; also `PendingDetail`, `SeatDetail`, `HubServerLink`. The rest of `CoopHub` is split by area into `Hub/*.cs` (partial class): |
 | `Hub/MainThread.cs` | no | part of `CoopHub`: `Pump`, polling the game, combat details, looks, pointers, the map feed |
-| `Hub/HostActions.cs` | no | part of `CoopHub`: host panel actions (accept, reject, claim), PIN, kick, who is connecting, Play for Them (`SetTakeover`) |
+| `Hub/HostActions.cs` | no | part of `CoopHub`: host panel actions (accept, reject, claim), kick, who is connecting, Play for Them (`SetTakeover`) |
 | `Hub/Connections.cs` | no | part of `CoopHub`: connection table, sealed transport, hello, join limits, closing |
 | `Hub/Orders.cs` | no | part of `CoopHub`: orders and group decisions |
 | `Hub/Management.cs` | no | part of `CoopHub`: hero sheets and the shared bag |
@@ -25,7 +25,7 @@ The bridge joins the rules core (`src/Core`), the game access (`src/Plugin/Adapt
 | `Screens/ScreenFeed.cs` | no | run end, tutorials, memories, hero death and "The Shared Screen needs a click"; rules for who may press |
 | `Adapter/Screens/GameScreensApi.cs` | game | reads the results screen, tutorial pages and the Altar memory picker; presses their own buttons inside `NativeInputGuard.Trusted()` |
 | `CoopBridge.cs` | Unity | the one `MonoBehaviour`: session, server, pump (`Start`, `Update`), ownership rule for the native-screen guard. The rest of `CoopBridge` is split by area into `Bridge/*.cs` (partial class): |
-| `Bridge/RemotePlay.cs` | Unity | part of `CoopBridge`: remote play (`RemoteAccess`), routes, settings, PIN, typed code |
+| `Bridge/RemotePlay.cs` | Unity | part of `CoopBridge`: remote play (`RemoteAccess`), routes, settings, typed code |
 | `Bridge/PanelInput.cs` | Unity | part of `CoopBridge`: the click shield over the panel, panel keys, closing the panel |
 | `Bridge/Shutdown.cs` | Unity | part of `CoopBridge`: stopping everything on Stop, destroy and quit |
 | `Bridge/Drawing.cs` | Unity | part of `CoopBridge`: `OnGUI`, the themed host panel, banner, Inn rooms, dice and cart overlays, the panel's button actions |
@@ -35,7 +35,7 @@ The bridge joins the rules core (`src/Core`), the game access (`src/Plugin/Adapt
 
 ## One frame
 
-`CoopBridge.Update()` runs queued panel button presses, writes the remote library's waiting log lines, applies a changed remote status (allow-list, PIN, remote link), then `CoopHub.Pump()`:
+`CoopBridge.Update()` runs queued panel button presses, writes the remote library's waiting log lines, applies a changed remote status (allow-list, remote link), then `CoopHub.Pump()`:
 
 1. Drain network events (the server's callbacks only enqueue; everything else is main thread).
 2. `Session.Tick()` once a second.
@@ -47,16 +47,16 @@ The bridge joins the rules core (`src/Core`), the game access (`src/Plugin/Adapt
 8. Tell the input guard: `NativeInputGuard.SetBlocked(blocked, reason)`. Management needs no guard: the host may use the native inventory at any time.
 9. Send a fresh `view` to every seated connection that has not seen the current state.
 
-## Connections: sealed transport, PIN, kick (protocol version 3)
+## Connections: sealed transport, kick (protocol version 3)
 
 Wire rules: `docs/protocol.md` ("Version 3" and "Implementation notes (server, v3)"). The game runs version 3 only: `CoopBridge` makes the server without a token, joins it to the hub with `HubServerLink.Wire`, and sets `AllowLegacyToken = false` (`docs/remote-wiring.md` describes the switch-over).
 
 - **Two kinds of connection, one set of handlers.** The server reports each new connection with a `ClientInfo` (`Sealed`, socket address, `ViaProxy`, `DisplayRemote`). A sealed one (`/ws?kid=`) gets its own `SealedChannel` in the server role, made from the hub's link key. Sealing touches exactly two places: `Send(Conn, json)` on the way out and the top of `OnText` on the way in. `Hello`, `Ping`, `Act`, `Manage`, views and results see plain JSON and do not know the difference. A plain (version 1) connection has no channel and passes through unchanged.
 - **Order.** The hub runs on one thread, so frames are sealed in the order they are sent; `Send` still seals and hands over under a per-connection lock, and the server's per-connection queue keeps that order on the wire. Frames are opened on the hub thread in arrival order (the server's callbacks only queue).
-- **Handshake.** On open: sealed `hi` (`protocol` 3, `sid` = the channel's local id, `pin` flag). A frame that does not open: close 1008, one log line per 5 s at most. No valid `hello` (opens, and `peer` equals our id) within 5 s: close 1008. Other messages before the `hello` are dropped. `welcome` carries `echo` = the client's id as the channel saw it.
+- **Handshake.** On open: sealed `hi` (`protocol` 3, `sid` = the channel's local id). A frame that does not open: close 1008, one log line per 5 s at most. No valid `hello` (opens, and `peer` equals our id) within 5 s: close 1008. Other messages before the `hello` are dropped. `welcome` carries `echo` = the client's id as the channel saw it.
 - **Link key.** One 32-byte key per hub, so per game launch: `KeyText` (secret, the link fragment), `KeyId` (public), `IsKnownKeyId` (for the server, any thread), `BuildJoinUrl(base)`, `RotateKey()` (closes sealed connections; seats and tokens survive).
-- **PIN** (`SetPin`, `Pin`, `PinRequired`, `GeneratePin`, `JoinsPausedSeconds`). Asked only of a device without a valid token for a seat or a waiting place. Order in `Hello`: forgotten or refused token, `Reconnect`, then for a new device the pause check, the PIN, the waiting-list cap, `RequestJoin`. Limits: 5 wrong per connection, 20 wrong in 10 minutes pause new joins for 60 s, 8 waiting devices. Constant-time comparison.
-- **Who is connecting.** `GetPendingDetails()` and `GetSeatDetails()` add `How` ("this PC", "home network", "internet (relay)", "internet (tunnel)", "internet (router)", "internet (own port forward)", "internet (direct)", "unknown"; the way is taken from the Host the guest used, see `docs/remote-library.md`) and `From` (whole address at home, first half otherwise) to the panel's lists without touching `Contracts.cs`.
+- **Joining.** PIN removed 2026-12-15 (Ashmata): the hub has no PIN and no wrong-PIN limits any more. Order in `Hello`: forgotten or refused token, `Reconnect`, then for a new device the waiting-list cap (8 waiting devices) and `RequestJoin`; the host's Accept decides.
+- **Who is connecting.** `GetPendingDetails()` and `GetSeatDetails()` add `How` ("this PC", "home network", "internet (relay)", "internet (router)", "internet (own port forward)", "internet (direct)", "internet (proxy)", "unknown"; the way is taken from the Host the guest used, see `docs/remote-library.md`) and `From` (whole address at home, first half otherwise) to the panel's lists without touching `Contracts.cs`.
 - **Kick.** `KickSeat(seat, forget)`: `bye`, close, seat Away, heroes stay with the seat. `forget` puts the device token on a hub-side list so it counts as unknown, and frees the seat (`Session.FreeSeat`: heroes go to the host), so the device, once accepted again, gets a clean seat instead of a second one.
 - **Version 1.** `AllowLegacyToken` (the hub's default is true; the bridge sets it false). False: the server answers `/ws?t=` with 403 and the hub closes a plain connection that reaches it anyway.
 
@@ -117,10 +117,10 @@ A "situation key" = acting hero id + round + turn + the usable skill ids with th
 Described in full in `docs/host-panel.md`. In short: a themed drawer on the left with two tabs (docs/host-panel-flow.md: needs you now and the status lines on top; Connect asks how friends join and guides them step by step; Players & Settings has Takeover, hero owners and every setting), a fight banner at the top centre while the drawer is hidden, and a "Remote play on" marker whenever remote play is on. Shift+F8 swaps to the plain fallback panel, which carries the same essentials. F8 is read from the Input System and from on-screen key events, with a 250 ms debounce. A drawing error in the themed panel falls back to the plain one; an error there switches drawing off and the bridge keeps running.
 
 - **Links.** Every link comes from `hub.BuildJoinUrl(base)`: `http://<address>:<port>/#k=<key>`. The QR code, the address box and Copy link all use that same string. The remote link is built the same way from `RemoteStatus.BaseUrl` while remote play is on.
-- **Remote play.** The bridge owns one `RemoteAccess`. Nothing on the network changes until the host presses Start. On each status change it replaces the server's remote allow-list and keeps the PIN rule (on from the press of Start, off when stopped or failed). Stop, quit and destroy undo everything. Details and wording: `docs/host-panel.md`, "Remote play".
+- **Remote play.** The bridge owns one `RemoteAccess`. Nothing on the network changes until the host presses Start. On each status change it replaces the server's remote allow-list. Stop, quit and destroy undo everything. Details and wording: `docs/host-panel.md`, "Remote play".
 - **Ownership on the game's own screens.** Once the hub exists: `NativeInputGuard.HostMayManageHero = id => hub.Session.CanManage(Session.HostSeat, id)` (the owner, or the host while Play for Them is on for the owner's seat) and `OwnerNameForHero` = the owning seat's name. Both are cleared when the bridge stops. On an error the host is let through. The "Only change my own heroes" option is `NativeInputGuard.ManagementGuardEnabled`. The refusal text is drawn by `InputGuardProbe` (bottom-left).
 
-Log prefixes: `[Dd2CouchCoopPlus][coop]`, `[panel]`, `[remote]`. The join link, its key and the PIN are never logged; startup logs each address without the key, and the key's public id (`hub.KeyId`).
+Log prefixes: `[Dd2CouchCoopPlus][coop]`, `[panel]`, `[remote]`. The join link and its key are never logged; startup logs each address without the key, and the key's public id (`hub.KeyId`).
 
 ## Choices that go beyond, or differ from, the brief and protocol
 
@@ -157,7 +157,7 @@ The same rules against the real server, with a .NET WebSocket and a client-role 
 Screen cards and the host phone (2026-12-09, nothing has run in the game):
 
 1. Run end: `IsGameResultsActive` is true while the results show, the card reads the outcome and score from `CampaignBhv.LastRunScore`, and pressing the results' `m_continueButton` from the phones moves on (it may be ignored while the score is still counting up; the card then stays and everyone presses Ready again).
-2. Tutorials: a pop-up tutorial really opens the tutorial page that `IsTutorialArchiveDisplaying` reports, the words come from `tutorial_t<id>_title/_description`, and `TryCloseScreen()` closes it. Small tutorial toasts are not blocking and get no card.
+2. Tutorials: a pop-up tutorial really opens the tutorial page that `IsTutorialArchiveDisplaying` reports, the words come from `tutorial_t<id>_title/_description`, and `TryCloseScreen()` closes it. Small tutorial toasts are not blocking and get no card. The words are written for a mouse and keyboard (`<mouse picture>[DRAG]`, `[SHIFT-<mouse picture>]`, `[I]`): `Coop/Screens/TutorialText.cs` rewrites each paragraph for phones (mouse pictures as words, key hints in quotes, other pictures kept as `[name]` for the page), so no stray brackets reach a phone (reported 2026-12-15; read from the game's text for all 117 tutorials, not yet seen on a phone).
 3. Memories: the Altar's memory picker (`AltarMemorySelectionPanelBhv`) is read when open, the hero's id matches the one the session knows (if not, anyone may choose), and `AltarSelectMemoryBhv.SelectMemory()` picks it.
 4. Hero death: the fight's actor list marks a dead hero `Alive = false` while still listed, so the owner's card and the notice appear once.
 5. Host phone: Play for Them / Give Back and Remove from the Settings menu behave like the F8 panel.

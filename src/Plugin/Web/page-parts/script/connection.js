@@ -22,7 +22,7 @@
     const seen = WATCH ? 0 : sigSeen();
     if (seen) m.signalSeen = seen;                   // missed pings: the hub resends only newer ones (docs/protocol-addons.md)
     if (conn && conn.chan) {
-      m.peer = conn.sid; if (pinValue) m.pin = pinValue; if (WATCH) m.role = 'watch';
+      m.peer = conn.sid; if (WATCH) m.role = 'watch';
       if (hostClaim && !WATCH) { m.claim = hostClaim; m.device = deviceGuess(); }   // sealed only: the relay never sees it
     }
     return send(m);
@@ -39,7 +39,7 @@
 
   function connect() {
     clearTimeout(retryTimer); retryTimer = 0;
-    if (ws || stopped || mode === 'none' || (!name && !hostClaim && !asHost) || (ui.naming && !everLive) || (ui.pinAsk && !pinValue)) return;
+    if (ws || stopped || mode === 'none' || (!name && !hostClaim && !asHost) || (ui.naming && !everLive)) return;
     attempt++;
     if (attempt < 2) connNote = '';
     let sock;
@@ -57,7 +57,7 @@
     let opened = false;
     clearTimeout(connectTimer);
     connectTimer = setTimeout(() => {
-      if (ws === sock && !live && !ui.pinAsk) { dbg('no answer after ' + CONNECT_LIMIT / 1000 + ' s, trying again'); drop(); scheduleRetry(); render(); }
+      if (ws === sock && !live) { dbg('no answer after ' + CONNECT_LIMIT / 1000 + ' s, trying again'); drop(); scheduleRetry(); render(); }
     }, CONNECT_LIMIT);
     sock.onopen = () => {
       if (ws !== sock) return;
@@ -96,7 +96,6 @@
       else if (c.chan ? !c.hi : !opened) {    // turned away before the host said anything (an old ?t= link: before it even opened)
         if (c.chan && ev.code === 1008) noteRefused(); else if (!opened) probeRefused();
       }
-      if (ui.pinAsk && !pinValue) { render(); return; }   // waiting for the PIN: we connect again when it is entered
       scheduleRetry(); render();
     };
     sock.onerror = () => {}; // onclose always follows and does the work
@@ -114,14 +113,7 @@
     c.hi = true; c.sid = msg.sid; refused = 0; fullSeen = 0; gameFull = false;
     if (store(K_K) !== linkText) { store(K_K, linkText, true); store(K_K, linkText); }   // the link is good (again): keep it
     rememberRoom();
-    dbg('< hi' + (msg.pin === true ? ' (PIN in use)' : ''));
-    if (msg.pin === true && !deviceToken && !pinValue && !hostClaim) {   // the host code stands in for the PIN
-      // Ask for the PIN first and join afterwards. The host drops a connection that has not said hello within 5 s,
-      // so this one is let go; a new one is made when the PIN has been typed.
-      ui.pinAsk = true; ui.pinMsg = ''; ui.pinTries = null;
-      drop(); render();
-      return;
-    }
+    dbg('< hi');
     if (typeof msg.e === 'string') {     // a key only this phone and the host know, from here on
       send({ type: 'key', e: c.chan.offer() });
       if (!c.chan.agree(msg.e)) { verifyFailed('the host sent an unusable key'); return; }
@@ -243,18 +235,10 @@
         hostClaim = '';
         asHost = msg.hostClaim === true || (asHost && status === 'seated');
         if (asHost && status === 'seated' && !name && serverName) { name = serverName; store(K_NAME, name); }
-        if (status === 'pin') {            // a PIN is needed, or the one we sent was wrong; same connection, hello again
-          dbg('< welcome pin');
-          ui.pinAsk = true; ui.pinMsg = welcomeNote; ui.pinTries = typeof msg.triesLeft === 'number' ? Math.max(0, Math.round(msg.triesLeft)) : null;
-          pinValue = ''; ui.pinDraft = ''; view = null;
-          render();
-          break;
-        }
-        ui.pinAsk = false;
         tvLost();                          // screen share: a new socket starts a new watch
         live = true; everLive = true; lastPong = Date.now();
         // Always keep the token from the latest welcome: the host forgets old ones every game launch.
-        if (typeof msg.token === 'string') { deviceToken = msg.token.slice(0, 256); store(K_TOKEN, deviceToken); }
+        if (typeof msg.token === 'string') { deviceToken = msg.token.slice(0, 256); store(K_TOKEN, deviceToken); store(K_AT, AT); }
         dbg('< welcome ' + status + (seat ? ' seat ' + seat : ''));
         // "That device is no longer waiting.": the host's answer found no request any more (this phone had dropped off
         // meanwhile). Nobody said no: say so, and offer to ask again.
