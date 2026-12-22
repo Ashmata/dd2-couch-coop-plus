@@ -16,7 +16,7 @@ Couch co-op for **Darkest Dungeon II**, Local or Online. One person runs the gam
 **Host:** Windows. **Guests:** any phone or computer with a browser. **Players:** up to 4 (the host plus 3 guests; 1–2 guests tested so far).
 Hosting from Linux or Steam Deck is not supported yet.
 
-> **Version 1.0.2.** Back up your saves first. Only one or two guests have been tested so far, and Kingdoms mode is untested.
+> **Version 1.0.3.** Back up your saves first. Only one or two guests have been tested so far, and Kingdoms mode is untested.
 
 ## Install and host: step by step
 
@@ -24,10 +24,10 @@ Only the host installs anything: a Windows PC with Darkest Dungeon II (made and 
 
 ### 1. Download
 
-Get version 1.0.2 from [GitHub Releases](https://github.com/Ashmata/dd2-couch-coop-plus/releases/latest). There are two files:
+Get version 1.0.3 from [GitHub Releases](https://github.com/Ashmata/dd2-couch-coop-plus/releases/latest). There are two files:
 
-- `DD2-Couch-Co-op-Plus-1.0.2-Setup.exe`: the Setup program (recommended).
-- `DD2-Couch-Co-op-Plus-1.0.2.zip`: the same mod to copy by hand. Its `README.txt` explains how.
+- `DD2-Couch-Co-op-Plus-1.0.3-Setup.exe`: the Setup program (recommended).
+- `DD2-Couch-Co-op-Plus-1.0.3.zip`: the same mod to copy by hand. Its `README.txt` explains how.
 
 ### 2. Run Setup
 

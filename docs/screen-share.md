@@ -451,7 +451,8 @@ on the same Wi-Fi it is no problem. The share page shows:
   `scaleResolutionDownBy` = capture height / that, top rate × (that / quality height)^1.5. So the small Watch
   box gets 360p, a phone about 720–1080p, a 1280×800 laptop's watch page 540p, a 4K screen 4K. A page that
   never reports keeps the quality's full size.
-- **Stats** (watch page): a small readout, off by default and remembered, four lines of what really arrives, e.g.
+- **Stats** (watch page): a small readout, off on every visit (not remembered since 2026-12-21: after one press it
+  stayed on for good and filled the bottom of the page), four lines of what really arrives, e.g.
   "3840×2160 · 30 fps · 11.8 Mbit/s · av1 (hardware) · shown at 2880×1620" /
   "Decoder: hardware decode (ExternalDecoder) · frames dropped: 0" /
   "Packet loss: 0.0 % · jitter: 3 ms · round trip: 24 ms · delay here 24 ms (network 12, buffer 8, decode 4)" /
@@ -467,7 +468,7 @@ on the same Wi-Fi it is no problem. The share page shows:
 
 ## The viewer
 
-- **Watch page** (watch link): the picture with **Full screen** (it says **Exit full screen**, with the same label for screen readers, while in full screen, and goes back by itself when Esc or the browser leaves it), **Mute** and **volume**, the status line
+- **Watch page** (watch link): the picture with **Full screen** (it says **Exit full screen**, with the same label for screen readers, while in full screen, and goes back by itself when Esc or the browser leaves it), **Pop out**, **Mute**, a short **volume** slider and **Stats**, the status line
   ("Watching as Sam · game sound"), and the "CONTROLLER QR (player link)" box with the player code, link and Copy. No game tabs,
   no seat. If the host stops, it says "The host stopped sharing." and the picture returns when they share
   again. After a blocked network or a removal it waits for **Watch again**.
@@ -476,6 +477,16 @@ on the same Wi-Fi it is no problem. The share page shows:
   any of the four corners (top ones sit under the tabs); it snaps to the nearest and remembers it. **Big**
   covers the page with Smaller, Full screen, Pop out (picture-in-picture, where the browser has it), Mute,
   volume and Stop. Volume, mute and the corner are kept (`dd2ss.watch`).
+- **The buttons lie over the picture and fade out (2026-12-21).** Ashmata's report: "all this noise and time line at
+  the bottom of the screen by default". The bar sat under the picture for good, the volume slider stretched across it
+  and read as a video timeline, and Stats, once pressed, came back on every visit. Now, on the watch page and in the
+  big view, the buttons lie over the bottom edge of the picture and fade out 3 s after the last mouse move, touch or
+  key (`tvWake`, class `idle` on the box); the next one brings them back. They stay while there is no picture yet,
+  while the mouse rests on them, and while a key has the focus on one. On a touch screen a tap on the picture shows
+  them and a second tap puts them away at once. In full screen the mouse pointer hides with them. The volume is a
+  short slider (112 px); on an upright phone (under 480 px wide) it is left out so the buttons fit one row: the
+  phone's own volume keys do that job, and Mute stays. Messages ("Connecting…", "The host stopped sharing.") moved to
+  the top edge of the picture. The small box keeps its plain row of three buttons under the picture.
 - **Full screen and other phones (fixed 2026-12-11).** Ashmata's report: when a friend tapped Watch, other
   phones dropped out of full screen. Cause, in our code: the watch page rebuilt its layout on every `share`
   message, and the hub sends one to every phone whenever the watcher count changes. Rebuilding took the

@@ -240,12 +240,15 @@ namespace Dd2CouchCoopPlus.Plugin.Icons
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static string LoadIcon(string itemId)
         {
-            if (!s_loading.Add(itemId)) return "its icon prefab is being loaded";
+            if (!s_loading.Add(itemId)) return LoadingNote;
             Assets.Code.Item.ResourceItem res = Singleton<Assets.Code.Item.ResourceDatabaseItem>.HasInstance() ? Singleton<Assets.Code.Item.ResourceDatabaseItem>.Instance.GetResource(itemId) : null;
             if (res == null || res.m_iconPrefab == null || Loader == null) return "the game has no icon prefab for this item";
             Loader.StartCoroutine(AddressableUtils.SafeLoad(res.m_iconPrefab, (ok, prefab) => { if (ok && prefab != null) s_icons[itemId] = prefab; }));
-            return "its icon prefab is being loaded";
+            return LoadingNote;
         }
+
+        /// <summary>What <see cref="ItemFromLoadedPrefab"/> says while the game is loading the picture we asked for. The harvester looks again soon then.</summary>
+        public const string LoadingNote = "its icon prefab is being loaded";
 
         /// <summary>Runs the loads; set by CoopBridge.</summary>
         internal static MonoBehaviour Loader;

@@ -249,14 +249,17 @@ def run(tag, exe, shots):
         a.js("__t.one('#tab-bag').click()")
         a.until("__t.scr() === 'bag'")
         check(T + "Bag tab from the real view: currencies, slot count, items",
-              all(x in a.js("__t.one('#cur').innerText") for x in ("34", "Relics", "120", "Baubles")) and a.js("__t.one('#bagcount').textContent") == "4 / 12 slots"
-              and a.js("__t.q('#items [data-item]').map(b => b.getAttribute('data-item'))") == ["trinket_sharpening_stone", "trinket_rosary", "combat_laudanum", "inn_whiskey"],
+              all(x in a.js("__t.one('#cur').innerText") for x in ("34", "Relics", "120", "Baubles")) and a.js("__t.one('#bagcount').textContent") == "6 / 12 slots"
+              and a.js("__t.q('#items [data-item]').map(b => b.getAttribute('data-item'))") == ["trinket_sharpening_stone", "trinket_rosary", "combat_laudanum", "inn_whiskey", "lute", "crate"],
               a.js("__t.one('#items').innerText"))
         a.metrics(T + "Bag tab")
         a.js("__t.one('[data-bagsort=combat]').click()")
         check(T + "the bag can be filtered", a.until("__t.q('#items [data-item]').length === 1 && !!__t.one('[data-item=\"combat_laudanum\"]')", 3000), a.js("__t.one('#items').innerText"))
         a.shot(os.path.join(shots, "smoke-%s-bagfilter.png" % tag))
         a.js("__t.one('[data-bagsort=\"\"]').click()")
+        a.js("__t.one('[data-item=\"lute\"]').click()")
+        check(T + "away from the Inn an Inn item in the bag only says where it is used (no button)", "Used at the Inn." in (a.js("__t.sheet()") or "") and not a.js("!!__t.one('#toroom')"), a.js("__t.sheet()"))
+        a.js("__t.one('#sheetClose').click()")
         a.js("__t.one('[data-item=\"trinket_rosary\"]').click()")
         check(T + "item only the host's hero can use: offered there, with whose hero it is", a.js("__t.q('#equipon [data-on]').map(b => +b.getAttribute('data-on'))") == [104] and "Host" in (a.js("__t.sheet()") or ""), a.js("__t.sheet()"))
         a.js("__t.one('#sheetClose').click()")
@@ -264,7 +267,7 @@ def run(tag, exe, shots):
         check(T + "trinket: offered on every hero, mine first; a full one says who has to make room", a.js("__t.q('#equipon [data-on]').map(b => +b.getAttribute('data-on'))") == [101, 102, 103, 104], a.js("__t.sheet()"))
         a.js("__t.one('[data-on=\"101\"]').click()")
         check(T + "equip a trinket from the bag onto my hero (real round trip)",
-              a.until("__t.sheet() === null && !__t.one('[data-item=\"trinket_sharpening_stone\"]') && __t.one('#bagcount').textContent === '3 / 12 slots'", 8000),
+              a.until("__t.sheet() === null && !__t.one('[data-item=\"trinket_sharpening_stone\"]') && __t.one('#bagcount').textContent === '5 / 12 slots'", 8000),
               a.js("__t.one('#items').innerText"))
         a.js("__t.one('#tab-heroes').click()")
         check(T + "... and it shows in the hero's slot", a.until("__t.scr() === 'heroes' && __t.slot('trinket1').innerText.includes('Sharpening Stone')", 4000))
@@ -460,6 +463,21 @@ def run_camp(exe, shots):
                 h.say("journey inn")
                 check(T + "the Inn shows its four rooms", a.until("__t.q('#innrooms [data-inn]').length === 4", 10000), [a.js("__t.scr()"), a.js("__t.text()")[:300]])
                 a.shot(os.path.join(shots, "smoke-inn-hub.png"))
+                # From the Bag tab (Ashmata, 2026-12-21: trinkets could be given from the bag, Inn and coach items led nowhere).
+                a.js("__t.one('#tab-bag').click()"); a.until("__t.scr() === 'bag'"); a.js("__t.one('[data-bagsort=\"\"]').click()"); a.js("__t.one('[data-item=\"lute\"]').click()")
+                check(T + "bag at the Inn: an Inn item has a 'Use it now' button", a.until("!!__t.one('#toroom') && __t.one('#toroom').textContent === 'Use it now'", 3000), a.js("__t.sheet()"))
+                a.shot(os.path.join(shots, "smoke-inn-bag-item.png"))
+                a.js("__t.one('#toroom').click()")
+                check(T + "bag at the Inn: the button opens the Inn items room with that item picked and the heroes to choose from",
+                      a.until("__t.scr() === 'innroom' && !!__t.one('#restitems [data-rest=\"4:lute\"].sel') && __t.q('[data-resthero]').length >= 2 && !!__t.one('#dorest')", 4000) and a.js("__t.sheet()") is None,
+                      [a.js("__t.scr()"), a.js("__t.text()")[:300]])
+                a.js("__t.one('#tab-bag').click()"); a.until("__t.scr() === 'bag'"); a.js("__t.one('[data-item=\"crate\"]').click()")
+                check(T + "bag at the Inn: a coach item has a 'Put it on the coach' button", a.until("!!__t.one('#toroom') && __t.one('#toroom').textContent === 'Put it on the coach'", 3000), a.js("__t.sheet()"))
+                a.js("__t.one('#toroom').click()")
+                check(T + "bag at the Inn: it opens the Wainwright with that item picked (found by name), ready to fit",
+                      a.until("__t.scr() === 'innroom' && !!__t.one('#coachbag [data-coach].sel') && !!__t.one('#docoach')", 4000), [a.js("__t.scr()"), a.js("__t.text()")[:300]])
+                a.js("__t.one('#innback').click()")
+                check(T + "bag at the Inn: Back from the room is the Inn's first page", a.until("__t.q('#innrooms [data-inn]').length === 4", 4000), a.js("__t.scr()"))
                 a.js("__t.one('[data-inn=item]').click()"); a.js("(x => x && x.click())(__t.one('[data-sale]'))")
                 check(T + "Provisioner: picture wall, and a card with Add to cart for the picked item", a.until("__t.scr() === 'innroom' && !!__t.one('#tip #addcart')", 4000), a.js("__t.text()")[:300])
                 a.shot(os.path.join(shots, "smoke-inn-provisioner.png")); a.metrics(T + "provisioner")

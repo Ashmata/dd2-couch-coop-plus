@@ -141,10 +141,25 @@ def run(t):
         cdp.js("document.getElementById('tvSize').click()")
         check("Bigger on an upright phone: a 'turn sideways' toast, once", until("document.getElementById('pings').textContent.includes('Turn your phone sideways for the big view.')", 2000))
         cdp.js("window.matchMedia = __mm; 1")
-        check("Bigger: the picture fills the screen with full screen, mute and volume",
+        check("Bigger: the picture fills the screen with Smaller, Full screen, Mute and Stop",
               until("document.getElementById('tv').classList.contains('big')", 2000) and
               cdp.js("(() => { const b = document.getElementById('tv').getBoundingClientRect(); return b.width === innerWidth && b.height === innerHeight; })()")
-              and cdp.js("['tvFull', 'tvMute', 'tvVol', 'tvStop'].every(i => document.getElementById(i).offsetParent !== null)"))
+              and cdp.js("['tvSize', 'tvFull', 'tvMute', 'tvStop'].every(i => document.getElementById(i).offsetParent !== null)"))
+        CTL = "document.querySelector('#tvbox .ctl')"
+        check("Bigger on an upright phone: the buttons lie over the picture's box (no bar under it), in one row, without the volume slider",
+              cdp.js("(() => { const c = %s.getBoundingClientRect(), p = document.querySelector('#tvbox .pic').getBoundingClientRect(), b = document.getElementById('tvbox').getBoundingClientRect();"
+                     " const tops = new Set([...%s.querySelectorAll('button')].filter(x => x.offsetParent).map(x => Math.round(x.getBoundingClientRect().top)));"
+                     " return getComputedStyle(%s).position === 'absolute' && Math.abs(p.bottom - b.bottom) <= 1 && Math.abs(c.bottom - p.bottom) <= 1 && c.top >= p.top && tops.size === 1"
+                     " && getComputedStyle(document.getElementById('tvVol')).display === 'none' && [...%s.querySelectorAll('button')].every(x => x.getBoundingClientRect().right <= innerWidth); })()" % (CTL, CTL, CTL, CTL)),
+              cdp.js("JSON.stringify([%s.getBoundingClientRect(), [...%s.querySelectorAll('button')].map(x => [x.id, Math.round(x.getBoundingClientRect().top), Math.round(x.getBoundingClientRect().right)])])" % (CTL, CTL)))
+        check("Bigger: the buttons fade out 3 s after the last touch, and a touch on the picture brings them back",
+              until("document.getElementById('tvbox').classList.contains('idle') && getComputedStyle(%s).opacity === '0' && getComputedStyle(%s).pointerEvents === 'none'" % (CTL, CTL), 6000)
+              and cdp.js("document.querySelector('#tv video').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })); !document.getElementById('tvbox').classList.contains('idle') && getComputedStyle(%s).pointerEvents !== 'none'" % CTL),
+              cdp.js("document.getElementById('tvbox').className"))
+        check("Bigger: a second tap on the picture puts the buttons away at once",
+              cdp.js("(v => { v.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' })); const a = document.getElementById('tvbox').classList.contains('idle');"
+                     " v.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })); v.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }));"
+                     " const b = document.getElementById('tvbox').classList.contains('idle'); v.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })); return !a && b; })(document.querySelector('#tv video'))"))
         check("fit: Bigger reports the bigger picture and the host sends more (540p for a 720-wide phone picture)",
               host_js(host, "[...window.shareDebug.peers.values()].some(p => p.view && p.target === 540)", 6000)
               and until("document.querySelector('#tv video').videoHeight === 540", 10000),
@@ -152,6 +167,17 @@ def run(t):
         cdp.js("document.getElementById('tvMute').click()")
         check("Mute works and is kept", cdp.js("document.querySelector('#tv video').muted && JSON.parse(localStorage.getItem('dd2ss.watch')).muted === true"))
         cdp.js("document.getElementById('tvMute').click()")
+        t.viewport(640, 360, True)
+        check("Bigger on a phone held sideways: still one row, with a short volume slider (not a line across the screen)",
+              until("(v => v.offsetParent !== null && v.getBoundingClientRect().width >= 60 && v.getBoundingClientRect().width <= 130)(document.getElementById('tvVol'))", 2000)
+              and cdp.js("new Set([...%s.children].filter(x => x.offsetParent).map(x => Math.round(x.getBoundingClientRect().top + x.getBoundingClientRect().height / 2))).size === 1" % CTL),
+              cdp.js("JSON.stringify([...%s.children].map(x => [x.id, Math.round(x.getBoundingClientRect().top), Math.round(x.getBoundingClientRect().width)]))" % CTL))
+        cdp.js("document.querySelector('#tv video').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })); 1")
+        time.sleep(0.4)
+        shots.append(shot("share-watch-big-sideways.png"))
+        t.viewport(360, 640, True)
+        cdp.js("document.querySelector('#tv video').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' })); 1")
+        time.sleep(0.4)
         shots.append(shot("share-watch-big.png"))
         cdp.js("document.getElementById('tvSize').click()")
         check("Smaller: back to the corner, the fight screen unchanged", until("!document.getElementById('tv').classList.contains('big')", 2000) and cdp.js(layout) == before)
@@ -246,7 +272,7 @@ def run(t):
               cdp.js("document.getElementById('tvStats').hidden") is True and real_click("#tvStatsBtn") and
               until("/\\d+×\\d+ · \\d+ fps · [\\d.]+ Mbit\\/s/.test(document.getElementById('tvStats').textContent)", 4000),
               cdp.js("document.getElementById('tvStats').textContent"))
-        check("watch link: the Stats switch is remembered", cdp.js("JSON.parse(localStorage.getItem('dd2ss.watch')).stats === true"))
+        check("watch link: the Stats switch is not remembered (it is off again on the next visit)", cdp.js("!('stats' in JSON.parse(localStorage.getItem('dd2ss.watch') || '{}'))"))
         T = "document.getElementById('tvStats').textContent"
         check("watch link: Stats shows decoder, dropped frames, packet loss, jitter, round trip, delay and the browser family",
               until("/Decoder: .*frames dropped: \\d+/.test(%s) && /Packet loss: .* jitter: .* round trip: /.test(%s) && /Browser: (chrome|edge|firefox|safari|other)/.test(%s)" % (T, T, T), 6000),
@@ -355,6 +381,23 @@ def run(t):
               host_js(host, "window.shareDebug.stream.getVideoTracks()[0].contentHint === 'motion'", 3000))
         cdp.js("document.getElementById('tvStatsBtn').click()")
         t.viewport(1280, 800, False)
+        CTL = "document.querySelector('#watchpage .ctl')"
+        cdp.js("document.getElementById('tvbox').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' })); 1")
+        check("watch link: Stats off, the box is the picture alone: the buttons lie over its bottom edge, the volume is a short slider",
+              cdp.js("(() => { const b = document.getElementById('tvbox').getBoundingClientRect(), p = document.querySelector('#watchpage .pic').getBoundingClientRect(), c = %s.getBoundingClientRect(), v = document.getElementById('tvVol').getBoundingClientRect();"
+                     " return document.getElementById('tvStats').hidden && Math.abs(b.height - p.height) <= 5 && c.bottom <= p.bottom + 1 && c.top > p.top + p.height / 2 && v.width <= 130 && v.width >= 60"
+                     " && !document.getElementById('tvbox').classList.contains('idle'); })()" % CTL) and until("getComputedStyle(%s).opacity === '1'" % CTL, 2000),
+              cdp.js("JSON.stringify([document.getElementById('tvbox').getBoundingClientRect().height, document.querySelector('#watchpage .pic').getBoundingClientRect().height, document.getElementById('tvVol').getBoundingClientRect().width, document.getElementById('tvbox').className])"))
+        shots.append(shot("share-watch-page-buttons.png"))
+        check("watch link: the buttons fade out 3 s after the last mouse move and come back with the next one",
+              until("document.getElementById('tvbox').classList.contains('idle') && getComputedStyle(%s).opacity === '0' && getComputedStyle(%s).pointerEvents === 'none'" % (CTL, CTL), 8000)
+              and cdp.js("document.getElementById('tvbox').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' })); !document.getElementById('tvbox').classList.contains('idle')")
+              and until("getComputedStyle(%s).opacity === '1'" % CTL, 2000),
+              cdp.js("(v => JSON.stringify([document.getElementById('tvbox').className, getComputedStyle(%s).opacity, v.paused, v.readyState, !!v.srcObject]))(document.querySelector('#watchpage video'))" % CTL))
+        check("watch link: the buttons stay while the mouse rests on them",
+              cdp.js("%s.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' })); 1" % CTL) == 1 and (time.sleep(4.2) or cdp.js("!document.getElementById('tvbox').classList.contains('idle')"))
+              and cdp.js("%s.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' })); 1" % CTL) == 1
+              and until("document.getElementById('tvbox').classList.contains('idle')", 8000), cdp.js("document.getElementById('tvbox').className"))
         shots.append(shot("share-watch-page.png"))
         t.viewport(360, 640, True)
         check("watch link on a phone: fits the screen", not cdp.js("__t.metrics()")["scroll"], cdp.js("__t.metrics()"))

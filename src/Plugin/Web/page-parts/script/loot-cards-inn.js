@@ -104,6 +104,15 @@
   const innNote = () => inn.note ? h('p', { class: 'why', id: 'innnote', role: 'status' }, inn.note) : null;
   function goRoom(id) { inn.from = id === 'list' ? inn.at : ''; inn.at = id; inn.look = null; inn.note = ''; inn.heroes = []; render(); try { window.scrollTo(0, 0); } catch (e) {} }
   const leaveRoom = () => goRoom(inn.at === 'list' ? inn.from || '' : '');
+  // From the Bag tab at the Inn: to the room where this thing is used (Inn items, or the Wainwright for coach items),
+  // with it already picked. The bag and the Inn name a stack the same way (bag slot and item id); the name is the fallback.
+  function innFromBag(it) {
+    const rest = it.kind === 'inn', list = rest ? inn.d.rest : inn.d.coach.filter(c => c.kind === 'bag');
+    const hit = list.find(x => x.key === (rest ? it.key : 'bag:' + it.key)) || list.find(x => x.name === it.name);
+    setTab('battle');
+    goRoom(rest ? 'rest' : 'coach');
+    if (hit) { inn.look = rest ? hit.key : 'c' + hit.key; render(); }
+  }
   const backBar = title => backTo(inn.at === 'list' && inn.from ? ROOM[inn.from] : inn.d.place === 'inn' ? 'Inn' : inn.d.place === 'hospital' ? 'Hospital' : 'Shop', title, 'innback', leaveRoom);
 
   // Who else wants to check out, as a line; and the button that votes.

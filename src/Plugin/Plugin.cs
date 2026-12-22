@@ -9,7 +9,7 @@ namespace Dd2CouchCoopPlus.Plugin
     {
         public const string Guid = "ashmatonia.dd2couchcoopplus";
         public const string Name = "DD2 Couch Co-op+";
-        public const string Version = "1.0.2";
+        public const string Version = "1.0.3";
 
         internal static ManualLogSource Log;
         /// <summary>Harmless checks on F6 (icon report, dice sounds).</summary>

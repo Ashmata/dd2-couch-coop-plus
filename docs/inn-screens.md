@@ -33,6 +33,8 @@ The Inn is a lobby with four rooms (Provisioner, Trainer, Wainwright, Inn items)
 
 Inn items go through the Inn's own "use item" strip (`RestWidgetBhv`). Coach items are moved between the bag and the coach's slots.
 
+**From the Bag tab (2026-12-21, version 1.0.3).** Ashmata's report: trinkets and combat items could be given from the bag at the Inn, Inn items and coach items could not, "and that's what threw us off"; the rooms that use them were only on the Play tab. The bag's card for such an item said "Used at the Inn." and nothing else. At the Inn that card now has one button, **Use it now** (Inn items) or **Put it on the coach** (coach items): it switches to Play, opens the Inn items room or the Wainwright, and picks that item (`innFromBag` in `script/loot-cards-inn.js`; the stack is found by the Inn's key, which is the bag's slot and item id, else by name). The use itself is the room's, unchanged. Away from the Inn the card says where the item is used, as before.
+
 ## Loot and the fight log
 
 `LootFeed` / `GameLootApi`: every loot window opens on the phones ("Victory" after a fight). Anyone can take one thing or all of it, because the bag is shared. One player is enough to leave the rest behind: two taps on a phone, or the game's own close button. Arriving at the Inn, the travelogue uses the same page with only Continue: one press, from anyone, presses the game's own button, and every phone goes to the Inn's first page on Play. The request names what was on show, so a late press never throws away the next window's loot.

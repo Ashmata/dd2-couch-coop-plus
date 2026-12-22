@@ -335,6 +335,12 @@
                 h('span', { class: 'nm' }, h('b', null, 'Replace ' + old.name), h('span', { class: 'dim' }, slotName(j) + (old.locked ? ' · cannot be taken off' : ''))))));
           })));
         }
+      } else if ((it.kind === 'inn' || it.kind === 'stagecoach') && inn.d && inn.d.place === 'inn' && !view.inCombat) {
+        // At the Inn these are used in the Inn's own rooms. The bag used to say only "Used at the Inn.", a dead end
+        // (Ashmata, 2026-12-21): one button now goes to that room with this thing already picked.
+        const rest = it.kind === 'inn';
+        body.push(h('p', { class: 'dim', id: 'viewonly' }, rest ? 'Used in the Inn items room. You pick who it is for there.' : 'Fitted to the coach at the Wainwright.'),
+          btn({ class: 'primary wide', id: 'toroom', 'data-k': 'toroom', click: () => innFromBag(it) }, rest ? 'Use it now' : 'Put it on the coach'));
       } else {
         body.push(h('p', { class: 'dim', id: 'viewonly' }, it.kind === 'inn' ? 'Used at the Inn.' : it.kind === 'stagecoach' ? 'Fitted to the coach at the Inn.' : 'Nothing to do with this from the phone yet.'));
       }

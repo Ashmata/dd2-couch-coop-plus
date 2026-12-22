@@ -657,6 +657,20 @@
   .tvbox .ctl input[type=range] { flex: 1; min-width: 70px; min-height: 44px; accent-color: var(--gold); }
   #tv:not(.big) .ctl .tvwide { display: none; }
   #tv:fullscreen .tvbox, .tvbox:fullscreen { width: 100%; height: 100%; } .tvbox:fullscreen .pic { flex: 1; aspect-ratio: auto; }
+  /* Watch page and the big view: the buttons lie over the bottom edge of the picture and fade out 3 s after the last
+     touch, mouse move or key (class "idle", set by tvWake), so the picture has the whole box. The small box keeps its
+     plain row under the picture. The volume is a short slider: stretched across the bar it read as a timeline. */
+  .watchpage .tvbox .ctl, #tv.big .ctl { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; padding: 26px 8px calc(8px + env(safe-area-inset-bottom)); background: linear-gradient(#0000, #000d 60%); transition: opacity .25s; }
+  .watchpage .tvbox .ctl input[type=range], #tv.big .ctl input[type=range] { flex: 0 1 112px; }
+  .watchpage .tvbox .ctl button, #tv.big .ctl button { padding: 0 8px; }
+  /* An upright phone: one row of buttons. The slider is left out there (the phone's own volume keys do it; Mute stays). */
+  @media (max-width: 480px) { .watchpage .tvbox .ctl input[type=range], #tv.big .ctl input[type=range] { display: none; } }
+  .watchpage .tvbox .ctl #tvStatsBtn, #tv.big .ctl #tvStop { margin-left: auto; }
+  .watchpage .tvbox .ctl #tvStatsBtn { background: none; border-color: #0000; color: var(--dim); box-shadow: none; } .watchpage .tvbox .ctl #tvStatsBtn[aria-pressed="true"] { color: var(--gold); border-color: var(--iron); }
+  .watchpage .tvbox.idle .ctl, #tv.big .tvbox.idle .ctl { opacity: 0; pointer-events: none; }
+  .watchpage .tvbox.idle .ctl:has(:focus-visible), #tv.big .tvbox.idle .ctl:has(:focus-visible) { opacity: 1; pointer-events: auto; }
+  .tvbox.idle:fullscreen, #tv:fullscreen .tvbox.idle { cursor: none; }
+  .watchpage .tvbox .say, #tv.big .say { bottom: auto; top: 0; }   /* messages at the top edge: the bottom one belongs to the buttons */
   .tvbox .stats { margin: 0; padding: 4px 10px 6px; background: #120d0a; color: var(--dim); font: .78rem/1.3 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
   .tvbox .stats[hidden] { display: none; }
   .tvbox .stats #tvStatsText { display: block; white-space: pre-line; }
@@ -3333,6 +3347,12 @@ var Dd2Code = (function () {
                 h('span', { class: 'nm' }, h('b', null, 'Replace ' + old.name), h('span', { class: 'dim' }, slotName(j) + (old.locked ? ' · cannot be taken off' : ''))))));
           })));
         }
+      } else if ((it.kind === 'inn' || it.kind === 'stagecoach') && inn.d && inn.d.place === 'inn' && !view.inCombat) {
+        // At the Inn these are used in the Inn's own rooms. The bag used to say only "Used at the Inn.", a dead end
+        // (Ashmata, 2026-12-21): one button now goes to that room with this thing already picked.
+        const rest = it.kind === 'inn';
+        body.push(h('p', { class: 'dim', id: 'viewonly' }, rest ? 'Used in the Inn items room. You pick who it is for there.' : 'Fitted to the coach at the Wainwright.'),
+          btn({ class: 'primary wide', id: 'toroom', 'data-k': 'toroom', click: () => innFromBag(it) }, rest ? 'Use it now' : 'Put it on the coach'));
       } else {
         body.push(h('p', { class: 'dim', id: 'viewonly' }, it.kind === 'inn' ? 'Used at the Inn.' : it.kind === 'stagecoach' ? 'Fitted to the coach at the Inn.' : 'Nothing to do with this from the phone yet.'));
       }
@@ -4582,6 +4602,15 @@ var Dd2Code = (function () {
   const innNote = () => inn.note ? h('p', { class: 'why', id: 'innnote', role: 'status' }, inn.note) : null;
   function goRoom(id) { inn.from = id === 'list' ? inn.at : ''; inn.at = id; inn.look = null; inn.note = ''; inn.heroes = []; render(); try { window.scrollTo(0, 0); } catch (e) {} }
   const leaveRoom = () => goRoom(inn.at === 'list' ? inn.from || '' : '');
+  // From the Bag tab at the Inn: to the room where this thing is used (Inn items, or the Wainwright for coach items),
+  // with it already picked. The bag and the Inn name a stack the same way (bag slot and item id); the name is the fallback.
+  function innFromBag(it) {
+    const rest = it.kind === 'inn', list = rest ? inn.d.rest : inn.d.coach.filter(c => c.kind === 'bag');
+    const hit = list.find(x => x.key === (rest ? it.key : 'bag:' + it.key)) || list.find(x => x.name === it.name);
+    setTab('battle');
+    goRoom(rest ? 'rest' : 'coach');
+    if (hit) { inn.look = rest ? hit.key : 'c' + hit.key; render(); }
+  }
   const backBar = title => backTo(inn.at === 'list' && inn.from ? ROOM[inn.from] : inn.d.place === 'inn' ? 'Inn' : inn.d.place === 'hospital' ? 'Hospital' : 'Shop', title, 'innback', leaveRoom);
 
   // Who else wants to check out, as a line; and the button that votes.
@@ -5343,9 +5372,10 @@ var Dd2Code = (function () {
   const TV_CORNERS = ['br', 'bl', 'tl', 'tr'];   // the corner button goes round them in this order
   const tv = (() => {
     // corner: where the small box sits (tl, tr, bl, br), dragged there or moved with its corner button, remembered.
+    // stats: the readout for bug reports. Off on every visit, never remembered (it stayed on for good after one press).
     const d = { vol: 1, muted: false, corner: 'br', stats: false };
     try {
-      const s = JSON.parse(store(K_TV) || '{}'); if (typeof s.vol === 'number') d.vol = Math.max(0, Math.min(1, s.vol)); d.muted = s.muted === true; d.stats = s.stats === true;
+      const s = JSON.parse(store(K_TV) || '{}'); if (typeof s.vol === 'number') d.vol = Math.max(0, Math.min(1, s.vol)); d.muted = s.muted === true;
       d.corner = TV_CORNERS.includes(s.corner) ? s.corner : s.left === true ? 'bl' : 'br';   // older pages kept only left/right
     } catch (e) {}
     return Object.assign(d, { share: { on: false, audio: false, app: false, watching: 0 }, want: WATCH, held: false, asked: false, endTimer: 0, big: false, w: 0, pc: null, say: '', bad: false,
@@ -5357,7 +5387,7 @@ var Dd2Code = (function () {
   const tvAgain = btn({ class: 'primary tap', id: 'tvAgain', hidden: true, click: () => { tv.held = false; tvAsk(); tvApply(); } }, 'Watch again');
   const tvTap = btn({ class: 'primary tap', id: 'tvTap', hidden: true, click: () => tvSound() }, 'Tap for sound');
   const tvMute = btn({ id: 'tvMute', class: 'tvwide', 'aria-pressed': 'false', click: () => { tv.muted = !tv.muted; tvApply(); tvKeep(); if (!tv.muted) tvSound(); } }, 'Mute');
-  const tvVol = h('input', { type: 'range', id: 'tvVol', class: 'tvwide', min: 0, max: 100, step: 5, 'aria-label': 'Volume' });
+  const tvVol = h('input', { type: 'range', id: 'tvVol', class: 'tvwide', min: 0, max: 100, step: 5, 'aria-label': 'Volume', title: 'Volume' });
   tvVol.addEventListener('input', () => { tv.vol = (+tvVol.value || 0) / 100; if (tv.vol > 0) tv.muted = false; tvApply(); tvKeep(); });
   const tvSize = btn({ id: 'tvSize', click: () => { tv.big = !tv.big; tvDraw(); } }, 'Bigger');
   const tvSide = btn({ id: 'tvSide', 'aria-label': 'Move to the next corner', click: () => { tv.corner = TV_CORNERS[(TV_CORNERS.indexOf(tv.corner) + 1) % 4]; tvKeep(); tvDraw(); } }, '⤡');
@@ -5367,7 +5397,7 @@ var Dd2Code = (function () {
     !!(tvVideo.webkitSupportsPresentationMode && tvVideo.webkitSupportsPresentationMode('picture-in-picture'));
   const tvPip = tvPipOk ? btn({ id: 'tvPip', class: 'tvwide', click: () => tvPictureInPicture() }, 'Pop out') : null;
   const tvStopBtn = btn({ id: 'tvStop', click: () => tvStop() }, 'Stop');
-  // Watch page only: a small line with what really arrives (resolution, frame rate, bitrate), on and off, remembered.
+  // Watch page only: a small line with what really arrives (resolution, frame rate, bitrate), on and off, off on every visit.
   // The readout is plain lines (what arrives, loss/jitter/delay, the browser), refreshed every 10 s with "updated N s ago",
   // and a Copy button puts the same text on the clipboard for a bug report. Nothing in it names an address or a key.
   const tvStatsText = h('span', { id: 'tvStatsText' });
@@ -5377,15 +5407,38 @@ var Dd2Code = (function () {
   const tvStatsBtn = WATCH ? btn({ id: 'tvStatsBtn', 'aria-pressed': tv.stats ? 'true' : 'false', click: () => {
     tv.stats = !tv.stats; tvKeep(); tvStatsBtn.setAttribute('aria-pressed', tv.stats ? 'true' : 'false'); tvStatsLine.hidden = !tv.stats; tvStatsStart(); } }, 'Stats') : null;
   tvStatsLine.hidden = !tv.stats;
-  const tvBox = h('div', { class: 'tvbox', id: 'tvbox' }, h('div', { class: 'pic' }, tvVideo, tvTap, tvAgain, tvSay),
-    h('div', { class: 'ctl' }, WATCH ? null : tvSize, WATCH ? null : tvSide, tvFull, tvPip, tvMute, tvVol, tvStatsBtn, WATCH ? null : tvStopBtn), WATCH ? tvStatsLine : null);
+  // The buttons. Under the small box they are a plain row. On the watch page and in the big view they lie over the
+  // bottom edge of the picture and fade out when nothing is touched (tvWake below), as in any video player.
+  const tvCtl = h('div', { class: 'ctl' }, WATCH ? null : tvSize, WATCH ? null : tvSide, tvFull, tvPip, tvMute, tvVol, tvStatsBtn, WATCH ? null : tvStopBtn);
+  const tvPic = h('div', { class: 'pic' }, tvVideo, tvTap, tvAgain, tvSay, WATCH ? tvCtl : null);
+  const tvBox = h('div', { class: 'tvbox', id: 'tvbox' }, tvPic, WATCH ? null : tvCtl, WATCH ? tvStatsLine : null);
   if (WATCH) [tvFull, tvPip, tvMute, tvVol].forEach(x => x && x.classList.remove('tvwide'));   // the watch page has the room
   const tvLayer = $('tv');
   if (!WATCH) tvLayer.appendChild(tvBox);
-  const tvKeep = () => store(K_TV, JSON.stringify({ vol: tv.vol, muted: tv.muted, corner: tv.corner, stats: tv.stats }));
+  const tvKeep = () => store(K_TV, JSON.stringify({ vol: tv.vol, muted: tv.muted, corner: tv.corner }));
+  // The buttons over the picture: shown by a mouse move, a touch or a key, gone 3 s after the last one ("idle" on the
+  // box; the style sheet only hides them where they lie over the picture). They stay while there is no picture yet,
+  // while the mouse rests on them, and while a key has the focus on one. On a touch screen a tap on the picture shows
+  // them and a second tap puts them away at once.
+  const TV_IDLE_MS = 3000;
+  let tvIdleTimer = 0, tvOver = false, tvWasIdle = false;
+  // Asked of the video itself, not of tv.playing: a play() that the browser cuts short (a new picture replaces the old
+  // one mid-start) never reports back, and the buttons would then stay for good.
+  const tvShows = () => !!tvVideo.srcObject && !tvVideo.paused && tvVideo.readyState >= 2;
+  function tvWake() {
+    tvBox.classList.remove('idle');
+    clearTimeout(tvIdleTimer);
+    tvIdleTimer = setTimeout(() => { if (tvOver || !tvShows()) tvWake(); else tvBox.classList.add('idle'); }, TV_IDLE_MS);
+  }
+  tvVideo.addEventListener('playing', tvWake);     // the picture arrived: the three seconds count from here
+  tvBox.addEventListener('pointerdown', () => { tvWasIdle = tvBox.classList.contains('idle'); }, true);
+  ['pointermove', 'pointerdown', 'keydown', 'focusin'].forEach(ev => tvBox.addEventListener(ev, tvWake, { passive: true }));
+  tvCtl.addEventListener('pointerenter', e => { tvOver = e.pointerType === 'mouse'; });
+  tvCtl.addEventListener('pointerleave', () => { tvOver = false; });
+  tvVideo.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse' && !tvWasIdle && tvShows()) { clearTimeout(tvIdleTimer); tvBox.classList.add('idle'); } });
   // The small box can be dragged by its picture to any corner: it snaps to the nearest one when let go.
   if (!WATCH) {
-    const pic = tvBox.querySelector('.pic');
+    const pic = tvPic;
     let drag = null;
     pic.addEventListener('pointerdown', e => {
       if (tv.big || e.button > 0 || (e.target.closest && e.target.closest('button'))) return;
@@ -5498,6 +5551,7 @@ var Dd2Code = (function () {
       tvSide.hidden = tv.big;
       if (tv.want && tv.big) rotateHint('tv');
     }
+    tvWake();
     tvApply();
     foot();
   }
@@ -5728,7 +5782,6 @@ var Dd2Code = (function () {
     tvStatsAge.textContent = !tv.stats || !tvStatsAt ? '' : 'updated ' + Math.max(0, Math.round((Date.now() - tvStatsAt) / 1000)) + ' s ago ';
   }
   setInterval(() => { if (tv.stats && tvStatsAt) tvStatsAgeDraw(); }, 1000);
-  if (WATCH && tv.stats) tvStatsStart();     // remembered from last time
   // Plain text for a bug report: the readout and the age, no addresses or keys (none of them is in it).
   async function tvStatsCopyNow() {
     const text = 'DD2 Couch Co-op+ watch stats\n' + (tvStatsPlain || tvStatsText.textContent.trim() || 'no readout yet') + (tvStatsAt ? '\n(updated ' + Math.max(0, Math.round((Date.now() - tvStatsAt) / 1000)) + ' s ago)' : '');

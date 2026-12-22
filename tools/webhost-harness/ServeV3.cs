@@ -124,6 +124,10 @@ namespace WebHostHarness
                 _bag.Add(new Item { Id = "trinket_rosary", Name = "Vestal's Rosary", Desc = "Vestal only. +15% healing done.", Kind = "trinket", Only = new uint[] { 104 } });
                 _bag.Add(new Item { Id = "combat_laudanum", Name = "Laudanum", Desc = "Removes horror. Reduces stress by 1.", Kind = "combat", Qty = 2 });
                 _bag.Add(new Item { Id = "inn_whiskey", Name = "Whiskey", Desc = "Inn item. Reduces stress.", Kind = "inn" });
+                // The two things the pretend Inn (tests/Bridge/ScriptedInn.cs) also lists, so the bag can lead to their rooms:
+                // "4:lute" has the Inn's own key; the crate has another slot than the Inn says, so it is found by name.
+                _bag.Add(new Item { Id = "lute", Name = "Lute Song", Desc = "Both heroes: +2 affinity.", Kind = "inn" });
+                _bag.Add(new Item { Id = "crate", Name = "Iron Crate", Desc = "+2 cargo slots.", Kind = "stagecoach" });
             }
 
             private Unit Hero(uint id, string dataId, string name, string cls, string path, int rank, int hp)

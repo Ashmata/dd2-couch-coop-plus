@@ -8,9 +8,10 @@
   const TV_CORNERS = ['br', 'bl', 'tl', 'tr'];   // the corner button goes round them in this order
   const tv = (() => {
     // corner: where the small box sits (tl, tr, bl, br), dragged there or moved with its corner button, remembered.
+    // stats: the readout for bug reports. Off on every visit, never remembered (it stayed on for good after one press).
     const d = { vol: 1, muted: false, corner: 'br', stats: false };
     try {
-      const s = JSON.parse(store(K_TV) || '{}'); if (typeof s.vol === 'number') d.vol = Math.max(0, Math.min(1, s.vol)); d.muted = s.muted === true; d.stats = s.stats === true;
+      const s = JSON.parse(store(K_TV) || '{}'); if (typeof s.vol === 'number') d.vol = Math.max(0, Math.min(1, s.vol)); d.muted = s.muted === true;
       d.corner = TV_CORNERS.includes(s.corner) ? s.corner : s.left === true ? 'bl' : 'br';   // older pages kept only left/right
     } catch (e) {}
     return Object.assign(d, { share: { on: false, audio: false, app: false, watching: 0 }, want: WATCH, held: false, asked: false, endTimer: 0, big: false, w: 0, pc: null, say: '', bad: false,
@@ -22,7 +23,7 @@
   const tvAgain = btn({ class: 'primary tap', id: 'tvAgain', hidden: true, click: () => { tv.held = false; tvAsk(); tvApply(); } }, 'Watch again');
   const tvTap = btn({ class: 'primary tap', id: 'tvTap', hidden: true, click: () => tvSound() }, 'Tap for sound');
   const tvMute = btn({ id: 'tvMute', class: 'tvwide', 'aria-pressed': 'false', click: () => { tv.muted = !tv.muted; tvApply(); tvKeep(); if (!tv.muted) tvSound(); } }, 'Mute');
-  const tvVol = h('input', { type: 'range', id: 'tvVol', class: 'tvwide', min: 0, max: 100, step: 5, 'aria-label': 'Volume' });
+  const tvVol = h('input', { type: 'range', id: 'tvVol', class: 'tvwide', min: 0, max: 100, step: 5, 'aria-label': 'Volume', title: 'Volume' });
   tvVol.addEventListener('input', () => { tv.vol = (+tvVol.value || 0) / 100; if (tv.vol > 0) tv.muted = false; tvApply(); tvKeep(); });
   const tvSize = btn({ id: 'tvSize', click: () => { tv.big = !tv.big; tvDraw(); } }, 'Bigger');
   const tvSide = btn({ id: 'tvSide', 'aria-label': 'Move to the next corner', click: () => { tv.corner = TV_CORNERS[(TV_CORNERS.indexOf(tv.corner) + 1) % 4]; tvKeep(); tvDraw(); } }, '⤡');
@@ -32,7 +33,7 @@
     !!(tvVideo.webkitSupportsPresentationMode && tvVideo.webkitSupportsPresentationMode('picture-in-picture'));
   const tvPip = tvPipOk ? btn({ id: 'tvPip', class: 'tvwide', click: () => tvPictureInPicture() }, 'Pop out') : null;
   const tvStopBtn = btn({ id: 'tvStop', click: () => tvStop() }, 'Stop');
-  // Watch page only: a small line with what really arrives (resolution, frame rate, bitrate), on and off, remembered.
+  // Watch page only: a small line with what really arrives (resolution, frame rate, bitrate), on and off, off on every visit.
   // The readout is plain lines (what arrives, loss/jitter/delay, the browser), refreshed every 10 s with "updated N s ago",
   // and a Copy button puts the same text on the clipboard for a bug report. Nothing in it names an address or a key.
   const tvStatsText = h('span', { id: 'tvStatsText' });
@@ -42,15 +43,38 @@
   const tvStatsBtn = WATCH ? btn({ id: 'tvStatsBtn', 'aria-pressed': tv.stats ? 'true' : 'false', click: () => {
     tv.stats = !tv.stats; tvKeep(); tvStatsBtn.setAttribute('aria-pressed', tv.stats ? 'true' : 'false'); tvStatsLine.hidden = !tv.stats; tvStatsStart(); } }, 'Stats') : null;
   tvStatsLine.hidden = !tv.stats;
-  const tvBox = h('div', { class: 'tvbox', id: 'tvbox' }, h('div', { class: 'pic' }, tvVideo, tvTap, tvAgain, tvSay),
-    h('div', { class: 'ctl' }, WATCH ? null : tvSize, WATCH ? null : tvSide, tvFull, tvPip, tvMute, tvVol, tvStatsBtn, WATCH ? null : tvStopBtn), WATCH ? tvStatsLine : null);
+  // The buttons. Under the small box they are a plain row. On the watch page and in the big view they lie over the
+  // bottom edge of the picture and fade out when nothing is touched (tvWake below), as in any video player.
+  const tvCtl = h('div', { class: 'ctl' }, WATCH ? null : tvSize, WATCH ? null : tvSide, tvFull, tvPip, tvMute, tvVol, tvStatsBtn, WATCH ? null : tvStopBtn);
+  const tvPic = h('div', { class: 'pic' }, tvVideo, tvTap, tvAgain, tvSay, WATCH ? tvCtl : null);
+  const tvBox = h('div', { class: 'tvbox', id: 'tvbox' }, tvPic, WATCH ? null : tvCtl, WATCH ? tvStatsLine : null);
   if (WATCH) [tvFull, tvPip, tvMute, tvVol].forEach(x => x && x.classList.remove('tvwide'));   // the watch page has the room
   const tvLayer = $('tv');
   if (!WATCH) tvLayer.appendChild(tvBox);
-  const tvKeep = () => store(K_TV, JSON.stringify({ vol: tv.vol, muted: tv.muted, corner: tv.corner, stats: tv.stats }));
+  const tvKeep = () => store(K_TV, JSON.stringify({ vol: tv.vol, muted: tv.muted, corner: tv.corner }));
+  // The buttons over the picture: shown by a mouse move, a touch or a key, gone 3 s after the last one ("idle" on the
+  // box; the style sheet only hides them where they lie over the picture). They stay while there is no picture yet,
+  // while the mouse rests on them, and while a key has the focus on one. On a touch screen a tap on the picture shows
+  // them and a second tap puts them away at once.
+  const TV_IDLE_MS = 3000;
+  let tvIdleTimer = 0, tvOver = false, tvWasIdle = false;
+  // Asked of the video itself, not of tv.playing: a play() that the browser cuts short (a new picture replaces the old
+  // one mid-start) never reports back, and the buttons would then stay for good.
+  const tvShows = () => !!tvVideo.srcObject && !tvVideo.paused && tvVideo.readyState >= 2;
+  function tvWake() {
+    tvBox.classList.remove('idle');
+    clearTimeout(tvIdleTimer);
+    tvIdleTimer = setTimeout(() => { if (tvOver || !tvShows()) tvWake(); else tvBox.classList.add('idle'); }, TV_IDLE_MS);
+  }
+  tvVideo.addEventListener('playing', tvWake);     // the picture arrived: the three seconds count from here
+  tvBox.addEventListener('pointerdown', () => { tvWasIdle = tvBox.classList.contains('idle'); }, true);
+  ['pointermove', 'pointerdown', 'keydown', 'focusin'].forEach(ev => tvBox.addEventListener(ev, tvWake, { passive: true }));
+  tvCtl.addEventListener('pointerenter', e => { tvOver = e.pointerType === 'mouse'; });
+  tvCtl.addEventListener('pointerleave', () => { tvOver = false; });
+  tvVideo.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse' && !tvWasIdle && tvShows()) { clearTimeout(tvIdleTimer); tvBox.classList.add('idle'); } });
   // The small box can be dragged by its picture to any corner: it snaps to the nearest one when let go.
   if (!WATCH) {
-    const pic = tvBox.querySelector('.pic');
+    const pic = tvPic;
     let drag = null;
     pic.addEventListener('pointerdown', e => {
       if (tv.big || e.button > 0 || (e.target.closest && e.target.closest('button'))) return;
@@ -163,6 +187,7 @@
       tvSide.hidden = tv.big;
       if (tv.want && tv.big) rotateHint('tv');
     }
+    tvWake();
     tvApply();
     foot();
   }
@@ -393,7 +418,6 @@
     tvStatsAge.textContent = !tv.stats || !tvStatsAt ? '' : 'updated ' + Math.max(0, Math.round((Date.now() - tvStatsAt) / 1000)) + ' s ago ';
   }
   setInterval(() => { if (tv.stats && tvStatsAt) tvStatsAgeDraw(); }, 1000);
-  if (WATCH && tv.stats) tvStatsStart();     // remembered from last time
   // Plain text for a bug report: the readout and the age, no addresses or keys (none of them is in it).
   async function tvStatsCopyNow() {
     const text = 'DD2 Couch Co-op+ watch stats\n' + (tvStatsPlain || tvStatsText.textContent.trim() || 'no readout yet') + (tvStatsAt ? '\n(updated ' + Math.max(0, Math.round((Date.now() - tvStatsAt) / 1000)) + ' s ago)' : '');

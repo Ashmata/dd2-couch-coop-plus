@@ -186,6 +186,20 @@
   .tvbox .ctl input[type=range] { flex: 1; min-width: 70px; min-height: 44px; accent-color: var(--gold); }
   #tv:not(.big) .ctl .tvwide { display: none; }
   #tv:fullscreen .tvbox, .tvbox:fullscreen { width: 100%; height: 100%; } .tvbox:fullscreen .pic { flex: 1; aspect-ratio: auto; }
+  /* Watch page and the big view: the buttons lie over the bottom edge of the picture and fade out 3 s after the last
+     touch, mouse move or key (class "idle", set by tvWake), so the picture has the whole box. The small box keeps its
+     plain row under the picture. The volume is a short slider: stretched across the bar it read as a timeline. */
+  .watchpage .tvbox .ctl, #tv.big .ctl { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; padding: 26px 8px calc(8px + env(safe-area-inset-bottom)); background: linear-gradient(#0000, #000d 60%); transition: opacity .25s; }
+  .watchpage .tvbox .ctl input[type=range], #tv.big .ctl input[type=range] { flex: 0 1 112px; }
+  .watchpage .tvbox .ctl button, #tv.big .ctl button { padding: 0 8px; }
+  /* An upright phone: one row of buttons. The slider is left out there (the phone's own volume keys do it; Mute stays). */
+  @media (max-width: 480px) { .watchpage .tvbox .ctl input[type=range], #tv.big .ctl input[type=range] { display: none; } }
+  .watchpage .tvbox .ctl #tvStatsBtn, #tv.big .ctl #tvStop { margin-left: auto; }
+  .watchpage .tvbox .ctl #tvStatsBtn { background: none; border-color: #0000; color: var(--dim); box-shadow: none; } .watchpage .tvbox .ctl #tvStatsBtn[aria-pressed="true"] { color: var(--gold); border-color: var(--iron); }
+  .watchpage .tvbox.idle .ctl, #tv.big .tvbox.idle .ctl { opacity: 0; pointer-events: none; }
+  .watchpage .tvbox.idle .ctl:has(:focus-visible), #tv.big .tvbox.idle .ctl:has(:focus-visible) { opacity: 1; pointer-events: auto; }
+  .tvbox.idle:fullscreen, #tv:fullscreen .tvbox.idle { cursor: none; }
+  .watchpage .tvbox .say, #tv.big .say { bottom: auto; top: 0; }   /* messages at the top edge: the bottom one belongs to the buttons */
   .tvbox .stats { margin: 0; padding: 4px 10px 6px; background: #120d0a; color: var(--dim); font: .78rem/1.3 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
   .tvbox .stats[hidden] { display: none; }
   .tvbox .stats #tvStatsText { display: block; white-space: pre-line; }

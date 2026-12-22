@@ -27,6 +27,13 @@ namespace Dd2CouchCoopPlus.Plugin.Icons
         public const float RetrySeconds = 5f;
         /// <summary>A sprite that could not be FOUND (nothing on screen yet) is looked for again at this slower pace.</summary>
         public const float SlowRetrySeconds = 30f;
+        /// <summary>
+        /// While the game is loading a picture WE asked for (a load takes a few frames), look again this soon, for at most
+        /// <see cref="LoadWaitSeconds"/>. Before 1.0.3 this case waited <see cref="RetrySeconds"/> like a real failure, so every
+        /// new item (spoils after a fight, a shop's shelf) showed its letter on the phones for five seconds or more.
+        /// </summary>
+        public const float LoadRetrySeconds = 0.15f;
+        public const float LoadWaitSeconds = 8f;
 
         /// <summary>Set by the bridge every frame: true while an order is on its way through the game. No icon work then.</summary>
         public static volatile bool OrderBusy;
@@ -102,6 +109,7 @@ namespace Dd2CouchCoopPlus.Plugin.Icons
             public float NextTry;
             public bool Failed;   // gave up for good
             public bool FailureLogged;
+            public float LoadSince = -1f;   // when we first saw "the game is loading it"; -1 = never
         }
 
         private readonly IconStore _store;
@@ -338,6 +346,12 @@ namespace Dd2CouchCoopPlus.Plugin.Icons
             }
             if (sprite == null)
             {
+                // The game is loading the picture we asked for: not a failure. Look again in a moment, without using up a try.
+                if (report == null && tried.Count > 0 && tried[tried.Count - 1].EndsWith(GameIconSources.LoadingNote, StringComparison.Ordinal))
+                {
+                    if (st.LoadSince < 0f) st.LoadSince = now;
+                    if (now - st.LoadSince < LoadWaitSeconds) { st.NextTry = now + LoadRetrySeconds; return; }
+                }
                 st.Attempts++;
                 st.NextTry = now + (st.Attempts < MaxConversionAttempts ? RetrySeconds : SlowRetrySeconds);
                 if (report != null) report.Add("    RESULT: no sprite found by any route");

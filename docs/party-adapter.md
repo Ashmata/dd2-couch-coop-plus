@@ -112,9 +112,11 @@ No item effect is applied by this code. Stat changes come from the game's own in
 `TryReadParty` hands every item id it saw (bag, equipped, currencies) to `IconHarvester.RequestItems`. The existing harvester looks for them under the same budget as other icons (2 lookups per frame, none while an order is in flight), key `item/<id>`:
 
 1. `ui:item-slot`: an item slot on screen showing that item, then the game's own `InventoryItemBhv.ItemImage`.
-2. `data:loaded-prefab`: `InventoryUiUtils.IsItemIconLoaded(def)` then `GetItemIconPrefab(def)`, then the largest picture inside. Never starts a load.
+2. `data:loaded-prefab`: `InventoryUiUtils.IsItemIconLoaded(def)` then `GetItemIconPrefab(def)`, then the largest picture inside. If the game has not loaded the picture, the mod asks the game's own loader for it (`GameIconSources.LoadIcon`, one load per item) and answers "its icon prefab is being loaded".
 
-Item art is a prefab, not a single sprite, so pictures appear only for items the game has already shown (open the bag once). Existing skill and portrait behaviour is unchanged. `IconHarvester.ReportItemsNow` (used by F4) logs every route for every item.
+**While a load we started is running, the harvester looks again every 0.15 s** (`LoadRetrySeconds`, for at most 8 s, `LoadWaitSeconds`; after that the usual 5 s and 30 s pace). Fixed 2026-12-21, version 1.0.3. Ashmata's report: "at the victory screen icons still load slowly and are left with just a letter". Cause, read from the game's log of that session: every new item's first look answered "its icon prefab is being loaded", which the harvester counted as a failure and waited the full 5 s (`RetrySeconds`) before looking again, although the load takes a few frames. So the spoils after every fight, and a shop's whole shelf, showed letters for five seconds or more. The log line `FAILED item/…` is no longer written for this case. Not yet measured in the game: how long a picture now takes to reach a phone.
+
+Item art is a prefab, not a single sprite, so a picture is there at once only for items the game has already shown; others arrive a moment later. Existing skill and portrait behaviour is unchanged. `IconHarvester.ReportItemsNow` (used by F4) logs every route for every item.
 
 ## Reflection
 

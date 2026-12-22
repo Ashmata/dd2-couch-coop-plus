@@ -7,7 +7,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DL="$(cd "$1" && pwd)"
-VERSION=1.0.2
+VERSION=1.0.3
 BEP=6c57a714a892efb4e9e1fef63d608a3391f30ec984031c465404e4ee381a0755
 echo "$BEP  $DL/bep.zip" | sha256sum -c -
 
