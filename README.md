@@ -62,7 +62,7 @@ When the main menu first appears after the game starts, the mod's panel opens on
 <a href="img/panel-online-share-controls.webp"><img src="img/panel-online-share-controls.webp" width="270" alt="The Online guide, step 2 while sharing: Restart, Stop, the quality, and one line per watcher"></a>
 </p>
 
-<sub>F8 panel pictures from the panel preview tool: stand-in font (the game draws it in its own fonts), made-up players and links, QR codes blurred. Some were made before the PIN was removed and still show one: there is no PIN any more.</sub>
+<sub>F8 panel pictures from the panel preview tool: stand-in font (the game draws it in its own fonts), made-up players and links, QR codes blurred.</sub>
 
 **Local (Couch Co-op): everyone watches the Shared Screen.**
 
@@ -129,7 +129,7 @@ Guests install nothing, need no account and do not need to own the game.
 <a href="img/lan-blocked.webp"><img src="img/lan-blocked.webp" width="300" alt="The phone saying Can't reach the game: Chrome blocked the local network, with what to do"></a>
 </p>
 
-<sub>The watch pictures show the checks' moving test picture, not the game. The PIN the watch page mentions there is gone.</sub>
+<sub>The watch pictures show the checks' moving test picture, not the game.</sub>
 
 ## Updates
 
