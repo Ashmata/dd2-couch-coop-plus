@@ -16,7 +16,7 @@ Couch co-op for **Darkest Dungeon II**, Local or Online. One person runs the gam
 **Host:** Windows, plus a phone or tablet. **Guests:** any phone or computer with a browser. **Players:** up to 4 (the host plus 3 guests).
 Hosting from Linux or Steam Deck is not supported yet.
 
-Free, under the MIT licence. The code was written with AI tools (Claude), and the logo and banner art with an AI image tool, all directed and play-tested by Ashmata.
+Free, under the MIT licence. AI-assisted, with a human in the loop: see [How we use AI](#how-we-use-ai).
 
 > **Version 1.0.5.** Back up your saves first. We play it with two to four players ourselves, but few other groups have tried it yet. Only the campaign (Confessions mode) of the base game has been tested: Kingdoms mode is not supported yet, and no DLC has been tested. The mod's own screens are in English only, and it has only been tested with the game set to English.
 
@@ -215,9 +215,24 @@ The build workflow needs a private repository with reference files made from the
 
 Pull requests are welcome. For anything large, please open an issue first.
 
+## How we use AI
+
+DD2 Couch Co-op+ is AI-assisted, with a human in the loop. The code was written with AI tools (Claude), and the logo and banner art with an AI image tool. We say so plainly, because you should know what you are installing.
+
+What we do not hand over is the judgement:
+
+- **People choose how it is built.** Before we build something, we look at the different ways it could be done and pick one for a reason.
+- **A person reads the code and understands what it does.** Nothing here is a black box to us.
+- **The rules came from play.** How a vote is settled and who waits for whom: we played it with friends and argued about it.
+- **Nothing ships on the AI's word.** More than 2,000 automated checks must pass before a release, and we play it ourselves with two to four players.
+- **We write down what is untested.** It is said at the top of this page and under [known limits](https://dd2cc.ashmatonia.com/download.html#limits) on the website, not left for you to find.
+- **The code is open.** Read it, build it yourself, and tell us where it is wrong.
+
+We would like to work with a graphic artist to replace the AI art. If you are interested, write to contactus@ashmatonia.com.
+
 ## Credits and licence
 
-Made by Ashmatonia Studios, owned and operated by Ashmata. The code is free under the MIT licence; the names and logos of DD2 Couch Co-op+ and Ashmatonia Studios are not part of that licence. The code was written with AI tools (Claude), and the logo and banner art with an AI image tool, all directed and play-tested by Ashmata. We would like to work with a graphic artist to replace the AI art. If you are interested, write to contactus@ashmatonia.com.
+Made by Ashmatonia Studios, owned and operated by Ashmata. The code is free under the MIT licence; the names and logos of DD2 Couch Co-op+ and Ashmatonia Studios are not part of that licence. How the mod is made: [How we use AI](#how-we-use-ai).
 Code: [MIT](LICENSE). Other people's work: [third-party notices](THIRD-PARTY-NOTICES.md).
 
 DD2 Couch Co-op+ is not an official Red Hook Studios product or product modification, and Red Hook Studios Inc. is not responsible in any way for changes or damages that may result from using the mod. Furthermore, “Darkest Dungeon” and the Darkest Dungeon logo are trademarks of Red Hook Studios Inc. All content in the game is Copyright Red Hook Studios Inc. All rights reserved.

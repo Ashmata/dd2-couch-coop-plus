@@ -334,11 +334,13 @@ The mod is free and stays free. If you'd like to say thanks: https://ko-fi.com/a
 
 CREDITS
 -------
-Made by Ashmatonia Studios, owned and operated by Ashmata. The code was
-written with AI tools (Claude), and the logo and banner art with an AI
-image tool, all directed and play-tested by Ashmata. We would like to work
-with a graphic artist to replace the AI art. If you are interested, write
-to contactus@ashmatonia.com.
+Made by Ashmatonia Studios, owned and operated by Ashmata.
+AI-assisted, with a human in the loop: the code was written with AI tools
+(Claude) and the logo and banner art with an AI image tool. People choose
+how it is built, read the code and understand what it does, play-test it
+and decide what ships. More: https://dd2cc.ashmatonia.com
+We would like to work with a graphic artist to replace the AI art. If you
+are interested, write to contactus@ashmatonia.com.
 Free (MIT licence).
 Includes BepInEx. See the "licences" folder.
 
