@@ -66,6 +66,23 @@ namespace Dd2CouchCoopPlus.Plugin.Web
             while (i < s.Length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r')) i++;
         }
 
+        /// <summary>
+        /// The text with every half surrogate pair (half an emoji) replaced by the replacement mark. Such a half cannot be
+        /// written as UTF-8, so one of them would stop every message that carries it.
+        /// </summary>
+        public static string Whole(string s)
+        {
+            StringBuilder fixedUp = null;
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (!char.IsSurrogate(s[i])) continue;
+                if (char.IsHighSurrogate(s[i]) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1])) { i++; continue; }
+                if (fixedUp == null) fixedUp = new StringBuilder(s);
+                fixedUp[i] = '\uFFFD';
+            }
+            return fixedUp == null ? s : fixedUp.ToString();
+        }
+
         private static string Str(string s, ref int i)
         {
             if (i >= s.Length || s[i] != '"') return null;
@@ -74,7 +91,7 @@ namespace Dd2CouchCoopPlus.Plugin.Web
             while (i < s.Length)
             {
                 char c = s[i++];
-                if (c == '"') return sb.ToString();
+                if (c == '"') return Whole(sb.ToString());
                 if (c < 0x20) return null;
                 if (c != '\\') { sb.Append(c); continue; }
                 if (i >= s.Length) return null;
@@ -109,7 +126,7 @@ namespace Dd2CouchCoopPlus.Plugin.Web
             sb.Append('"');
             if (s != null)
             {
-                foreach (char c in s)
+                foreach (char c in Whole(s)) // the second lock: whatever cut the text, the message still goes out
                 {
                     switch (c)
                     {

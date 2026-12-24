@@ -1652,7 +1652,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal("roll", d.GetProperty("state").GetString());
             Assert.Equal(new[] { 3 }, Ints(d, "held"));
             Assert.False(d.TryGetProperty("dice", out _));
-            Assert.Equal("Which road? The picks differ. Anyone can press Roll. Dana is away: press Roll for them.", r.Hub.DecisionNotice());
+            Assert.Equal("Which road? It's a tie. Anyone can press Roll. Dana is away: press Roll for them.", r.Hub.DecisionNotice());
             Assert.Equal("Roll the dice", r.Hub.RollingDice().HostPress);
 
             r.Hub.RollDice(2, d.GetProperty("id").GetString());                  // Quinn presses on the phone
@@ -1663,7 +1663,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal(new[] { "1:3", "2:17" }, Rolled(d));                    // Dana's number is not sent
             Assert.Equal(new[] { 3 }, Ints(d, "held"));
             Assert.Equal("Roll for Dana", r.Hub.RollingDice().HostPress);
-            Assert.Equal("Which road? The picks differ. Dana is away: press Roll for them.", r.Hub.DecisionNotice());
+            Assert.Equal("Which road? It's a tie. Dana is away: press Roll for them.", r.Hub.DecisionNotice());
             Assert.Equal("The dice wait for Dana, who is away. Press Roll for Dana on the Shared Screen.", r.Hub.Panel.Status);
             r.Hub.RollDice(2, null);                                             // a guest cannot throw it
             for (int i = 0; i < 600; i++) { Ping(r, Guest); r.Step(1000); }      // nor ten minutes
@@ -1749,7 +1749,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Empty(Ints(d, "held"));                                       // her die is hers again
             Assert.Equal(new[] { "1:3", "2:17" }, Rolled(d));
             Assert.Equal("Roll the dice", r.Hub.RollingDice().HostPress);        // no longer "Roll for Dana": she is here
-            Assert.Equal("Which road? The picks differ. Waiting for Dana to roll.", r.Hub.DecisionNotice());
+            Assert.Equal("Which road? It's a tie. Waiting for Dana to roll.", r.Hub.DecisionNotice());
             r.Hub.RollDice(3, null);
             r.Step(0);
             Assert.Equal("resolved", r.View(8).GetProperty("decision").GetProperty("state").GetString());
@@ -1778,17 +1778,69 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             for (int i = 0; i < 40; i++) { Ping(r, Guest); r.Step(200); }
             Assert.Equal(new[] { "fork 2" }, r.Journey.Calls);                   // 6 against 11: Quinn's road
 
-            var agreed = Make(FakeJourney.AtFork());                             // the others agree: no dice left to roll
-            AddDana(agreed);
-            agreed.Dice.Rolls.Enqueue(3); agreed.Dice.Rolls.Enqueue(17); agreed.Dice.Rolls.Enqueue(9);
-            Vote(agreed, Guest, "0");
-            Vote(agreed, 7, "1");
-            Click(agreed, "Fork", "0");
-            agreed.Hub.KickSeat(3, forget: true);
-            agreed.Step(0);
-            Assert.Equal("agreed", D(agreed).GetProperty("result").GetProperty("how").GetString());
-            Assert.Equal(new[] { "fork 0" }, agreed.Journey.Calls);
-            Assert.Null(agreed.Hub.RollingDice());
+            var four = Make(FakeJourney.AtFork());                               // two against two, then 2 to 1: no dice left to roll
+            AddDana(four);
+            four.Connect(8, "", "Bo");
+            four.Hub.ApprovePending(four.S.PendingJoins()[0].PendingId);
+            four.Step(300);
+            foreach (int v in new[] { 3, 17, 9, 4 }) four.Dice.Rolls.Enqueue(v);
+            Vote(four, Guest, "0");
+            Vote(four, 7, "1");
+            Vote(four, 8, "1");
+            Click(four, "Fork", "0");
+            Assert.Equal("roll", State(four));
+            four.Hub.KickSeat(3, forget: true);
+            four.Step(0);
+            Assert.Equal("majority", D(four).GetProperty("result").GetProperty("how").GetString());
+            Assert.Equal(new[] { "fork 0" }, four.Journey.Calls);
+            Assert.Null(four.Hub.RollingDice());
+            Assert.True(four.HasNotice(Guest, "Dana" + DecisionDirector.DecidedWithout));
+        }
+
+        // Ashmata, 2026-12-23: the most votes win, the dice only settle a tie.
+        [Fact]
+        public void Two_against_one_takes_the_road_at_once_and_no_dice_come_out()
+        {
+            var r = Make(FakeJourney.AtFork());
+            AddDana(r);
+            Vote(r, Guest, "2");
+            Vote(r, 7, "2");
+            Assert.Equal("open", State(r));                                      // the host is still waited for
+            Assert.True(Click(r, "Fork", "0"));
+            Assert.Equal("majority", D(r).GetProperty("result").GetProperty("how").GetString());
+            Assert.Null(r.Hub.RollingDice());
+            Assert.Equal(new[] { "fork 2" }, r.Journey.Calls);
+        }
+
+        [Fact]
+        public void Two_players_cannot_abandon_the_run_over_a_third()
+        {
+            JourneySnapshot abandon = FakeJourney.WithDialog(FakeJourney.Road());
+            abandon.Dialog.Type = "AbandonRun";
+            var r = Make(abandon);
+            AddDana(r);
+            Vote(r, Guest, "yes");
+            Vote(r, 7, "no");
+            Click(r, "DialogYes", "confirm", "AbandonRun");
+            Assert.Equal("split", D(r).GetProperty("result").GetProperty("how").GetString());
+            Assert.Equal(new[] { "dialog no" }, r.Journey.Calls);
+            Assert.False(r.HasNotice(Guest, "Most votes: Yes (2 of 3)"));
+        }
+
+        [Fact]
+        public void The_region_most_players_want_wins_without_dice()
+        {
+            var r = AtInnWithRegions();
+            AddDana(r);
+            Propose(r, Guest, "where:1");
+            Propose(r, 7, "where:1");
+            Click(r, "Region", "0");
+            Propose(r, Guest, "rest");
+            Propose(r, 7, "rest");
+            Click(r, "LeaveInn", null);
+            r.Hub.Pump();
+            Assert.Null(r.Hub.RollingDice());
+            Assert.Contains("region 1", r.Journey.Calls);
         }
 
         [Fact]
@@ -2132,6 +2184,28 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal("Which road? The coach takes the left road.", r.Hub.Panel.Banner);
             r.Step(1000); r.Step(1000); r.Step(1100);
             Assert.Null(r.Hub.Panel.Banner);
+        }
+
+        [Fact]
+        public void Outside_a_fight_the_corner_stays_clear_unless_the_host_has_no_phone_or_must_act()
+        {
+            var r = Make(FakeJourney.AtFork());
+            Assert.NotNull(r.Hub.Panel.Banner);
+            Assert.True(r.Hub.HostOnPhone);
+            Assert.Null(r.Hub.Panel.Corner);                       // the vote is on the host's phone
+            r.Hub.NetClosed(Rig.GuestConn);
+            r.Step();
+            Assert.Equal("The vote waits for Quinn, who is away. Press F8 to play for them or remove them.", r.Hub.Panel.Corner);
+        }
+
+        [Fact]
+        public void A_host_without_a_phone_still_reads_the_vote_on_the_Shared_Screen()
+        {
+            var r = Make(FakeJourney.AtFork());
+            r.Hub.NetClosed(Rig.HostConn);
+            r.Step();
+            Assert.StartsWith("Which road?", r.Hub.Panel.Corner);
+            Assert.Equal(r.Hub.Panel.Banner, r.Hub.Panel.Corner);
         }
 
         [Fact]

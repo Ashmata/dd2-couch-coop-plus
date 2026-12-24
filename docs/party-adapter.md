@@ -1,5 +1,7 @@
 # Party adapter: character sheets and the shared bag (game side)
 
+> Since 1.0.4 the experiment components (`*Probe.cs`, their hotkeys and `CombatFeed.cs`) are gone from the mod. Their calls went straight to the `Game…Api` classes; what had to keep running (guards, travel events, coach hold, start-up check in the log) is in `src/Plugin/Adapter/GameHooks.cs`. Where this page names a probe, read the API class.
+
 Code: `src/Plugin/Adapter/Party/` (`GamePartyApi.cs`, `PartySnapshot.cs`, `PartyProbe.cs`, `PartyInput.cs`). All game types for this slice stay in `GamePartyApi.cs`; item pictures are in `src/Plugin/Icons/`.
 
 **State on 2026-12-06:** written and compiled against the real game files (build 24911282), 0 errors. Every game call is a direct, compile-checked call, so names and parameter types are confirmed; **behaviour has not run inside the game yet.** `docs/experiments/s15-party-and-bag.md` is the one play session that settles it.

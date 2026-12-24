@@ -204,7 +204,7 @@ func (h *hub) ticker() {
 				sweep = now
 				h.store.sweep(now, h.cfg.RoomAge, h.cfg.RoomIdle)
 				if n := h.limited.Swap(0); n > 0 {
-					h.log.Info("calls turned away (rate limit) in the last minute", "count", n)
+					h.log.Info("calls turned away (limits) in the last minute", "count", n)
 				}
 			}
 		}
@@ -254,7 +254,7 @@ func (h *hub) hostConflict(name string, n uint64) bool {
 
 // attachHost registers a host line and reads from it until it ends.
 func (h *hub) attachHost(ws *websocket.Conn, name, page, kid string, n uint64) {
-	c := newConn(ws)
+	c := newConn(ws, hostQueue)
 	h.mu.Lock()
 	rm := h.rooms[name]
 	if h.closing || (rm != nil && rm.n > n) {
@@ -502,7 +502,7 @@ func (h *hub) randomID(rm *room) (uint32, string) {
 
 // attachGuest registers a guest line and reads from it until it ends. addr is only passed on to the host.
 func (h *hub) attachGuest(ws *websocket.Conn, name, kid, code string, byCode bool, addr string) {
-	c := newConn(ws)
+	c := newConn(ws, queueLen)
 	c.guest = true
 	h.mu.Lock()
 	v := h.admitCheck(name, kid, code, byCode, time.Now())

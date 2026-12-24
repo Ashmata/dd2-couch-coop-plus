@@ -50,10 +50,10 @@ namespace Dd2CouchCoopPlus.Core.Tests
         {
             var t = new Table();
             t.Join("Dana");
-            int id = t.S.OpenVote("Fork", Table.Roads());
+            int id = t.S.OpenVote("Fork", new[] { new VoteOption("left", "Left"), new VoteOption("right", "Right"), new VoteOption("on", "Straight on") });
             t.Random.Script(4, 9, 15);
             t.Pick(1, "left"); t.Pick(2, "right");
-            var first = t.Pick(3, "right").Instruction;
+            var first = t.Pick(3, "on").Instruction;
             Assert.Equal(3, first.Party.WinningSeat);
             Assert.Null(t.S.RerollWithout(4));                      // no such pick
             t.S.FreeSeat(1, 3);
@@ -65,14 +65,16 @@ namespace Dd2CouchCoopPlus.Core.Tests
             Assert.Equal("left", again.Party.OptionId);
             Assert.Equal(new[] { 1, 2 }, t.S.GetViewFor(1).Party.Result.Picks.Select(x => x.Seat).ToArray());
 
-            var one = new Table();
-            one.Join("Dana");
-            one.S.OpenVote("Fork", Table.Roads());
-            one.Random.Script(4, 9, 15);
-            one.Pick(1, "left"); one.Pick(2, "left"); one.Pick(3, "right");
-            one.S.FreeSeat(1, 3);
-            Assert.Equal(PartyOutcome.Unanimous, one.S.RerollWithout(3).Party.Outcome);
-            Assert.Null(one.S.RerollWithout(3));                    // settled without dice now
+            var four = new Table();                                 // two against two, and one of them is removed: now it is 2 to 1
+            four.Join("Dana"); four.Join("Bo");
+            four.S.OpenVote("Fork", Table.Roads());
+            four.Random.Script(4, 9, 15, 2);
+            four.Pick(1, "left"); four.Pick(2, "left"); four.Pick(3, "right"); four.Pick(4, "right");
+            four.S.FreeSeat(1, 4);
+            var most = four.S.RerollWithout(4).Party;
+            Assert.Equal(PartyOutcome.Majority, most.Outcome);
+            Assert.Equal("left", most.OptionId);
+            Assert.Null(four.S.RerollWithout(3));                   // settled without dice now
         }
 
         [Fact]
@@ -133,19 +135,57 @@ namespace Dd2CouchCoopPlus.Core.Tests
             Assert.Equal(5, t.Random.RollCount);
         }
 
+        // Ashmata, 2026-12-23: the most votes win; the dice only settle a tie. In the game a 2 to 1 vote had gone to the
+        // dice and the one player won it with a 20.
         [Fact]
-        public void Two_seats_on_the_same_option_still_roll_one_die_each()
+        public void Two_against_one_is_settled_without_dice()
         {
             var t = new Table();
             t.Join("Dana");
             t.S.OpenVote("Fork", Table.Roads());
-            t.Random.Script(2, 3, 19);
             t.Pick(1, "left");
-            t.Pick(2, "left");
+            Assert.Null(t.Pick(2, "left").Instruction);             // two agree, but Dana is still waited for
             var p = t.Pick(3, "right").Instruction.Party;
-            Assert.Equal(3, p.Rounds[0].Rolls.Count);
-            Assert.Equal(3, p.WinningSeat);
-            Assert.Equal("right", p.OptionId);
+            Assert.Equal(PartyOutcome.Majority, p.Outcome);
+            Assert.Equal("left", p.OptionId);
+            Assert.Equal(0, p.WinningSeat);
+            Assert.Empty(p.Rounds);
+            Assert.Equal(0, t.Random.RollCount);
+            Assert.Contains(t.S.GetViewFor(1).Notices, n => n.Text.StartsWith("Most votes: ") && n.Text.EndsWith("(2 of 3)"));
+        }
+
+        [Fact]
+        public void With_four_players_two_one_one_is_a_majority_and_two_two_goes_to_the_dice()
+        {
+            var roads = new[] { new VoteOption("a", "A"), new VoteOption("b", "B"), new VoteOption("c", "C") };
+            var t = new Table();
+            t.Join("Dana"); t.Join("Bo");
+            t.S.OpenVote("Fork", roads);
+            t.Pick(1, "a"); t.Pick(2, "b"); t.Pick(3, "c");
+            var most = t.Pick(4, "b").Instruction.Party;
+            Assert.Equal(PartyOutcome.Majority, most.Outcome);
+            Assert.Equal("b", most.OptionId);
+
+            t.S.OpenVote("Fork", roads);
+            t.Random.Script(2, 3, 19, 5);
+            t.Pick(1, "a"); t.Pick(2, "a"); t.Pick(3, "b");
+            var tie = t.Pick(4, "b").Instruction.Party;
+            Assert.Equal(PartyOutcome.Dice, tie.Outcome);
+            Assert.Equal(new[] { 1, 2, 3, 4 }, tie.Rounds[0].Rolls.Select(x => x.Seat));
+            Assert.Equal("b", tie.OptionId);
+        }
+
+        [Fact]
+        public void A_question_that_needs_everyone_has_no_majority_and_no_dice()
+        {
+            var t = new Table();
+            t.Join("Dana");
+            t.S.OpenVote("Abandon the run?", new[] { new VoteOption("yes", "Yes"), new VoteOption("no", "No") }, 0, "no");
+            t.Pick(1, "yes"); t.Pick(2, "yes");
+            var p = t.Pick(3, "no").Instruction.Party;
+            Assert.Equal(PartyOutcome.NotAgreed, p.Outcome);
+            Assert.Equal("no", p.OptionId);
+            Assert.Equal(0, t.Random.RollCount);
         }
 
         [Fact]

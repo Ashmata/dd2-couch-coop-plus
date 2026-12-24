@@ -33,9 +33,14 @@ namespace PanelPreview
             string icon = args.Length > 2 ? args[2] : null;
             _mark = icon != null && File.Exists(icon) ? FromFile(icon) : Texture2D.whiteTexture;
 
+            HostCodeByItself();
             // One picture per state of docs/host-panel-flow.md, each guide at each step. A null tab = the one the panel picks.
             JoinWay R = JoinWay.Room, A = JoinWay.Away;
-            Panel("connect-01-question", null, null, false, Nobody);
+            Panel("connect-00b-your-code", null, null, false, m => { Nobody(m); Host(m, HostQrState.Live, false); }, hostQr: true);
+            Panel("connect-01-question", null, null, false, m => { Nobody(m); m.HostOnPhone = true; });
+            Panel("connect-02-confirm", null, null, false, m => { Nobody(m); Host(m, HostQrState.Waiting, false); Claim(m); });
+            Panel("connect-03-confirm-and-friend", null, null, false, m => { Nobody(m); On(m); Waiting(m, true); Host(m, HostQrState.Waiting, false); Claim(m); });
+            Panel("connect-04-code-and-three-friends", null, null, false, m => { Nobody(m); On(m); Waiting(m, true); m.Hub.Pending.Add(new PanelPending { Id = 7, Name = "Dana" }); Host(m, HostQrState.Live, false); }, hostQr: true);
             Panel("room-01-scan-wifi", null, R, false, m => { Nobody(m); });
             Panel("room-02-scan-remote", null, R, false, m => { Nobody(m); On(m); });
             Panel("room-03-let-in", null, R, false, m => { Nobody(m); On(m); Waiting(m, false); });
@@ -46,6 +51,7 @@ namespace PanelPreview
             Panel("away-02-starting", null, A, false, m => { Nobody(m); m.Remote.State = RemotePanelState.Working; m.Remote.Lines.Add("Connecting to the relay…"); });
             Panel("away-03-failed", null, A, false, m => { Nobody(m); m.Remote.State = RemotePanelState.Failed; m.Remote.Alert = "play.ashmatonia.dev did not answer. Check the PC's internet connection."; });
             Panel("away-04-send-invite", PanelTab.Connect, A, false, m => { Nobody(m); On(m); m.Share = new ShareStatus { PageOpen = true, On = true }; });
+            Panel("away-04b-screen-qr", PanelTab.Connect, A, false, m => { Nobody(m); On(m); m.HostOnPhone = true; m.Share = new ShareStatus { PageOpen = true, On = true, Audio = true, AppAudio = true }; }, screenQr: true);
             Panel("away-05-wait-for-them", null, A, false, m => { Nobody(m); On(m); }, invited: true);
             Panel("away-06-let-in", null, A, false, m => { Nobody(m); On(m); Waiting(m, true); });
             Panel("away-07-share", PanelTab.Connect, A, false, m => { On(m); }, invited: true);
@@ -99,6 +105,11 @@ namespace PanelPreview
             Panel("update-08-settings-switch", PanelTab.Players, null, false, m => { Upd(m, UpdatePhase.Idle); m.Update.Version = null; }, scroll: 1600f);
             Highlights("highlight-01-heroes");
             Highlights("highlight-02-ctrl-legend", legend: true);
+            Highlights("bubbles-01-fight", bubbles: true);
+            Corner("corner-01-turn", true, m => m.Banner = "Quinn's turn: Vann");
+            Corner("corner-02-away", true, m => m.Banner = "Waiting for Alexandria the Great (away): press F8 to play for them");
+            Corner("corner-03-vote-join-ping", true, m => { m.Banner = "Retreat from this fight? You: not picked yet. Waiting for Quinn and Alexandria the Great."; m.Pending.Add(new PanelPending { Id = 4, Name = "Sam" }); }, "Quinn: Careful!");
+            Corner("corner-04-elsewhere", false, m => m.Banner = "Which road? You: Left road. Waiting for Quinn.", null, true);
             DiceScenes();
             foreach (string s in Problems) Console.WriteLine("DOES NOT FIT: " + s);
             return Problems.Count == 0 ? 0 : 1;
@@ -172,7 +183,8 @@ namespace PanelPreview
         private static void Claim(HostPanelModel m)
         {
             m.Hub.Pending.Add(new PanelPending { Id = 6, Name = "Ash" });
-            m.PendingDetails = new List<PendingDetail> { new PendingDetail { Id = 6, Name = "Ash", How = "home network", From = "192.168.1.60", HostClaim = true, Device = "Pixel 7" } };
+            if (m.PendingDetails == null) m.PendingDetails = new List<PendingDetail>();
+            m.PendingDetails.Add(new PendingDetail { Id = 6, Name = "Ash", How = "home network", From = "192.168.1.60", HostClaim = true, Device = "Pixel 7" });
         }
 
         private static void Nobody(HostPanelModel m)
@@ -234,7 +246,70 @@ namespace PanelPreview
                 Notes = Updater.PlainNotes("## What's new in 1.0.1\n\n- **Updates in F8**: the panel says when a new version is out, and can install it when you close the game.\n- Screen share now always picks the game window.\n\n[Full list](https://github.com/Ashmata/dd2-couch-coop-plus/releases)") };
         }
 
-        private static void Panel(string name, PanelTab? tab, JoinWay? way, bool more, Action<HostPanelModel> change, bool invited = false, float scroll = -1f, StepKind? open = null, bool hostQr = false, bool notes = false, bool advanced = false)
+        /// <summary>
+        /// The host's code comes up by itself when the panel first opens, once: not again every frame, not after it ran out,
+        /// not while a phone waits for the host's yes, not behind What's New, not once the host has a phone.
+        /// </summary>
+        private static void HostCodeByItself()
+        {
+            var theme = new PanelTheme(null);
+            if (!theme.EnsureBuilt()) throw new InvalidOperationException("theme");
+            PanelDrawer drawer = null;
+            int made = 0;
+            HostPanelModel m = null;
+            string pressed = "";
+            var actions = new HostPanelActions { HostQrStart = () => { made++; Host(m, HostQrState.Live, false); }, Accept = id => pressed += "in" + id, ClaimHost = id => pressed += "host" + id };
+            Action<int> frames = n =>
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    Time.frameCount++;
+                    foreach (EventType e in new[] { EventType.Layout, EventType.Repaint })
+                    {
+                        Event.current.type = e;
+                        using (GUI.To = new DrawingVisual().RenderOpen()) drawer.Draw(theme, m, actions, _mark);
+                    }
+                    if (!drawer.HostQrShowing && m.HostQrState == HostQrState.Live) Host(m, HostQrState.Off, false); // the bridge ends a code nobody sees
+                }
+            };
+            Action<float, float> click = (x, y) =>
+            {
+                Event.current.type = EventType.MouseDown;
+                Event.current.mousePosition = new Vector2(x, y);
+                using (GUI.To = new DrawingVisual().RenderOpen()) drawer.Draw(theme, m, actions, _mark);
+                Event.current.mousePosition = new Vector2(-999f, -999f);
+                frames(3);
+            };
+            Action<string, int, int> expect = (what, now, want) => { if (now != want) Problems.Add("host code, " + what + ": made " + now + " times, expected " + want); };
+            Action fresh = () => { drawer = new PanelDrawer(null); made = 0; m = Sample(); Nobody(m); Host(m, HostQrState.Off, false); };
+
+            fresh(); frames(60); expect("first opening", made, 1);
+            if (!drawer.HostQrShowing) Problems.Add("host code, first opening: not on screen");
+            Host(m, HostQrState.Dead, false); frames(60); expect("ran out", made, 1);
+            Time.frameCount += 50; Host(m, HostQrState.Off, false); frames(60); expect("closed and opened again", made, 2);
+            Host(m, HostQrState.Waiting, false); frames(60); expect("a phone waits", made, 2);
+            Time.frameCount += 50; frames(60); expect("opened again while a phone waits", made, 2);
+            Host(m, HostQrState.Done, true); frames(60); expect("the phone is in", made, 2);
+            Time.frameCount += 50; Host(m, HostQrState.Off, false); frames(60); expect("the phone fell asleep", made, 2);
+
+            fresh(); frames(3); Time.unscaledTime += 5f; frames(3); click(345f, 112f); frames(60); expect("the other tab", made, 1);
+            if (drawer.HostQrShowing) Problems.Add("host code, the other tab: still alive");
+            click(135f, 112f); frames(60); expect("back on Connect", made, 2);
+            click(435f, 176f); frames(60); expect("Later", made, 2);
+            if (drawer.HostQrShowing) Problems.Add("host code, Later: still alive");
+
+            // The host's phone jumps to the top just as the host clicks on Let Them In for Quinn: that click counts for nobody.
+            fresh(); Host(m, HostQrState.Off, true); Waiting(m, true); frames(3); Time.unscaledTime += 5f; frames(3);
+            click(160f, 240f); if (pressed != "in4") Problems.Add("requests: Let Them In gave '" + pressed + "'");
+            pressed = ""; Claim(m); frames(1); click(160f, 240f); if (pressed != "") Problems.Add("requests: a click on its way gave '" + pressed + "'");
+            Time.unscaledTime += 1f; click(160f, 240f); if (pressed != "host6") Problems.Add("requests: Yes, That's Me gave '" + pressed + "'");
+
+            fresh(); Host(m, HostQrState.Off, true); frames(60); expect("a phone is in already", made, 0);
+            fresh(); Upd(m, UpdatePhase.Available); drawer.Show(null, null, false, notes: true); frames(60); expect("behind What's New", made, 0);
+            GUI.Clipped.Clear();
+        }
+
+        private static void Panel(string name, PanelTab? tab, JoinWay? way, bool more, Action<HostPanelModel> change, bool invited = false, float scroll = -1f, StepKind? open = null, bool hostQr = false, bool notes = false, bool advanced = false, bool screenQr = false)
         {
             HostPanelModel m = Sample();
             change(m);
@@ -247,7 +322,7 @@ namespace PanelPreview
             for (int pass = 0; pass < 3; pass++) // three times: the panel asks for its code, measures how tall the page is, then draws
             {
                 Time.frameCount++;
-                drawer.Show(tab, way, more, invited, scroll, open, hostQr, notes: notes, advanced: advanced);
+                drawer.Show(tab, way, more, invited, scroll, open, hostQr, notes: notes, advanced: advanced, screenQr: screenQr);
                 Event.current.type = EventType.Layout;
                 drawer.Draw(theme, m, actions, _mark);
                 Event.current.type = EventType.Repaint;
@@ -255,7 +330,7 @@ namespace PanelPreview
                 using (GUI.To = v.RenderOpen())
                 {
                     GUI.To.DrawRectangle(new LinearGradientBrush(Colors.SlateGray, Colors.SaddleBrown, 60), null, new System.Windows.Rect(0, 0, 620, 1080));
-                    if (name == "joining-closed") PanelBrush.Waiting(theme, m.Hub.Pending, 620f, 40f);
+                    if (name == "joining-closed") PanelBrush.Waiting(theme, m.Hub.Pending, 620f, 108f);
                     else drawer.Draw(theme, m, actions, _mark);
                 }
             }
@@ -273,7 +348,7 @@ namespace PanelPreview
         /// skill button. Over docs/design/reference/game-hero-bracket.jpg when it is there (a screenshot of the game's own
         /// mark, kept out of Git), else over plain stand-ins.
         /// </summary>
-        private static void Highlights(string name, bool legend = false)
+        private static void Highlights(string name, bool legend = false, bool bubbles = false)
         {
             const int W = 1280, H = 720;
             var theme = new PanelTheme(null);
@@ -284,6 +359,9 @@ namespace PanelPreview
                 string f = Path.Combine(d.FullName, "docs", "design", "reference", "game-hero-bracket.jpg");
                 if (File.Exists(f)) shot = f;
             }
+            var said = new PingBubbles();
+            said.Take(new List<Speech> { new Speech { Seat = 1, Hero = 1, Words = "Careful!" }, new Speech { Seat = 2, Hero = 2, Words = "Vann, use Wicked Slice on Cultist!" }, new Speech { Seat = 3, Hero = 3, Words = "Nice!" } });
+            Time.unscaledTime += 1f;
             var v = new DrawingVisual();
             Event.current.type = EventType.Repaint;
             using (GUI.To = v.RenderOpen())
@@ -303,7 +381,8 @@ namespace PanelPreview
                 heroes.Add(Figure(1080f, 190f, 170f, 430f));
                 var skill = new Rect(700f, 650f, 56f, 56f);
                 GUI.To.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3A, 0x30, 0x26)), new Pen(Brushes.Black, 2), new System.Windows.Rect(skill.x, skill.y, skill.width, skill.height));
-                PanelHighlight.Draw(theme, heroes[0], new[] { 2 });
+                if (bubbles) said.Draw(theme, new Vector2(W, H), id => heroes[(int)id], null);
+                else PanelHighlight.Draw(theme, heroes[0], new[] { 2 });
                 PanelHighlight.Draw(theme, heroes[1], new[] { 1 });
                 PanelHighlight.Draw(theme, heroes[2], new[] { 2, 3 });
                 PanelHighlight.Draw(theme, heroes[3], new[] { 1, 2, 3, 4 });
@@ -316,6 +395,38 @@ namespace PanelPreview
             bmp.Render(v);
             var png = new PngBitmapEncoder();
             png.Frames.Add(BitmapFrame.Create(bmp));
+            using (var f = File.Create(Path.Combine(_dir, name + ".png"))) png.Save(f);
+        }
+
+        /// <summary>The bottom right corner of the Shared Screen (HostPanel.DrawBanner, PingLine), 1920x1080: whose turn, who wants in, the newest ping, and a shop card above them.</summary>
+        private static void Corner(string name, bool fight, Action<PanelModel> change, string ping = null, bool card = false)
+        {
+            const int W = 1920, H = 1080;
+            PanelModel m = Sample().Hub;
+            change(m);
+            m.Corner = m.Banner;
+            var panel = new HostPanel(null);
+            if (!panel.Ready()) throw new InvalidOperationException("theme");
+            var line = new PingLine();
+            Event.current.type = EventType.Repaint;
+            var v = new DrawingVisual();
+            for (int pass = 0; pass < 2; pass++) // the second time the fade is over
+            {
+                using (GUI.To = v.RenderOpen())
+                {
+                    GUI.To.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1C, 0x1A, 0x22)), null, new System.Windows.Rect(0, 0, W, H));
+                    float top = panel.DrawBanner(m, new Vector2(W, H), fight);
+                    if (ping != null) { line.Take(ping); line.Draw(panel.Theme, W, top); }
+                    if (card) panel.DrawRoom(0, false, 2, "Quinn: Hoarder", "Bandages", "Stops bleeding.", null, new Vector2(W, H), top - PingLine.Height);
+                }
+                Time.unscaledTime += 5f;
+            }
+            foreach (string s in GUI.Clipped) Problems.Add(name + ": " + s);
+            GUI.Clipped.Clear();
+            var bmp = new RenderTargetBitmap(W, H, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(v);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(new CroppedBitmap(bmp, new System.Windows.Int32Rect(W - 760, H - 420, 760, 420))));
             using (var f = File.Create(Path.Combine(_dir, name + ".png"))) png.Save(f);
         }
 

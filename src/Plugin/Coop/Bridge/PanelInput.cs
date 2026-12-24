@@ -110,6 +110,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         /// <summary>
         /// F8 shows or hides the panel, Shift+F8 swaps the themed and the plain panel, Ctrl+F8 steps to the next font pair,
         /// Alt+F8 steps to the next set of shield layers (for comparing them in the game).
+        /// Those three are for developing the mod ("Test keys" in the settings file); for players every F8 is a plain F8.
+        /// Only Shift+F8 also works for them while the plain panel is on, to get back to the themed one.
         /// A press can arrive from the Input System and from an on-screen key event in the same instant: count it once.
         /// </summary>
         private void PanelKey(bool ctrl, bool shift, bool alt)
@@ -117,6 +119,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             long now = _clock == null ? 0 : _clock.NowMs;
             if (now - _lastToggleMs < ToggleDebounceMs) return;
             _lastToggleMs = now;
+            if (!Plugin.TestKeys)
+            {
+                ctrl = alt = false;
+                shift = shift && PanelSettings.PlainPanel;
+            }
             if (alt)
             {
                 Flash(NativeInputGuard.CycleShieldLayers()); // also written to the log by the guard

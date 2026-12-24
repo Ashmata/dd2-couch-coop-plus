@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Dd2CouchCoopPlus.Plugin.Adapter.Party;
 
 namespace Dd2CouchCoopPlus.Plugin.Coop.Testing
 {
@@ -22,6 +23,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Testing
             s.Offers[0].Sort = "combat"; s.Offers[1].Sort = "trinket";
             // A pet, as the game stocks it: no buy cost at all, so GameInnApi lists it as free (InnFeed.Free).
             if (Pet) s.Offers.Add(new InnOffer { Id = "shop:2:pet_dog", Kind = "coach", Sort = "pet", Name = "Faithful Hound", Desc = "Pet. +1 stress resist.", ItemId = "pet_dog", Currency = InnFeed.Free, Qty = 1, Cost = 0 });
+            s.Places = Places;
+            s.Recruits.AddRange(Reserve);
             s.Armor = 3; s.ArmorMax = 4; s.Wheels = 2; s.WheelsMax = 4;
             if (Songs > 0) s.Rest.Add(new InnRest { Key = "4:lute", ItemId = "lute", Name = "Lute Song", Desc = "Both heroes: +2 affinity.", Qty = Songs, Targets = 2 });
             s.Coach.Add(new InnCoach { Key = "slot:general:0", Kind = "general", ItemId = Fitted ? "crate" : null, Name = Fitted ? "Iron Crate" : "", Desc = "+2 cargo slots." });
@@ -56,6 +59,24 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Testing
         public InnBuy Rest(string key, List<uint> heroes, out string error) { error = null; if (Covered > 0) { Covered--; return InnBuy.Wait; } Songs--; Bought.Add("rest " + heroes.Count); return InnBuy.Done; }
         /// <summary>Why the open room must stay open; null = it closes.</summary>
         public string Stuck;
+        /// <summary>Heroes in reserve, by id, and how many places are empty.</summary>
+        public int Places;
+        public readonly List<InnRecruit> Reserve = new List<InnRecruit>();
+        public bool TryReadRecruit(uint hero, out HeroSheet sheet, out List<PickPath> paths)
+        {
+            sheet = new HeroSheet { Id = hero, HpMax = 30, SkillSlots = 5 };
+            paths = new List<PickPath> { new PickPath { Id = "wanderer", Name = "Wanderer", Active = true } };
+            return true;
+        }
+        public InnBuy Recruit(uint hero, out string error)
+        {
+            error = null;
+            if (Covered > 0) { Covered--; return InnBuy.Wait; }
+            Places--;
+            Reserve.RemoveAll(x => x.Id == hero);
+            Bought.Add("recruit " + hero);
+            return InnBuy.Done;
+        }
         public bool Clear(out string problem) { problem = Stuck; return Stuck == null; }
         public bool TryCoach(string key, out string error) { error = null; Fitted = key.StartsWith("bag:"); return true; }
 

@@ -10,8 +10,7 @@ using System.Text;
 namespace Dd2CouchCoopPlus.Plugin.Web
 {
     /// <summary>
-    /// Experiment S4 logic without any UnityEngine reference, so the test harness runs the
-    /// exact same code as the game: owns the server, the main-thread queue and the demo protocol.
+    /// The first connection experiment's demo protocol, kept only so this harness can test MiniServer with version 1 links.
     ///
     /// Threading: network threads only enqueue. Everything else (<see cref="Pump"/>,
     /// <see cref="Bump"/>, all state) belongs to ONE thread: the Unity main thread in game,
@@ -54,28 +53,6 @@ namespace Dd2CouchCoopPlus.Plugin.Web
             _log = log ?? (s => { });
             HostMessage = "";
             LastMessage = "(none yet)";
-        }
-
-        /// <summary>Reads the embedded controller page from an assembly; null if missing.</summary>
-        public static byte[] LoadPage(Assembly asm) { return LoadResource(asm, "Web.page.index.html"); }
-
-        /// <summary>An embedded file whose resource name ends with <paramref name="suffix"/>, or null.</summary>
-        public static byte[] LoadResource(Assembly asm, string suffix)
-        {
-            foreach (var name in asm.GetManifestResourceNames())
-            {
-                if (!name.EndsWith(suffix, StringComparison.Ordinal)) continue;
-                using (var st = asm.GetManifestResourceStream(name))
-                using (var ms = new MemoryStream())
-                {
-                    if (st == null) return null;
-                    var buf = new byte[8192];
-                    int n;
-                    while ((n = st.Read(buf, 0, buf.Length)) > 0) ms.Write(buf, 0, n);
-                    return ms.ToArray();
-                }
-            }
-            return null;
         }
 
         public static string NewToken()

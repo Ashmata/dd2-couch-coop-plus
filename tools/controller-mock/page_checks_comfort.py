@@ -177,8 +177,11 @@ def run(t):
     # ---- icon legend: a footer button in a fight; what the marks on screen mean right now ----
     until("__t.scr() === 'wait'")
     place = t.place   # the fight frames' places, from page_checks_play.py
-    check("legend: in a fight the footer has a 'What the icons mean' button like the others (52 px wide, no taller than the footer)",
-          cdp.js("(b => !b.hidden && b.getAttribute('aria-label') === 'What the icons mean' && b.closest('.foot') && Math.round(b.getBoundingClientRect().width) === 52)(document.getElementById('legendBtn'))"))
+    check("legend: in a fight the footer has a 'What the icons mean' button like the others (50 px wide, labelled Icons, no taller than the footer)",
+          cdp.js("(b => !b.hidden && b.getAttribute('aria-label') === 'What the icons mean' && b.closest('.foot') && Math.round(b.getBoundingClientRect().width) === 50 && b.textContent.indexOf('Icons') >= 0 && b.getBoundingClientRect().height <= b.closest('.foot').getBoundingClientRect().height)(document.getElementById('legendBtn'))"))
+    check("legend: effects this phone has never opened the key for show as a number on the button, with a glow, and the first fight says where to tap",
+          until("(b => !b.hidden && Number(b.textContent) > 0)(document.querySelector('#legendBtn .lbadge'))") and cdp.js("document.getElementById('legendBtn').classList.contains('fresh')")
+          and cdp.js("!!document.getElementById('legendtip') || localStorage.getItem('dd2ss.legendtip') === '1'"), cdp.js("document.getElementById('legendBtn').outerHTML.slice(-160)"))
     before = cdp.js(place)
     cdp.js("document.getElementById('legendBtn').click()")
     sh = cdp.js("__t.sheet()") or ""
@@ -191,10 +194,23 @@ def run(t):
     check("legend: the skill marks are explained: mine (thick outline and a tick), a partner's (bar and number on top)",
           cdp.js("(q => ['picked', 'looking'].every(k => q('#legendMarks li[data-legend=\"' + k + '\"]')))(s => document.querySelector(s) && document.querySelector(s).innerText.length > 20)") is True
           and "tick" in sh.lower() and "number" in sh.lower(), sh)
+    check("legend: it also lists what the moves of the hero whose turn it is could add, with the move and who gets it",
+          until("document.querySelectorAll('#legendCould li').length === 3") and cdp.js("document.querySelector('#legendCould li[data-legend=\"mv:blind\"]').textContent.includes('Flashbang (the target), Smoke (the enemies)')")
+          and cdp.js("document.querySelector('#legendCould li[data-legend=\"mv:bleed\"]').textContent.includes('lose health')"), cdp.js("(document.getElementById('legendCould') || {}).textContent"))
+    cdp.js("document.querySelector('#couldwho button:not(.on)').click()")
+    check("legend: another hero's moves are one tap away", until("(b => !!b && b.classList.contains('on'))(document.querySelectorAll('#couldwho button')[0]) || document.querySelectorAll('#couldwho .on').length === 1")
+          and until("/could add/.test(document.getElementById('couldhead').textContent) && !!document.getElementById('legendCould')"), cdp.js("document.getElementById('couldhead').textContent"))
     metrics("legend sheet")
+    # A redraw used to throw the reader back to the top, three times a second once the turn moved on.
+    cdp.js("document.querySelector('#sheet .panel').scrollTop = 120")
+    at = cdp.js("document.querySelector('#sheet .panel').scrollTop")
+    ctl(metaken=0)   # sends everyone a fresh view
+    time.sleep(1.2)
+    check("sheet: game updates while reading keep the place in the list", at > 0 and cdp.js("document.querySelector('#sheet .panel').scrollTop") == at, [at, cdp.js("document.querySelector('#sheet .panel').scrollTop")])
     shot("controller-phone-legend.png")
     key("Escape", "Escape", 27)
     check("legend: Escape closes it, and the fight layout did not move", until("!__t.sheet()") and cdp.js(place) == before, [before, cdp.js(place)])
+    check("legend: opening the key clears the number, so only new effects light it again", until("document.querySelector('#legendBtn .lbadge').hidden"))
     ctl(at="1:unit:279;3:unit:279")
     check("pointers: what partners point at glows softly from the top in their colours (one bar each along the top edge, no box ring round it)",
           until("(n => !!n && n.getAttribute('data-rings') === '1 3' && /inset/.test(n.style.boxShadow) && !/0px 0px 0px/.test(n.style.boxShadow))(document.querySelector('button[data-unit=\"279\"]'))"),
@@ -210,6 +226,44 @@ def run(t):
     ctl(at="off")
     ctl(goto="lobby")
     check("legend: no button outside a fight", until("document.getElementById('legendBtn').hidden"))
+    # ---- special thanks: from Settings at any time (the join pop-up is once per joining, never in a fight) ----
+    cdp.js("document.getElementById('menuBtn').click()")
+    check("thanks: Settings has a Special thanks button", until("!document.getElementById('thanksBtn').hidden"))
+    cdp.js("document.getElementById('thanksBtn').click()")
+    sh = cdp.js("__t.sheet()") or ""
+    check("thanks: the card thanks the four people with their roles, adds one soft tip line that never hints at future work, and links to Ko-fi in a new tab",
+          all(w in sh for w in ["Maxamillion", "Clay G.", "Cosmo M.", "Wynnie", "Supporting staff and playtest", "Dev ops", "never needed"])
+          and not any(w in sh.lower() for w in ["keep it going", "keeps it going", "future", "updates"])
+          and cdp.js("(a => !!a && a.href === 'https://ko-fi.com/ashmatonia' && a.target === '_blank' && /noopener/.test(a.rel))(document.getElementById('thanksTip'))"), sh)
+    metrics("thanks sheet")
+    key("Escape", "Escape", 27)
+    check("thanks: Escape closes it", until("!__t.sheet()"))
+    # The automatic card: once per game, only in a quiet moment, and it steps aside when the game moves on (audit 2026-12-22).
+    def rejoin():
+        cdp.call("Page.reload"); time.sleep(0.8); cdp.js(HELPERS)
+        return until("__t.scr() === 'lobby'", 8000)
+    thanks_up = "(__t.sheet() || '').includes('Special thanks')"
+    cdp.js("localStorage.removeItem('dd2ss.thanked'); 1")
+    ctl(goto="enemy")
+    rejoin_ok = (cdp.call("Page.reload"), time.sleep(0.8), cdp.js(HELPERS), until("__t.scr() === 'wait'", 8000))[3]
+    time.sleep(3.4)
+    check("thanks: joining in the middle of a fight shows no card", rejoin_ok and not cdp.js(thanks_up), cdp.js("__t.sheet()"))
+    ctl(goto="lobby")
+    ctl(decide="fork")
+    until("__t.scr() === 'decision'", 4000)
+    time.sleep(3.4)
+    check("thanks: no card over a vote", cdp.js("__t.scr()") == "decision" and not cdp.js(thanks_up), [cdp.js("__t.scr()"), cdp.js("__t.sheet()")])
+    ctl(decide="off", goto="lobby")
+    check("thanks: in a quiet moment the card comes up by itself", until("__t.scr() === 'lobby'", 4000) and until(thanks_up, 6000), cdp.js("__t.sheet()"))
+    ctl(goto="enemy")
+    check("thanks: a fight starting closes the automatic card", until("__t.scr() === 'wait' && !__t.sheet()", 6000), cdp.js("__t.sheet()"))
+    ctl(goto="lobby")
+    until("__t.scr() === 'lobby'", 4000)
+    time.sleep(3.4)
+    check("thanks: it does not come back later in the same game", not cdp.js("__t.sheet()"), cdp.js("__t.sheet()"))
+    ok = rejoin()
+    time.sleep(3.4)
+    check("thanks: not again after a reload in the same game", ok and not cdp.js("__t.sheet()"), cdp.js("__t.sheet()"))
     ctl(goto="enemy")
     until("__t.scr() === 'wait'")
 

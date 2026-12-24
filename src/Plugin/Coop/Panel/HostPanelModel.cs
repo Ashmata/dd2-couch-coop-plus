@@ -135,5 +135,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         /// <summary>The update line's links (Install, Cancel, Retry, Dismiss; Notes is the panel's own).</summary>
         public Action<Update.UpdateChoice> Update;
         public Action<bool> SetCheckUpdates;
+        /// <summary>Opens the studio's Ko-fi page in the host's browser (About, Players &amp; Settings). Only on the host's own click.</summary>
+        public Action OpenSupport;
     }
 }

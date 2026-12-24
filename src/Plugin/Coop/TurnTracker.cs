@@ -48,6 +48,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         /// <summary>Party heroes as last seen in a fight (kept between fights for the host panel).</summary>
         public List<PartyHero> Party { get; private set; }
 
+        /// <summary>Whether the heroes in this fight are the party. False while the party itself can be read: at a hero's shrine only one of the four fights.</summary>
+        public System.Func<bool> CountsAsParty;
+
         public static bool IsHero(ActorSnapshot a) { return a != null && (a.InParty || a.Controller == "INPUT"); }
 
         public static bool IsCorpse(ActorSnapshot a)
@@ -127,6 +130,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 }
             }
 
+            // A hero that changes hands does so once its turn is over, free actions included.
+            _session.NoteTurn(snap.InCombat && IsHero(snap.FindActor(snap.CurrentActorId)) ? snap.CurrentActorId : 0);
             UpdateParty(snap);
 
             string sig = Signature(snap, key);
@@ -211,10 +216,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             _partyKey = k;
             var names = new List<string>();
             foreach (var h in heroes) names.Add(h.Name);
-            // Unassigned heroes belong to the host; a hero joining a known party goes to the player with the fewest.
+            // Unassigned heroes belong to the host; a hero joining a known party goes to the player who lost one.
             var living = new List<uint>();
             foreach (var h in heroes) if (h.Alive) living.Add(h.Id);
-            _session.NoteParty(living);
+            if (CountsAsParty == null || CountsAsParty()) _session.NoteParty(living);
             _session.AddNotice((first ? "Party: " : "The party changed: ") + string.Join(", ", names));
             _log("party " + (first ? "seen" : "changed") + ": " + k);
         }

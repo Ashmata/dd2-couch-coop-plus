@@ -13,9 +13,6 @@ namespace WebHostHarness
     /// <summary>
     /// Runs the plugin's web server outside the game.
     ///   --selftest          start on a free port, run every check, exit 0 if all pass
-    ///   --serve [--port N] [--drop-after S]
-    ///                       serve the page like the game would (default port 26953) until Ctrl+C;
-    ///                       with --drop-after, cut all connections once, S seconds after the first one
     ///   --serve-v3 ...      the real server, hub and rules with a scripted game and the real page (see ServeV3.cs)
     /// </summary>
     internal static partial class Program
@@ -31,17 +28,7 @@ namespace WebHostHarness
             _verbose = a.Contains("--verbose");
             if (a.Contains("--selftest")) return SelfTest().GetAwaiter().GetResult();
             if (a.Contains("--serve-v3")) return ServeV3(a);
-            if (a.Contains("--serve"))
-            {
-                int port = 26953;
-                int i = a.IndexOf("--port");
-                if (i >= 0 && i + 1 < a.Count) int.TryParse(a[i + 1], out port);
-                int dropAfter = 0;
-                i = a.IndexOf("--drop-after");
-                if (i >= 0 && i + 1 < a.Count) int.TryParse(a[i + 1], out dropAfter);
-                return Serve(port, dropAfter);
-            }
-            Console.WriteLine("usage: WebHostHarness --selftest [--verbose] | --serve [--port N] [--drop-after S]");
+            Console.WriteLine("usage: WebHostHarness --selftest [--verbose]");
             Console.WriteLine("       WebHostHarness --serve-v3 [--port N] [--auto-accept] [--legacy-off] [--fight-after S] [--verbose]");
             return 2;
         }
@@ -52,62 +39,20 @@ namespace WebHostHarness
         }
 
         /// <summary>Stands in for Unity's main thread: the only thread that touches the session.</summary>
-        private static Thread StartPump(ExperimentSession session, int autoBumpMs)
+        private static Thread StartPump(ExperimentSession session)
         {
             var t = new Thread(() =>
             {
-                var next = DateTime.UtcNow.AddMilliseconds(autoBumpMs);
                 while (_pumping)
                 {
                     session.Pump();
                     Action job;
                     while (PumpJobs.TryDequeue(out job)) job();
-                    if (autoBumpMs > 0 && DateTime.UtcNow >= next)
-                    {
-                        next = DateTime.UtcNow.AddMilliseconds(autoBumpMs);
-                        session.Bump("automatic 10 s tick");
-                    }
                     Thread.Sleep(5);
                 }
             }) { IsBackground = true, Name = "pump" };
             t.Start();
             return t;
-        }
-
-        private static int Serve(int port, int dropAfterSeconds)
-        {
-            _verbose = true;
-            var page = ExperimentSession.LoadPage(typeof(Program).Assembly);
-            if (page == null) { Console.WriteLine("page resource missing"); return 1; }
-            var session = new ExperimentSession(page, ServerLog);
-            session.Start(port, 4);
-            var notes = new List<string>();
-            foreach (var c in NetInfo.FindLanAddresses(notes))
-            {
-                Console.WriteLine("candidate: " + c);
-                Console.WriteLine("open http://" + c.Address + ":" + session.Port + "/?t=" + session.Token);
-            }
-            foreach (var n in notes) Console.WriteLine("note: " + n);
-            Console.WriteLine("open http://127.0.0.1:" + session.Port + "/?t=" + session.Token + "  (this PC only)");
-            Console.WriteLine("Counter goes up every 10 s. Ctrl+C to stop.");
-            StartPump(session, 10000);
-            if (dropAfterSeconds > 0)
-            {
-                // Once, some seconds after the first controller appears: cut all connections like a network drop.
-                var dropper = new Thread(() =>
-                {
-                    while (session.ConnectionCount == 0) Thread.Sleep(100);
-                    Thread.Sleep(dropAfterSeconds * 1000);
-                    session.DropAllConnections();
-                }) { IsBackground = true };
-                dropper.Start();
-            }
-            var done = new ManualResetEventSlim();
-            Console.CancelKeyPress += (s, e) => { e.Cancel = true; done.Set(); };
-            done.Wait();
-            _pumping = false;
-            session.Stop();
-            return 0;
         }
 
         // ---------------------------------------------------------------- self-test
@@ -120,7 +65,7 @@ namespace WebHostHarness
 
         private static async Task<int> SelfTest()
         {
-            var page = ExperimentSession.LoadPage(typeof(Program).Assembly);
+            var page = PageFiles.LoadPage(typeof(Program).Assembly);
             Check("page is embedded", page != null && page.Length > 1000);
             if (page == null) return 1;
 
@@ -129,7 +74,7 @@ namespace WebHostHarness
             int port = session.Port;
             string token = session.Token;
             string host = "127.0.0.1:" + port;
-            StartPump(session, 0);
+            StartPump(session);
             Console.WriteLine("self-test server on " + host + " (.NET " + Environment.Version + ")");
 
             try

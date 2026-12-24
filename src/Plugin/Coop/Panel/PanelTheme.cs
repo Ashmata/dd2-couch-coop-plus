@@ -70,8 +70,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public GUIStyle Frame, Title, Heading, HeadingMuted, Body, BodyRow, BodyRight, Small, SmallRight, Faint, FaintRight, Alert, Good, AlertSmall,
             Button, Primary, ButtonCompact, PrimaryCompact, RowOn, RowOff, HelpMark, Field, Plate, Badge, BadgeText, ButtonText, ButtonWord, BannerPlate, BannerAlertPlate, BannerText, BannerAlertText, GoodHead, Tag,
             ShopTitle, ShopNumber, ShopNumberBad, ShopItem, ShopPrice, ShopNote, ShopBad, ShopButton,
-            PanelGroup, PanelTab, PanelButton, PanelChoice, PanelName, PanelText, PanelSmall, PanelSub, PanelSmallLine, PanelFaintRight, PanelCentre, PanelGold, PanelGoldText, PanelGood, PanelHost, PanelBad, PanelBadLine,
-            Bracket;
+            PanelGroup, PanelHostOnly, PanelTab, PanelButton, PanelChoice, PanelName, PanelText, PanelSmall, PanelSub, PanelSmallLine, PanelFaintRight, PanelCentre, PanelGold, PanelGoldText, PanelGood, PanelHost, PanelBad, PanelBadLine,
+            Bracket, Bubble, BubbleText;
 
         public PanelTheme(Action<string> log) { _log = log; }
 
@@ -234,6 +234,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
 
             // The F8 panel: the same family, a little lighter because it is read rather than glanced at.
             PanelGroup = Text(21, 0xB8985EFF, false, TextAnchor.MiddleLeft, FontStyle.Normal, display);
+            PanelHostOnly = Text(36, 0xFFFFFFFF, false, TextAnchor.MiddleLeft, FontStyle.Bold, display);
             PanelTab = Text(22, 0xFFFFFFFF, false, TextAnchor.MiddleCenter, FontStyle.Normal, display);
             PanelButton = Text(18, 0xFFFFFFFF, false, TextAnchor.MiddleCenter, FontStyle.Normal, display);
             PanelChoice = Text(18, 0xFFFFFFFF, false, TextAnchor.MiddleLeft, FontStyle.Normal, display);
@@ -263,6 +264,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             Plate = Plated(PanelPixels.Plate, PanelPixels.Plate, PanelPixels.Plate, T.FontBody, T.Bone, new RectOffset(0, 0, 0, 0));
             Badge = Plated(PanelPixels.Badge, PanelPixels.Badge, PanelPixels.Badge, T.FontBadge, 0xFFFFFFFF, new RectOffset(0, 0, 0, 0));
             Bracket = Plated(PanelPixels.HighlightBracket, PanelPixels.HighlightBracket, PanelPixels.HighlightBracket, T.FontBadge, 0xFFFFFFFF, new RectOffset(0, 0, 0, 0)); // a player's highlight (PanelHighlight)
+            Bubble = Plated(PanelPixels.Bubble, PanelPixels.Bubble, PanelPixels.Bubble, T.FontBadge, T.QrDark, new RectOffset(0, 0, 0, 0)); // a ping (PingBubbles)
+            BubbleText = Text(T.FontBubble, T.QrDark, true, TextAnchor.MiddleCenter, FontStyle.Normal, display);
             BannerPlate = Plated(PanelPixels.Banner, PanelPixels.Banner, PanelPixels.Banner, T.FontBanner, T.Bone, new RectOffset(0, 0, 0, 0));
             BannerAlertPlate = Plated(PanelPixels.BannerAlert, PanelPixels.BannerAlert, PanelPixels.BannerAlert, T.FontBanner, T.Bone, new RectOffset(0, 0, 0, 0));
             foreach (var s in new[] { Frame, Plate, Badge, BannerPlate, BannerAlertPlate }) s.margin = new RectOffset(0, 0, 0, 0);
@@ -446,7 +449,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                     bool head = e.Display;
                     e.Style.font = c == null ? null : head ? c.Head : c.Body;
                     // A face that is bold by design is not thickened again.
-                    e.Style.fontStyle = head && c != null && c.HeadIsBold ? FontStyle.Normal : e.Weight;
+                    e.Style.fontStyle = head && c != null && c.HeadIsBold && e.Style != PanelHostOnly ? FontStyle.Normal : e.Weight; // HOST ONLY is bolder than every heading
                     e.Style.fontSize = head && scaled ? Mathf.Max(8, Mathf.RoundToInt(e.Size * T.DisplayFaceScale)) : e.Size;
                 }
                 catch { }

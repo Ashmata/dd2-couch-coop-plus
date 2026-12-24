@@ -19,7 +19,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     public sealed partial class CoopHub
     {
         public const long HostClaimMs = 300000;
-        public const string HostClaimStale = "That host controller QR code has expired or was already used, so this phone joins like a player. Ask for a new host code on the PC (F8, Use My Phone as the Host Controller).";
+        public const string HostClaimStale = "That host controller QR code has expired or was already used, so this phone joins like a player. Ask for a new host code on the PC (F8, Connect Your Phone).";
         public const string HostClaimWait = "Confirm on the PC: press \"Yes, That's Me\" at the top of the F8 panel.";
 
         private string _claim;          // the live code; null = none
@@ -103,13 +103,13 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 note = HostClaimStale;
                 return false;
             }
-            if (_session.PendingJoins().Count >= MaxPendingJoins) { SendWelcome(c, "rejected", "", 0, "", PendingFull); return true; }
-            JoinResult j = _session.RequestJoin(_session.SessionToken, string.IsNullOrEmpty(name) ? _session.NameOf(Session.HostSeat) : name);
+            // The code proves the host sent it, and it works once: no waiting limit applies, and no free guest seat is needed.
+            JoinResult j = _session.RequestJoin(_session.SessionToken, string.IsNullOrEmpty(name) ? _session.NameOf(Session.HostSeat) : name, true);
             if (j.Code != JoinCode.Pending) { SendWelcome(c, "rejected", "", 0, "", j.Message); return true; }
             string device;
             m.TryGetValue("device", out device);
             device = TextClean.Plain(device ?? "", "");
-            if (device.Length > 24) device = device.Substring(0, 24);
+            device = TextClean.Capped(device, 24);
             _claimWaiting[j.PendingId] = device;
             _log("conn " + c.Id + " used the host controller code (" + c.How + "); waiting for the host's confirm");
             Wait(c, j, HostClaimWait, true);

@@ -13,6 +13,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         /// <summary>Everything about one character. Only when a player asks.</summary>
         bool TryReadOne(uint id, out ActorDetail detail);
         bool TryPreview(uint actor, string skill, uint target, out SkillPreview preview);
+        /// <summary>The tokens and damage over time these moves could add; <paramref name="skills"/> null = everything the hero has equipped. Only when a player asks.</summary>
+        bool TryMoveEffects(uint actor, List<string> skills, out List<MoveEffect> effects);
         /// <summary>Selects the skill in the game as a click on the skill bar does, so the Shared Screen marks who it can reach. Uses nothing.</summary>
         bool TryHighlight(uint actor, string skill, out string error);
         /// <summary>The skill selected on the Shared Screen for the acting hero; "" = none, null = cannot tell right now.</summary>
@@ -88,6 +90,31 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             foreach (string t in d.Debuffs) j.Val("- " + TextClean.Plain(t));
             j.EndArr().Key("skills").Arr();
             foreach (EnemySkillLine s in d.Skills) j.Val(s.Seen ? TextClean.Plain(s.Name) + (s.Lines.Count > 0 ? ": " + TextClean.Plain(string.Join(", ", s.Lines.ToArray())) : "") : "Not seen yet");
+            return j.EndArr().EndObj().ToString();
+        }
+
+        /// <summary>The answer to "look" with "moves": each effect the hero's moves could add, once, with the moves that give it and to whom.</summary>
+        public static string Moves(uint hero, bool turn, List<MoveEffect> effects, IIconIndex icons)
+        {
+            var order = new List<string>();
+            var by = new Dictionary<string, List<MoveEffect>>();
+            foreach (MoveEffect e in effects)
+            {
+                List<MoveEffect> same;
+                if (!by.TryGetValue(e.Icon, out same)) { if (order.Count >= 40) continue; by[e.Icon] = same = new List<MoveEffect>(); order.Add(e.Icon); }
+                same.Add(e);
+            }
+            var j = new JsonOut();
+            j.Obj().Str("type", "moves").Num("hero", hero).Bool("turn", turn).Key("effects").Arr();
+            foreach (string id in order)
+            {
+                MoveEffect e = by[id][0];
+                j.Obj().Str("name", TextClean.Plain(e.Name)).Str("tone", e.Tone).Str("desc", TextClean.Plain(e.Description));
+                Icon(j, icons, id);
+                j.Key("by").Arr();
+                foreach (MoveEffect x in by[id]) j.Obj().Str("skill", TextClean.Plain(x.SkillName)).Str("on", x.On).EndObj();
+                j.EndArr().EndObj();
+            }
             return j.EndArr().EndObj().ToString();
         }
 

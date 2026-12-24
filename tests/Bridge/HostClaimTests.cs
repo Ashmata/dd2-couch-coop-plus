@@ -46,6 +46,20 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
+        public void The_hosts_own_phone_gets_in_when_the_waiting_list_and_the_table_are_full()
+        {
+            var r = Table();
+            for (int i = 0; i < CoopHub.MaxPendingJoins; i++) r.Connect(30 + i, "", "Guest " + i, "192.168.1." + (70 + i));
+            string code = r.Hub.IssueHostClaim();
+            Assert.Equal("pending", Status(Scan(r, Phone, code)));
+            foreach (var p in r.S.PendingJoins()) if (!r.Hub.IsHostClaim(p.PendingId, out _)) r.Hub.ApprovePending(p.PendingId); // fills every guest seat
+            r.Hub.NetClosed(Phone);
+            Assert.Equal("pending", Status(Scan(r, Other, r.Hub.IssueHostClaim())));      // all four seats taken: the host's phone needs none
+            int mine = r.S.PendingJoins().Last().PendingId;
+            Assert.Equal(JoinCode.Seated, r.Hub.ClaimHost(mine).Code);
+        }
+
+        [Fact]
         public void A_live_code_still_waits_for_one_confirm_on_the_pc_then_the_phone_has_the_host_seat()
         {
             var r = Table();
@@ -112,7 +126,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             string code = r.Hub.IssueHostClaim();
             r.Clock.NowMs += CoopHub.HostClaimMs - 1000;
             Assert.Equal(1000, r.Hub.HostClaimLeftMs);
-            Assert.Equal("Works once, for 0:01 more.", HostFlow.HostLeft(r.Hub.HostClaimLeftMs));
+            Assert.Equal("Works once, for 0:01", HostFlow.HostLeft(r.Hub.HostClaimLeftMs));
             r.Clock.NowMs += 1000;
             Assert.Null(r.Hub.HostClaimCode);
             Assert.Equal(HostQrState.Dead, State(r));
@@ -222,12 +236,12 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         [Fact]
         public void The_host_qr_has_its_own_label()
         {
-            Assert.Equal("HOST CONTROLLER QR (your phone)", HostFlow.QrTitle(QrLink.Host));
+            Assert.Equal("HOST ONLY", HostFlow.QrTitle(QrLink.Host));
             Assert.NotEqual(HostFlow.QrTitle(QrLink.Player), HostFlow.QrTitle(QrLink.Host));
             Assert.NotEqual(HostFlow.QrTitle(QrLink.Watch), HostFlow.QrTitle(QrLink.Host));
             // "Works once" is said once, by the countdown under the code, not twice.
             Assert.DoesNotContain("Works once", HostFlow.QrAbout(QrLink.Host));
-            Assert.StartsWith("Works once, for 5:00 more.", HostFlow.HostLeft(CoopHub.HostClaimMs));
+            Assert.Equal("Works once, for 5:00", HostFlow.HostLeft(CoopHub.HostClaimMs));
             Assert.Contains("never send it", HostFlow.QrAbout(QrLink.Host));
         }
 
@@ -241,16 +255,28 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
-        public void Host_guide_is_scan_then_confirm()
+        public void F8_opens_on_the_hosts_phone_until_one_was_connected_or_later_was_pressed()
         {
-            var g = HostFlow.HostGuide(HostQrState.Live);
-            Assert.Equal(new[] { StepKind.HostScan, StepKind.HostConfirm }, g.ConvertAll(s => s.Kind));
-            Assert.True(g[0].Current);
-            g = HostFlow.HostGuide(HostQrState.Waiting);
-            Assert.True(g[0].Done);
-            Assert.True(g[1].Current);
-            g = HostFlow.HostGuide(HostQrState.Done);
-            Assert.True(g.TrueForAll(s => s.Done));
+            Assert.True(HostFlow.AskForPhone(PanelTab.Connect, false, false, false));
+            Assert.False(HostFlow.AskForPhone(PanelTab.Players, false, false, false)); // never in the way of who is here
+            Assert.False(HostFlow.AskForPhone(PanelTab.Connect, true, false, false));  // the friends' way is chosen: past it
+            Assert.False(HostFlow.AskForPhone(PanelTab.Connect, false, true, false));  // a phone that fell asleep does not bring it back
+            Assert.False(HostFlow.AskForPhone(PanelTab.Connect, false, false, true));
+        }
+
+        [Fact]
+        public void The_phone_page_goes_on_by_itself_once_the_phone_is_in()
+        {
+            Assert.True(HostFlow.PhoneDone(HostQrState.Done, true, true));
+            Assert.True(HostFlow.PhoneDone(HostQrState.Live, true, false));  // came in as "This is my own phone"
+            Assert.False(HostFlow.PhoneDone(HostQrState.Live, true, true));  // replacing: the old phone is still in
+            Assert.False(HostFlow.PhoneDone(HostQrState.Waiting, false, false));
+            Assert.False(HostFlow.PhoneDone(HostQrState.Dead, false, false));
+        }
+
+        [Fact]
+        public void The_host_code_state_follows_the_hub()
+        {
             Assert.Equal(HostQrState.Off, HostFlow.HostQr(false, 0, false, false, true));
             Assert.Equal(HostQrState.Dead, HostFlow.HostQr(true, 0, false, true, false));    // used and refused
             Assert.Equal(HostQrState.Dead, HostFlow.HostQr(true, 0, false, false, true));    // ran out, an older phone still in

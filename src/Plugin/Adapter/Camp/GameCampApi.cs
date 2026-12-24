@@ -138,20 +138,27 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
             {
                 ActorInstance a = Hero(id);
                 if (a == null) return "gone";
-                h = GamePartyApi.ReadAnyHero(a);
-                string gender = a.ActorDataClass == null ? null : a.ActorDataClass.m_LocalizationGender;
-                foreach (ActorDataPath p in ActorPathCalculation.GetActorDataPaths(a, true))
-                    if (p != null)
-                        list.Add(new PickPath
-                        {
-                            Id = p.Id, Name = ActorPathDescription.GetNameString(p, gender, false), Lines = GamePartyApi.Lines(ActorPathDescription.GetDescriptionString(p, a)),
-                            Active = a.ActorDataPath != null && a.ActorDataPath.Id == p.Id, Locked = !p.GetIsUnlocked(UnlockUtils.ExpeditionProfileNotExpeditionUnlocked)
-                        });
+                h = ReadHero(a, list);
                 return null;
             });
             sheet = h;
             paths = list;
             return ok;
+        }
+
+        /// <summary>A hero's sheet and paths; also for one in reserve at the Inn.</summary>
+        internal static HeroSheet ReadHero(ActorInstance a, List<PickPath> list)
+        {
+            HeroSheet h = GamePartyApi.ReadAnyHero(a);
+            string gender = a.ActorDataClass == null ? null : a.ActorDataClass.m_LocalizationGender;
+            foreach (ActorDataPath p in ActorPathCalculation.GetActorDataPaths(a, true))
+                if (p != null)
+                    list.Add(new PickPath
+                    {
+                        Id = p.Id, Name = ActorPathDescription.GetNameString(p, gender, false), Lines = GamePartyApi.Lines(ActorPathDescription.GetDescriptionString(p, a)),
+                        Active = a.ActorDataPath != null && a.ActorDataPath.Id == p.Id, Locked = !p.GetIsUnlocked(UnlockUtils.ExpeditionProfileNotExpeditionUnlocked)
+                    });
+            return h;
         }
 
         private string Closed()

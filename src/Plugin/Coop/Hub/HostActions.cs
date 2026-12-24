@@ -279,13 +279,21 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (viaProxy)
             {
                 bool parsed = System.Net.IPAddress.TryParse(displayRemote ?? "", out ip);
-                return new Where { How = HowProxy, From = parsed ? Shorten(ip) : "address not reported" };
+                return new Where { How = HowProxy, From = parsed ? Shorten(ip) : "address not reported", Place = parsed ? PlaceOf(ip) : "?" };
             }
             if (string.IsNullOrEmpty(peerAddress) || !System.Net.IPAddress.TryParse(peerAddress, out ip)) return new Where { How = UnknownHow, From = "" };
             if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
-            if (System.Net.IPAddress.IsLoopback(ip)) return new Where { How = "this PC", From = "this PC" };
-            if (IsHomeRange(ip)) return new Where { How = "home network", From = ip.ToString() };
-            return new Where { How = HowDirect, From = Shorten(ip) };
+            if (System.Net.IPAddress.IsLoopback(ip)) return new Where { How = "this PC", From = "this PC", Place = "this PC" };
+            if (IsHomeRange(ip)) return new Where { How = "home network", From = ip.ToString(), Place = PlaceOf(ip) };
+            return new Where { How = HowDirect, From = Shorten(ip), Place = PlaceOf(ip) };
+        }
+
+        /// <summary>One household for the waiting limit: the whole address, and for the internet's IPv6 its first 64 bits (one connection gets that many).</summary>
+        private static string PlaceOf(System.Net.IPAddress ip)
+        {
+            if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+            byte[] b = ip.GetAddressBytes();
+            return b.Length == 4 || IsHomeRange(ip) ? ip.ToString() : BitConverter.ToString(b, 0, 8);
         }
 
         private static bool IsHomeRange(System.Net.IPAddress ip)
@@ -343,7 +351,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             CombatSnapshot real = _tracker.Snapshot;
             PartySnapshot p = _partySnap;
             IIconIndex icons = Icons;
-            CombatSnapshot camp = real.InCombat || icons == null || Camp == null ? null : Camp.IconFeed(icons);
+            CombatSnapshot camp = real.InCombat || icons == null ? null : (Camp == null ? null : Camp.IconFeed(icons)) ?? (Inn == null ? null : Inn.IconFeed(icons));
             if (camp != null) { _iconFeedKey = null; _iconFeedAt = -1; return _iconFeed = camp; }
             if (real.InCombat || p == null || icons == null) { _iconFeedKey = null; _iconFeedAt = -1; return _iconFeed = real; }
 

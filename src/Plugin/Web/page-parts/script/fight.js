@@ -171,7 +171,7 @@
   function holdLead(move) {
     if (!myTurn() || move || ui.off || ui.unit != null || !view.turn.skills.some(s => s.targets.length)) return null;
     return holdSeen ? h('p', { class: 'holdcap', id: 'holdcap' }, 'Hold to choose')
-      : h('div', { class: 'holdhint', id: 'holdhint', role: 'status' }, h('p', null, 'Press and hold a skill to choose it. A tap only shows what it does.'),
+      : h('div', { class: 'holdhint', id: 'holdhint', role: 'status' }, h('p', null, 'Tap a skill to see what it does, then hold a target to use it.'),
         btn({ id: 'holdok', 'data-k': 'holdok', click: () => { holdSeenNow(); render(); } }, 'Got it'));
   }
   function infoFrame(move) {

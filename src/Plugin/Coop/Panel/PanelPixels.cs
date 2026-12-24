@@ -80,7 +80,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             Field = "field", Plate = "plate", Badge = "badge", Dot = "dot", Ring = "ring",
             CheckOff = "check-off", CheckOn = "check-on", Diamond = "diamond", White = "white",
             ChevronRight = "chevron-right", ChevronLeft = "chevron-left", ChevronDown = "chevron-down", Banner = "banner", BannerAlert = "banner-alert", RowOn = "row-on", Help = "help", HelpOn = "help-on",
-            HighlightGlow = "highlight-glow", HighlightBracket = "highlight-bracket";
+            HighlightGlow = "highlight-glow", HighlightBracket = "highlight-bracket", Bubble = "bubble", BubbleTail = "bubble-tail";
 
         public static Dictionary<string, PixelImage> All()
         {
@@ -113,6 +113,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             d[HelpOn] = MakeHelp(true);
             d[HighlightGlow] = MakeHighlightGlow();
             d[HighlightBracket] = MakeHighlightBracket();
+            d[Bubble] = MakeBubble();
+            d[BubbleTail] = MakeBubbleTail();
             return d;
         }
 
@@ -195,6 +197,43 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                     double fade = dx < 9 && y > line + 10 ? Math.Max(0, 1 - (y - line - 10) / (h - line - 13.0)) : 1; // the hanger fades out downwards
                     p.Set(x, y, WithAlpha(PanelTokens.InkEdge, Cover(d - 3.4) * 0.6 * fade));
                     p.Blend(x, y, 0xFFFFFFFF, Cover(d - 1.9) * fade);
+                }
+            return p;
+        }
+
+        private const double BubbleInk = 3.0; // how thick the bubble's outline is
+
+        /// <summary>A comic speech bubble: parchment with round corners and a dark ink outline.</summary>
+        private static PixelImage MakeBubble()
+        {
+            const int n = 48;
+            const double r = 17;
+            var p = new PixelImage(n, n) { Smooth = true }.Slice(20);
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    double dx = Math.Max(0, Math.Abs(x - (n - 1) / 2.0) - ((n - 1) / 2.0 - 1 - r)), dy = Math.Max(0, Math.Abs(y - (n - 1) / 2.0) - ((n - 1) / 2.0 - 1 - r));
+                    double d = Math.Sqrt(dx * dx + dy * dy) - r; // below zero = inside
+                    p.Set(x, y, WithAlpha(PanelTokens.QrDark, Cover(d)));
+                    p.Blend(x, y, PanelTokens.BubbleFill, Cover(d + BubbleInk));
+                }
+            return p;
+        }
+
+        /// <summary>The bubble's tail, its tip down and a little to the left. The top is open: it covers the bubble's own outline there.</summary>
+        private static PixelImage MakeBubbleTail()
+        {
+            const int w = 52, h = 48; // drawn at half size: smooth edge
+            var p = new PixelImage(w, h) { Smooth = true };
+            const double ax = 7, bx = 45, tx = 17, ty = 45;
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    double k = y / ty, left = ax + (tx - ax) * k, right = bx + (tx - bx) * k;
+                    double lx = (tx - ax) / ty, rx = (tx - bx) / ty;
+                    double d = Math.Max((left - x) / Math.Sqrt(1 + lx * lx), (x - right) / Math.Sqrt(1 + rx * rx));
+                    p.Set(x, y, WithAlpha(PanelTokens.QrDark, Cover(d)));
+                    p.Blend(x, y, PanelTokens.BubbleFill, Cover(d + 2 * BubbleInk));
                 }
             return p;
         }

@@ -1,5 +1,5 @@
 ﻿; The installer for Windows. Built by tools/package/package.sh with Inno Setup 6 (a free installer builder):
-;   ISCC /DAppVer=1.0.1 /DSrc=<the "COPY CONTENTS INTO GAME FOLDER" folder> /DDocs=<the package folder> /DOut=<dist> installer.iss
+;   ISCC /DAppVer=1.0.4 /DSrc=<the "COPY CONTENTS INTO GAME FOLDER" folder> /DDocs=<the package folder> /DOut=<dist> installer.iss
 ; It finds the game, puts the mod in, and adds the mod loader (BepInEx) only if the game has none.
 ; The mod's updater runs it with /SILENT /SUPPRESSMSGBOXES /NORESTART /WAITGAME=1 /DIR="<game folder>" (Coop/Update/Updater.cs).
 ; Removing it takes away only what it put there: a mod loader that was there before, or that other mods now use, stays.
@@ -15,6 +15,14 @@ AppName=DD2 Couch Co-op+
 AppVersion={#AppVer}
 AppVerName=DD2 Couch Co-op+ {#AppVer}
 AppPublisher=Ashmatonia Studios
+AppPublisherURL=https://dd2cc.ashmatonia.com
+AppSupportURL=https://github.com/Ashmata/dd2-couch-coop-plus/issues
+AppUpdatesURL=https://github.com/Ashmata/dd2-couch-coop-plus/releases
+AppContact=contactus@ashmatonia.com
+AppCopyright=Copyright (c) 2026 Ashmatonia Studios. MIT licence.
+VersionInfoVersion={#AppVer}
+VersionInfoDescription=DD2 Couch Co-op+ Setup
+SetupMutex=Dd2CouchCoopPlusSetup
 UninstallDisplayName=DD2 Couch Co-op+ (Darkest Dungeon II mod)
 DefaultDirName={code:GameFolder}
 AppendDefaultDirName=no
@@ -49,7 +57,7 @@ WizardSelectDir=Choose your Darkest Dungeon II game folder
 SelectDirDesc=The folder with "Darkest Dungeon II.exe" in it. The mod goes into that folder.
 SelectDirLabel3=Setup puts the mod into the game's own folder: the one with "Darkest Dungeon II.exe" in it.
 SelectDirBrowseLabel=Steam: right-click Darkest Dungeon II, Manage, Browse local files; the folder that opens is the one. Epic: the game's folder under Epic Games.
-FinishedLabel=Start Darkest Dungeon II: the F8 panel opens on the main menu, and F8 opens and closes it. Choose Local (Couch Co-op) or Online (Online Co-op) and follow the numbered steps.%n%nDD2 Couch Co-op+ · An Ashmatonian Mod
+FinishedLabel=Start Darkest Dungeon II: the F8 panel opens on the main menu, and F8 opens and closes it. Scan the HOST ONLY code with your own phone, then choose LAN (Couch Co-op) or WAN (Online Co-op).%n%nDD2 Couch Co-op+ · An Ashmatonian Mod
 
 [Tasks]
 Name: "saves"; Description: "Make a copy of my save files first (recommended)"
@@ -535,15 +543,20 @@ begin
   // The mod loader goes in when the game has none, and is refreshed when an earlier setup of this mod put it there.
   Loader := FileExists(Marker()) or not (FileExists(ExpandConstant('{app}\winhttp.dll')) or DirExists(ExpandConstant('{app}\BepInEx\core')));
   Log('Mod loader added by this setup: ' + IntToStr(Ord(Loader)));
-  if WizardIsTaskSelected('saves') then
+  // Not in the updater's silent runs: every update would leave another copy, and there is one from the first install.
+  if WizardIsTaskSelected('saves') and not WizardSilent() then
   begin
     Saves := ExpandConstant('{userappdata}\..\LocalLow\RedHook\Darkest Dungeon II\SaveFiles');
     Spare := Saves + ' before co-op mod ' + GetDateTimeString('yyyy-mm-dd hh.nn', '-', '.');
-    if DirExists(Saves) then
-      if not (Exec(ExpandConstant('{cmd}'), '/C xcopy "' + Saves + '" "' + Spare + '\" /E /I /Q /Y', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0)) then
-        Log('The save files could not be copied (' + IntToStr(Code) + ')')
-      else
-        Log('Save files copied to ' + Spare);
+    Code := -1;
+    if DirExists(Saves) and Exec(ExpandConstant('{cmd}'), '/C xcopy "' + Saves + '" "' + Spare + '\" /E /I /Q /Y', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
+      Log('Save files copied to ' + Spare)
+    else
+    begin
+      Log('The save files could not be copied (' + IntToStr(Code) + ')');
+      if SuppressibleMsgBox('Your save files were not copied. They were expected here:' + #13#10#13#10 + Saves + #13#10#13#10 + 'The mod does not change them, but a copy is safer. Install the mod anyway?', mbConfirmation, MB_YESNO, IDYES) = IDNO then
+        Result := 'Nothing was installed. Copy your save files by hand, or run this setup again without that box ticked.';
+    end;
   end;
 end;
 

@@ -88,6 +88,16 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         public string Status;
         /// <summary>One line for the Shared Screen while the panel is hidden; null = draw nothing.</summary>
         public string Banner;
+        /// <summary>What of <see cref="Banner"/> is drawn: all of it in a fight, where the corner is empty. Elsewhere only what the host cannot see on a phone of their own (Hub/ViewsAndStatus.cs).</summary>
+        public string Corner;
+    }
+
+    /// <summary>What a player says right now: a ping in the words of a speech bubble, and the hero who says it (0 = none on the field).</summary>
+    public struct Speech
+    {
+        public int Seat;
+        public uint Hero;
+        public string Words;
     }
 
     /// <summary>One button of the host panel's "Remote play" section.</summary>

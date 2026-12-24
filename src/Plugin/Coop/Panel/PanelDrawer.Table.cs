@@ -28,7 +28,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 // Gold while the player is away and nobody plays for them: that is the press being suggested.
                 if (guest && B.Press(t, new Rect(Wide - 168f, y + 1f, 168f, High), on ? "Give Back" : "Play for Them", true, away && !on) && a.SetTakeover != null) a.SetTakeover(s.Seat, !on);
                 // The host's own seat: their phone as the host controller (PanelDrawer.HostQr.cs).
-                if (!guest && B.Press(t, new Rect(Wide - 168f, y + 1f, 168f, High), m.HostOnPhone ? "Replace Phone" : "Use My Phone", true, false)) OpenHostQr(a);
+                if (!guest && B.Press(t, new Rect(Wide - 168f, y + 1f, 168f, High), m.HostOnPhone ? "Replace Phone" : "Use My Phone", true, false)) OpenHostQr(m, a);
                 y += 50f;
                 if (guest)
                 {

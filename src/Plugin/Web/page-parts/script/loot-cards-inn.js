@@ -1,5 +1,5 @@
   // ---------- after a fight: the spoils (docs/inn-screens.md) ----------
-  const loot = { d: null, look: null, note: '', sure: '' };
+  const loot = { d: null, look: null, note: '', sure: '', at: 0 };
   function onLoot(m) {
     const log = !!loot.d && loot.d.title === 'Travelogue';
     loot.d = m.open !== true ? null : { title: str(m.title, 40), text: str(m.text, 160), gains: arr(m.gains).slice(0, 6).map(x => str(x, 60)),
@@ -9,14 +9,27 @@
     render();
   }
   function askLoot(verb, key) { loot.note = send({ type: 'loot', verb, key: key || '' }) ? '' : 'Not connected. Try again in a moment.'; render(); }
+  // Twice within 4 seconds, like Pass; a bounced double tap is not a confirmation.
+  function leaveRest(what) {
+    const now = Date.now(), since = now - loot.at;
+    if (loot.sure === what && since < 4000) {
+      if (since < 250) return;
+      loot.sure = '';
+      askLoot('leave', what);
+      return;
+    }
+    loot.sure = what; loot.at = now;
+    setTimeout(() => { if (loot.at === now && loot.sure) { loot.sure = ''; render(); } }, 4050);
+    render();
+  }
   function lootScreen() {
-    const d = loot.d, it = d.items.find(x => x.key === loot.look), what = d.items.length ? d.items.length + ':' + d.items[0].key : '', sure = !!what && loot.sure === what;   // things are lost for good, so the same player taps twice
+    const d = loot.d, it = d.items.find(x => x.key === loot.look), what = d.items.length ? d.items.length + ':' + d.items[0].key : '', sure = !!what && loot.sure === what && Date.now() - loot.at < 4000;   // things are lost for good, so the same player taps twice
     return [h('h1', null, d.title), d.gains.length ? h('p', { id: 'gains' }, d.gains.join(' · ')) : null,
       d.items.length ? h('div', { class: 'wall', id: 'spoils' }, d.items.map(x => btn({ class: 'gi' + (x === it ? ' sel' : ''), 'data-loot': x.key, 'data-k': 'lo' + x.key, click: () => { loot.look = x === it ? null : x.key; loot.note = ''; render(); } },
         icon('lo' + x.key, x.icon, 'it', initial(x.name)), x.qty > 1 ? h('span', { class: 'qty' }, '×' + x.qty) : null, h('span', { class: 'nm' }, x.name)))) : h('p', { class: 'dim' }, d.text || 'Nothing left to take.'),
       loot.note ? h('p', { class: 'why', id: 'lootnote', role: 'status' }, loot.note) : null,
       d.items.length ? [btn({ class: 'primary wide', id: 'takeall', 'data-k': 'takeall', click: () => askLoot('all') }, 'Take all'),
-        btn({ class: 'wide', id: 'lootleave', 'data-k': 'lootleave', click: () => { if (sure) askLoot('leave', what); else { loot.sure = what; render(); } } }, sure ? 'Sure? Tap again to leave it' : 'Leave the rest'),
+        btn({ class: 'wide', id: 'lootleave', 'data-k': 'lootleave', click: () => leaveRest(what) }, sure ? 'Sure? Tap again to leave it' : 'Leave the rest'),
         d.items.some(x => !x.fits) ? h('p', { class: 'dim' }, 'The bag has no room for some of it.') : null] : btn({ class: 'primary wide', id: 'lootleave', 'data-k': 'lootleave', click: () => askLoot('leave') }, 'Continue'),
       it ? tip(icon('tip' + it.key, it.icon, 'it', initial(it.name)), it.name, h('p', null, it.desc),
         btn({ class: 'primary wide', id: 'takeone', 'data-k': 'takeone', disabled: !it.fits, click: () => askLoot('take', it.key) }, it.fits ? 'Take' + (it.qty > 1 ? ' ' + it.qty : '') : 'No room in the bag')) : null];
@@ -62,7 +75,7 @@
     h('div', { class: 'acts' }, btn({ 'data-k': 'dk' + c.hero, click: () => askScreen(c, 'ok') }, c.button)))) : null;
 
   // ---------- the Inn (docs/inn-screens.md): one purse, one shopping cart, and a vote to check out ----------
-  const inn = { d: null, at: '', look: null, note: '', sort: '', hero: null, heroes: [], told: '' };
+  const inn = { d: null, at: '', look: null, note: '', sort: '', hero: null, heroes: [], told: '', plays: 0 };
   let rooms = [];
   function onInn(m) {
     const shares = x => arr(obj(x).shares).map(s => { s = obj(s); return { seat: int(s.seat, 0), n: int(s.n, 0) }; }), c = obj(m.cart);
@@ -71,15 +84,16 @@
       heroes: arr(m.heroes).slice(0, 8).map(x => ({ id: int(obj(x).id, 0), name: str(obj(x).name, 40) })),
       offers: arr(m.offers).slice(0, 80).map(x => { x = obj(x); return { id: str(x.id, 128), kind: str(x.kind, 10), sort: str(x.sort, 12), name: str(x.name, 80), desc: str(x.desc, 320), hero: int(x.hero, 0), qty: int(x.qty, 1), cost: int(x.cost, 0), cur: str(x.cur, 80), icon: iconUrl(x.icon) || null, n: int(x.n, 0), itemId: str(x.itemId, 80) }; }),
       armor: int(m.armor, 0), armorMax: int(m.armorMax, 0), wheels: int(m.wheels, 0), wheelsMax: int(m.wheelsMax, 0),
+      pickers: arr(m.pickers).map(x => int(x, 0)), joining: int(m.joining, 0), recruits: arr(m.recruits).slice(0, 40).map(x => { x = obj(x); return { id: int(x.id, 0), name: str(x.name, 40), cls: str(x.cls, 40), icon: iconUrl(x.icon) || null }; }),
       rest: arr(m.rest).slice(0, 40).map(x => { x = obj(x); return { key: str(x.key, 128), name: str(x.name, 80), desc: str(x.desc, 420), qty: int(x.qty, 1), targets: int(x.targets, 0), icon: iconUrl(x.icon) || null }; }),
       coach: arr(m.coach).slice(0, 60).map(x => { x = obj(x); return { key: str(x.key, 128), kind: str(x.kind, 12), name: str(x.name, 80), desc: str(x.desc, 420), fixed: x.fixed === true, locked: x.locked === true, icon: iconUrl(x.icon) || null }; }),
       skills: arr(m.skills).slice(0, 80).map(x => { x = obj(x); return { hero: int(x.hero, 0), id: str(x.id, 100), name: str(x.name, 80), desc: str(x.desc, 320), cost: int(x.cost, 1), icon: iconUrl(x.icon) || null }; }) };
     if (!inn.d) { inn.look = null; inn.note = ''; inn.at = ''; inn.heroes = []; }
     render();
   }
-  function askInn(verb, extra) { inn.note = ''; if (!send(Object.assign({ type: 'inn', verb }, extra))) inn.note = 'Not connected. Try again in a moment.'; render(); }
+  function askInn(verb, extra) { inn.note = ''; inn.good = false; if (!send(Object.assign({ type: 'inn', verb }, extra))) inn.note = 'Not connected. Try again in a moment.'; render(); }
   const shareOf = (list, seat) => list.find(x => x.seat === seat) || { n: 0 };
-  const ROOM = { item: 'Provisioner', skill: 'Trainer', coach: 'Wainwright', rest: 'Inn items', list: 'Shopping cart' }, SORTS = [['', 'All'], ['combat', 'Combat items'], ['inn', 'Inn items'], ['trinket', 'Trinkets'], ['stagecoach', 'Coach items'], ['flame', 'Flames'], ['pet', 'Pets']];
+  const ROOM = { item: 'Provisioner', skill: 'Trainer', coach: 'Wainwright', rest: 'Inn items', list: 'Shopping cart', fresh: 'New hero' }, SORTS = [['', 'All'], ['combat', 'Combat items'], ['inn', 'Inn items'], ['trinket', 'Trinkets'], ['stagecoach', 'Coach items'], ['flame', 'Flames'], ['pet', 'Pets']];
   // The shop's filters as pictures, in the game's order: [filled shape, lines].
   const SORTART = { '': ['M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z'],
     combat: ['M10 5.6C14 3 18 2.8 21.2 4.8 22.2 11.500 20 16.800 15.200 20.200L13.600 18.200C17.400 15.400 19 11.600 18.700 6.700 16.500 5.900 14 6.400 11.600 7.900ZM2 2 5.600 3.500 13.200 13 11 14.800 3.300 6ZM7.800 16.500 14.600 10.900 16 12.600 9.200 18.200ZM12.400 16.800 14.200 15.300 17.200 19 15.400 20.500Z'],
@@ -101,7 +115,7 @@
   // The party's purse, and what the cart leaves of it.
   const purse = c => h('div', { class: 'purse', 'data-money': c.id }, h('span', { class: 'have' }, money(c.have, c.id)), c.cart ? [h('span', { class: 'dim' }, 'Cart ', money(c.cart, c.id)), h('span', { class: c.cart > c.have ? 'no' : 'dim' }, c.cart > c.have ? ['Short ', money(c.cart - c.have, c.id)] : ['Left ', money(c.have - c.cart, c.id)])] : null);
   const purses = () => h('div', { class: 'purses' }, inn.d.money.map(purse));   // side by side
-  const innNote = () => inn.note ? h('p', { class: 'why', id: 'innnote', role: 'status' }, inn.note) : null;
+  const innNote = () => inn.note ? h('p', { class: inn.good ? 'state' : 'why', id: 'innnote', role: 'status' }, inn.note) : null;
   function goRoom(id) { inn.from = id === 'list' ? inn.at : ''; inn.at = id; inn.look = null; inn.note = ''; inn.heroes = []; render(); try { window.scrollTo(0, 0); } catch (e) {} }
   const leaveRoom = () => goRoom(inn.at === 'list' ? inn.from || '' : '');
   // From the Bag tab at the Inn: to the room where this thing is used (Inn items, or the Wainwright for coach items),
@@ -205,10 +219,45 @@
         need ? h('div', { class: 'faces' }, d.heroes.map(u => face(heroPic(u.id), inn.heroes.indexOf(u.id) >= 0, () => toggle(u.id), null, { 'data-resthero': u.id }))) : h('p', { class: 'dim' }, 'For the whole party.'),
         btn({ class: 'primary wide', id: 'dorest', 'data-k': 'dorest', disabled: inn.heroes.length !== need, click: () => askInn('rest', { offer: it.key, heroes: inn.heroes.join(' ') }) }, inn.heroes.length !== need ? 'Pick ' + need + (need === 1 ? ' hero' : ' heroes') : 'Use')) : null];
   }
+  // Empty places in the party, for every player (Ashmata, play test 2026-12-23): whoever lost the hero picks the new one; a loss
+  // nobody saw (0 in pickers) is open to everyone; the host fills any place for anyone; the others can look and suggest.
+  const mayFill = () => !!inn.d && inn.d.pickers.length > 0 && (view.you.isHost || inn.d.pickers.indexOf(0) >= 0 || inn.d.pickers.indexOf(view.you.seat) >= 0);
+  const whoFills = () => { const p = inn.d.pickers, me = view.you.seat, others = [...new Set(p.filter(n => n && n !== me))].map(nameOf);
+    return [p.indexOf(me) >= 0 ? 'You lost a hero, so you choose who comes next.' : '', others.length ? others.join(' and ') + (others.length > 1 ? ' choose' : ' chooses') + ' for a lost hero.' : '', p.indexOf(0) >= 0 ? 'Anyone can choose a new hero.' : ''].filter(Boolean).join(' '); };
+  // How many places are empty, for the Heroes tab and the player screen too. 0 while heroes are being chosen for a new expedition.
+  const emptyCount = () => !view || camp.d || !view.heroes.length ? 0 : inn.d && inn.d.place === 'inn' ? Math.min(4, inn.d.pickers.length) : view.inCombat ? 0 : Math.max(0, 4 - view.heroes.length);
+  function toFresh() {
+    if (!(inn.d && inn.d.place === 'inn')) { toast('A new hero can join at the next Inn'); return; }
+    setTab('battle'); goRoom('fresh');
+  }
+  function emptyPlace() {
+    const d = inn.d, n = d ? d.pickers.length : 0, joins = n && d.recruits.find(x => x.id === d.joining);
+    if (!n || d.place !== 'inn') return null;
+    return h('div', { class: 'wish', id: 'emptyplace' }, h('b', null, joins ? joins.name + ' is joining\u2026' : n === 1 ? 'A place in the party is empty' : n + ' places in the party are empty'),
+      h('span', { class: 'dim' }, d.recruits.length ? whoFills() : 'No hero is free to join now.'),
+      d.recruits.length && !joins ? h('div', { class: 'acts' }, btn({ class: mayFill() ? 'primary' : '', id: 'gorecruit', 'data-k': 'gorecruit', click: toFresh }, mayFill() ? 'Choose a new hero' : 'See who can join')) : null);
+  }
+  function recruitRoom() {
+    const d = inn.d, x = d.recruits.find(q => 'r' + q.id === inn.look), inf = x && inn.info && inn.info.id === x.id ? inn.info : null, joins = d.recruits.find(q => q.id === d.joining);
+    const look = q => { inn.look = 'r' + q.id; inn.info = null; askInn('about', { hero: q.id }); }, path = inf && inf.paths.find(p => p.on);
+    if (!d.pickers.length) return [backBar('New hero'), h('p', { class: 'dim', id: 'partyfull' }, 'The party is complete.')];
+    // The host says who plays them; at first whoever the place belongs to.
+    const me = view.you.seat, may = mayFill(), host = view.you.isHost && view.seats.length > 1, own = d.pickers.indexOf(me) >= 0 || d.pickers.indexOf(0) >= 0;
+    const plays = host && view.seats.some(q => q.seat === inn.plays) ? inn.plays : own || !may ? me : d.pickers[0];
+    return [backBar('New hero'), h('p', { class: 'dim', id: 'whofills' }, (d.recruits.length ? '' : 'No hero is free to join now. ') + whoFills() + (may ? '' : ' You can suggest one, and ask for them later on the player screen.')), h('p', { class: 'dim' }, 'Free heroes: unlocked, not in the party, and alive.'), joins ? h('p', { class: 'state', role: 'status' }, joins.name + ' is joining\u2026') : x ? null : innNote(),
+      h('div', { class: 'camp', id: 'recruits' }, d.recruits.map(q => btn({ class: q === x ? 'on' : '', 'data-recruit': q.id, 'data-k': 'rc' + q.id, 'aria-label': q.cls || q.name, click: () => look(q) }, icon('ch' + q.id, q.icon, 'un', initial(q.cls || q.name)), h('span', { class: 'nm' }, q.cls || q.name)))),
+      x ? tip(icon('tiprc' + x.id, x.icon, 'un', initial(x.name)), x.name + (x.cls && x.cls !== x.name ? ', ' + x.cls : ''), innNote(),
+        host ? h('div', { class: 'faces', id: 'whoplays', role: 'group', 'aria-label': 'Who plays them' }, view.seats.map(q => btn({ class: 'small' + (q.seat === plays ? ' on' : ''), 'data-plays': q.seat, 'data-k': 'pl' + q.seat, 'aria-pressed': q.seat === plays ? 'true' : 'false', click: () => { inn.plays = q.seat; render(); } }, q.seat === me ? 'Me' : nameOf(q.seat)))) : null,
+        may ? btn({ class: 'primary wide', id: 'dorecruit', 'data-k': 'dorecruit', disabled: !!d.joining, click: () => { inn.plays = 0; askInn('recruit', host ? { hero: x.id, seat: plays } : { hero: x.id }); } }, plays === me ? 'Take ' + x.name : 'Take ' + x.name + ' for ' + nameOf(plays))
+          : btn({ class: 'wide', id: 'dosuggest', 'data-k': 'dosuggest', disabled: !!d.joining, click: () => askInn('suggest', { hero: x.id }) }, 'Suggest ' + x.name),
+        !inf ? h('p', { class: 'dim' }, 'Loading\u2026') : [heroFacts(inf.facts, inf.quote), path ? h('p', null, h('b', null, 'Path: '), path.name) : null,
+          h('p', null, h('b', null, 'Skills: '), inf.skills.filter(k => k.on).map(k => k.name).join(', ')),
+          inf.quirks.length ? h('ul', { class: 'list' }, inf.quirks.map(k => h('li', null, h('b', null, (k.good ? '+ ' : '- ') + k.name), k.desc ? ': ' + k.desc : ''))) : null]) : null];
+  }
   // The Inn itself: four rooms. Everyone walks around on their own; the tags show who is where.
   function innHub() {
     const d = inn.d, me = view.you, room = (id, line, things) => btn({ 'data-inn': id, 'data-k': 'in' + id, click: () => goRoom(id) }, pcArt(id), h('b', null, ROOM[id]), h('small', null, line), things && things.some(x => x.icon) ? h('span', { class: 'glimpse', 'aria-hidden': 'true' }, things.filter(x => x.icon).slice(0, 3).map((x, i) => icon('gl' + id + i, x.icon, 'it', ''))) : null, h('span', { class: 'here' }, there(ROOM[id]).map(x => seatPill(x.seat)))), pts = shareOf(d.points, me.seat).n, goods = d.offers.filter(o => o.kind === 'item' || o.kind === 'coach');
-    return [innRoll(), innNote(), purses(), h('div', { class: 'rooms', id: 'innrooms' },
+    return [innRoll(), emptyPlace(), innNote(), purses(), h('div', { class: 'rooms', id: 'innrooms' },
       room('item', goods.length + (goods.length === 1 ? ' thing' : ' things') + ' for sale', goods), room('skill', pts ? pts + (pts === 1 ? ' point' : ' points') + ' to spend' : 'No points left'),
       room('coach', 'Armor ' + d.armor + '/' + d.armorMax + ', wheels ' + d.wheels + '/' + d.wheelsMax), room('rest', d.rest.length ? d.rest.reduce((a, x) => a + x.qty, 0) + ' to use' : 'None in the bag', d.rest)), listBtn()];
   }
@@ -223,6 +272,7 @@
     if (inn.at === 'coach') return wainwright();
     if (inn.at === 'rest') return restRoom();
     if (inn.at === 'list') return listRoom();
+    if (inn.at === 'fresh') return recruitRoom();
     if (inn.at !== 'item') return innHub();
     return [backBar('Provisioner'), purses(), listBtn(), inn.look ? null : innNote(), shelf(d.offers.filter(o => o.kind === 'item' || o.kind === 'coach')), saleCard()];
   }

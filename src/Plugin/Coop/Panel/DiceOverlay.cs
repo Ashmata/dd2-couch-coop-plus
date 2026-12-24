@@ -184,7 +184,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 }
                 if (step && dice.Waiting) { if (dice.HostPress == null && dice.Note != null) Text(dice.Note, t.BannerText, plate.center.x, plate.y + 346f); }
                 else if (rethrow && !dice.MayRoll(Dd2CouchCoopPlus.Core.Session.HostSeat)) Text("Tie! Roll again on your phones.", t.BannerText, plate.center.x, plate.y + 346f);
-                else if (!dice.Waiting) Text(!landed ? "The picks differ. Highest roll wins." : !last ? "Tie!" : named ? dice.WinnerText : "", t.BannerText, plate.center.x, plate.y + 346f);
+                else if (!dice.Waiting) Text(!landed ? "It's a tie. Highest roll wins." : !last ? "Tie!" : named ? dice.WinnerText : "", t.BannerText, plate.center.x, plate.y + 346f);
             }
             finally { GUI.color = old; GUI.matrix = oldMatrix; }
         }

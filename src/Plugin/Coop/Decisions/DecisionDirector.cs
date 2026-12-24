@@ -539,7 +539,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             var core = new List<VoteOption>();
             foreach (Opt o in options) core.Add(new VoteOption(o.Id, o.Label));
             ReleaseHold();
-            int id = _session.OpenVote(title, core);
+            int id = _session.OpenVote(title, core, 0, moment == Dialog ? "no" : null); // a question from the game needs everyone: without agreement the answer is no
             _active = new Active { CoreId = id, Moment = moment, Key = key, Title = title, Subtitle = subtitle ?? "", Vote = true, Options = options, CoachHold = coachHold, Single = options.Count == 1 && moment != Confession, OpenedMs = now };
             // The expedition decides the whole run: even with one unlocked (a new game offers only Denial) every player
             // present confirms it, so it is never chosen by one player alone (play test 2026-12-10).
@@ -667,6 +667,20 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             dice.Note = note;
         }
 
+        /// <summary>The word the phones get for how a vote was settled.</summary>
+        private static string How(PartyOutcome o)
+        {
+            switch (o)
+            {
+                case PartyOutcome.Dice: return "dice";
+                case PartyOutcome.SinglePick: return "single";
+                case PartyOutcome.Majority: return "majority";
+                case PartyOutcome.NotAgreed: return "split";
+                default: return "agreed";
+            }
+        }
+
+        public const string DecidedWithout = " was removed. The other votes decide.";
         public const string RolledAgain = " was removed, so the dice are rolled again without them.";
 
         /// <summary>
@@ -682,7 +696,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             Instruction again = _session.RerollWithout(gone.Seat);
             if (again == null) return false;
             _log("decision d" + a.CoreId + ": seat " + gone.Seat + " was removed mid-roll; settled again without it");
-            _session.AddNotice(gone.Name + RolledAgain);
+            _session.AddNotice(gone.Name + (again.Party.Outcome == PartyOutcome.Dice ? RolledAgain : DecidedWithout));
             a.Rolling = null;
             a.Dice = null;
             _rev++;
@@ -712,14 +726,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         {
             Active a = _active;
             if (ins == null || a == null || a.Done || a.Rolling != null || ins.DecisionId != a.CoreId) return;
-            if (a.Moment == Dialog && ins.Kind == InstructionKind.ApplyVote && ins.Party.Outcome == PartyOutcome.Dice)
-            {
-                // No dice on a question from the game: without agreement the answer is no.
-                ins.Party.Outcome = PartyOutcome.Unanimous;
-                ins.Party.WinningSeat = 0;
-                ins.Party.OptionId = "no";
-                ins.Party.Rounds.Clear();
-            }
             if (ins.Kind != InstructionKind.ApplyVote || ins.Party.Outcome != PartyOutcome.Dice || ins.Party.Rounds.Count == 0)
             {
                 CarryOut(ins, now);
@@ -739,7 +745,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             _session.KeepParty(a.RollUntil + 1000);
             _rev++;
             Brief(dice);
-            _log("decision d" + a.CoreId + ": the picks differ, waiting for someone to press Roll");
+            _log("decision d" + a.CoreId + ": a tie, waiting for someone to press Roll");
         }
 
         private void CarryOut(Instruction ins, long now)
@@ -823,7 +829,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             if (string.IsNullOrEmpty(error)) error = "no reason given";
             _fallbackKey = a.Key;
             if (a.Moment == Region) { StayAtInn(null); _regionRefused = true; }
-            a.ResultText = "The game refused: " + error + " The host decides on the Shared Screen.";
+            a.ResultText = "The game refused: " + Ended(error) + " The host decides on the Shared Screen.";
             _session.AddNotice(a.ResultText);
             _log("decision d" + a.CoreId + " settled (" + a.Moment + (option == null ? "" : " -> " + option) + ") but the game REFUSED: " + error);
         }
@@ -946,7 +952,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             return Answer(seat, actionId, ResultCode.Failed, problem);
         }
 
-        /// <summary>Everyone is ready: settle the region from the wishes (dice if they differ), then leave. Null = on the way.</summary>
+        /// <summary>Everyone is ready: settle the region from the wishes (the most wishes win, dice for a tie), then leave. Null = on the way.</summary>
         private string StartLeave(long now)
         {
             JourneySnapshot s = _snap;
@@ -969,13 +975,15 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                 _leave = Leave.None;
                 return "The game refused: " + (error ?? "no reason given");
             }
-            // Who has no wish goes along with the first one. Wishes of players who left only count when nobody else has one.
+            // Who has no wish goes along with the others and does not count, or the first wish would win with their vote.
+            // Wishes of players who left only count when nobody else has one.
             var seats = new List<int>();
             // A seat the host plays for casts no pick: a pick is "the player did something", which would end Play for Them.
             for (int i = 1; i <= Session.MaxSeats; i++)
                 if (_session.SeatExists(i) && (i == Session.HostSeat || _session.StateOf(i) == SeatState.Connected && !_session.IsTakenOver(i))) seats.Add(i);
             string follow = null, wish;
             foreach (int i in seats) if (follow == null && _where.TryGetValue(i, out wish)) follow = wish;
+            bool none = follow == null;
             foreach (string w in _where.Values) follow = follow ?? w;
             bool differ = false;
             foreach (int i in seats) differ |= _where.TryGetValue(i, out wish) && wish != follow;
@@ -984,11 +992,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             OpenVote(Region, Region, "Where to next?", "Everyone is ready.", new List<Opt>(_whereOptions), false, now);
             int vote = _active.CoreId;
             foreach (int i in seats)
+            {
+                if (!_where.TryGetValue(i, out wish) && !(none && i == Session.HostSeat)) continue;
                 Forward(new ActionRequest
                 {
                     Seat = i, ActionId = "director:" + (++_seq).ToString(CultureInfo.InvariantCulture), BasedOnVersion = _session.Version,
-                    Kind = ActionKind.VotePick, DecisionId = vote, OptionId = _where.TryGetValue(i, out wish) ? wish : follow
+                    Kind = ActionKind.VotePick, DecisionId = vote, OptionId = wish ?? follow
                 });
+            }
             // Everyone who had to say "set out" has. The vote would still wait for a phone that just dropped (a vote
             // waits for those, a ready check does not): settle it now from the wishes that are in.
             if (_active != null && _active.CoreId == vote && !_active.Done && _active.Rolling == null && _session.PartyOpen)
@@ -997,6 +1008,13 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                 if (settled.Instruction != null) Handle(settled.Instruction, now);
             }
             return null;
+        }
+
+        /// <summary>A reason from the game or an error, ending like a sentence so another can follow.</summary>
+        private static string Ended(string reason)
+        {
+            string r = string.IsNullOrWhiteSpace(reason) ? "no reason given" : reason.Trim();
+            return r.EndsWith(".") || r.EndsWith("!") || r.EndsWith("?") ? r : r + ".";
         }
 
         /// <summary>The coach is not leaving after all: everyone is back in the rooms and gets ready again.</summary>
@@ -1088,7 +1106,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                 try { ok = _journey.TryConfirmDialog(true, out error); }
                 catch (Exception e) { ok = false; error = e.GetType().Name + " " + e.Message; }
                 _pollNow = true;
-                if (!ok) StayAtInn("The game refused to leave the Inn: " + (error ?? "no reason given") + " The host decides on the Shared Screen.");
+                if (!ok) StayAtInn("The game refused to leave the Inn: " + Ended(error) + " The host decides on the Shared Screen.");
                 else _log("leave the Inn: dialog confirmed");
             }
             else if (now >= _leaveDeadline)
@@ -1576,7 +1594,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                 else
                 {
                     j.Obj().Str("option", res.OptionId)
-                     .Str("how", res.Outcome == PartyOutcome.Dice ? "dice" : res.Outcome == PartyOutcome.SinglePick ? "single" : "agreed");
+                     .Str("how", How(res.Outcome));
                     j.Key("winnerSeat");
                     if (res.WinningSeat == 0) j.Null(); else j.Val((long)res.WinningSeat);
                     j.Key("dice").Arr();
@@ -1609,25 +1627,28 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             j.EndObj();
         }
 
+        /// <summary>The answer to a click the host just made on the PC that could not count, for a few seconds.</summary>
+        public string HostNote { get { return _clickNote != null && _clock.NowMs < _clickNoteUntil ? _clickNote : null; } }
+
         /// <summary>
         /// One line for the Shared Screen while a decision is in the views: "Which road? You: Left road. Waiting for
         /// Quinn." Null when there is none.
         /// </summary>
         public string BannerLine()
         {
-            if (_clickNote != null && _clock.NowMs < _clickNoteUntil) return _clickNote;
+            if (HostNote != null) return HostNote;
             Active a = _active;
             if (a == null) return null;
             PartyView pv = _session.GetViewFor(Session.HostSeat).Party;
             if (pv == null || pv.DecisionId != a.CoreId) return null;
             if (a.Rolling != null)
             {
-                if (!a.Dice.Waiting) return a.Title + " The picks differ. The dice decide.";
+                if (!a.Dice.Waiting) return a.Title + " It's a tie. The dice decide.";
                 // An away player's die is thrown by the host only: the line says whose, on the first throw as after a tie.
                 List<int> gone = AwayRollers(a.Dice), here = PresentRollers(a.Dice);
                 return a.Title + (a.Dice.Thrown > 0 ? " Tie! " + Names(a.Dice.NextSeats(), a.Dice) + (a.Dice.NextSeats().Count == 1 ? " rolls again." : " roll again.")
-                        : !a.Dice.Partial ? " The picks differ. Anyone can press Roll."
-                        : here.Count > 0 ? " The picks differ. Waiting for " + Names(here, a.Dice) + " to roll." : " The picks differ.")
+                        : !a.Dice.Partial ? " It's a tie. Anyone can press Roll."
+                        : here.Count > 0 ? " It's a tie. Waiting for " + Names(here, a.Dice) + " to roll." : " It's a tie.")
                     + (gone.Count == 0 ? "" : " " + Names(gone, a.Dice) + (gone.Count == 1 ? " is" : " are") + " away: press Roll for them.");
             }
             if (pv.Result != null)
@@ -1671,9 +1692,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         public const string AwayHoldsTail = " Play for Them or Remove lets the others go on.";
 
         /// <summary>For F8's bottom line: "The vote waits for Quinn, who is away. Play for Them or Remove lets the others go on." Null when no away player holds a decision.</summary>
-        public string AwayHoldLine()
+        /// <param name="corner">For the Shared Screen's corner: only what needs the host, and it names F8.</param>
+        public string AwayHoldLine(bool corner = false)
         {
             Active a = Open();
+            if (corner && a != null && !a.Vote) return null; // a ready check goes on by itself
             var names = new List<string>();
             if (a != null)
             {
@@ -1687,7 +1710,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             if (names.Count == 0) return null;
             string who = string.Join(" and ", names.ToArray());
             if (a == null) return "The dice wait for " + who + (names.Count == 1 ? ", who is away." : ", who are away.") + " Press Roll for " + who + " on the Shared Screen.";
-            return (a.Vote ? "The vote waits for " : "The others wait a moment for ") + who + (names.Count == 1 ? ", who is away." : ", who are away.") + (a.Vote ? AwayHoldsTail : "");
+            return (a.Vote ? "The vote waits for " : "The others wait a moment for ") + who + (names.Count == 1 ? ", who is away." : ", who are away.") + (!a.Vote ? "" : corner ? " Press F8 to play for them or remove them." : AwayHoldsTail);
         }
 
         // ------------------------------------------------------------ words

@@ -6,7 +6,7 @@ using D = Dd2CouchCoopPlus.Plugin.Coop.Panel.PanelDraw;
 namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
 {
     /// <summary>
-    /// The Connect tab (docs/host-panel-flow.md): "How are your friends joining?", then a numbered guide for that way only.
+    /// The Connect tab (docs/host-panel-flow.md): "How Would You Like to Connect?", then a numbered guide for that way only.
     /// Finished steps collapse to one ticked line (a click opens them again), the current one is open and marked in gold,
     /// the ones still to come are dim. Extras are under More options at the bottom.
     /// </summary>
@@ -15,15 +15,15 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         private float Connect(PanelTheme t, PanelModel p, HostPanelModel m, HostPanelActions a)
         {
             float y = 4f;
-            if (_hostQr) return HostQrView(t, p, m, a);                      // PanelDrawer.HostQr.cs
+            if (_askPhone) return FirstPage(t, m, a);
+            if (HostQrShowing) return HostQrView(t, p, m, a);                // PanelDrawer.HostQr.cs
             if (_way == null)
             {
-                y = Group(t, 0f, y, HostFlow.WayQuestion) + 22f;
+                y = Group(t, 0f, HostEntry(t, m, a, y), HostFlow.WayQuestion) + 14f;
                 if (Choice(t, ref y, HostFlow.LocalName, HostFlow.LocalAbout)) Go(PanelTab.Connect, JoinWay.Room);
                 y += 18f;
                 if (Choice(t, ref y, HostFlow.OnlineName, HostFlow.OnlineAbout)) Go(PanelTab.Connect, JoinWay.Away);
-                y = Thin(y + 18f) + 10f;
-                return HostEntry(t, m, a, y);
+                return y;
             }
 
             bool room = _way == JoinWay.Room;
@@ -49,7 +49,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             RemotePanelModel r = m.Remote;
             RoomPlan plan = HostFlow.Room(m.HomeOff ? null : m.Url, m.HomeOff, m.RemoteUrl, _roomHome);
             bool waiting = Waiting(p);
-            if (!waiting && HostFlow.AnyoneHere(p, null)) y = Say(0f, y, Wide, "Someone has joined. Anyone else follows the same steps.", t.PanelGood) + 10f;
+            if (!waiting && HostFlow.AnyoneHere(p, null)) y = Say(0f, y, Wide, "Someone has joined. Anyone else scans the same code.", t.PanelGood) + 10f;
             List<GuideStep> steps = HostFlow.RoomGuide(plan, waiting);
             for (int i = 0; i < steps.Count; i++)
             {
@@ -66,14 +66,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                         case StepKind.Scan:
                             if (plan.Link == null) return top;
                             top = Code(t, m, a, top, plan.Qr, plan.Link);
-                            if (plan.Qr == QrLink.Home)
-                            {
-                                top = Say(Indent, top, Wide - Indent, HostFlow.LocalNetworkTip, t.PanelGoldText) + 2f;
-                                return Say(Indent, top, Wide - Indent, "This is the same-Wi-Fi join link: the phone must be on " + HostFlow.SameNetwork + "." +
-                                    (plan.Swap != null ? " The remote play link needs no such permission: More Options." : " Remote play needs no such permission."), t.PanelSmall);
-                            }
-                            return Say(Indent, top, Wide - Indent, "This is the remote play join link: it works on any network, Wi-Fi or mobile data, and phones need no local-network permission.", t.PanelSmall);
-                        default: return Say(Indent, top, Wide - Indent, waiting ? "Their request is at the top of this panel now: check the name, then press Let Them In." : "When they have scanned the code, their request shows at the top of this panel with Let Them In.", t.PanelText);
+                            return plan.Qr == QrLink.Home ? Say(Indent, top, Wide - Indent, HostFlow.LocalNetworkTip, t.PanelGoldText) : top;
+                        default: return top;
                     }
                 });
             }
@@ -82,19 +76,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             if (!_more) return y;
             if (plan.Swap != null)
                 y = Option(t, y, plan.Swap, plan.Qr == QrLink.Home
-                    ? "Remote play link: works whatever network the phone is on (through the relay or another way you set up)."
-                    : "Same-Wi-Fi link: goes straight to this PC. For a phone on its Wi-Fi when the internet is slow.", () => _next = () => _roomHome = !_roomHome);
+                    ? "Works on any network."
+                    : "Straight to this PC, for when the internet is slow.", () => _next = () => _roomHome = !_roomHome);
             if (plan.Qr == QrLink.Home && plan.Link != null && m.UrlCount > 1)
                 y = Option(t, y, "Try Another Address (" + (m.UrlIndex + 1) + " of " + m.UrlCount + ")",
-                    "This PC is on more than one network. Try the next one if the phone cannot open the page.", a.NextAddress);
+                    "If the phone cannot open the page.", a.NextAddress);
             if (plan.Link != null)
             {
                 string link = plan.Link;
-                y = Option(t, y, m.CopiedText == link ? "Join Link Copied" : "Copy the Join Link", "To open it on a phone some other way.", () => { if (a.Copy != null) a.Copy(link); });
+                y = Option(t, y, m.CopiedText == link ? "Join Link Copied" : "Copy the Join Link", "To send it instead of scanning.", () => { if (a.Copy != null) a.Copy(link); });
             }
-            if (plan.Link != null) y = Option(t, y, HostFlow.NewLink, HostFlow.NewLinkAbout, a.RemoteNewLink);
+            if (plan.Link != null) y = NewLink(t, a, y);
             if (plan.Qr == QrLink.Home && plan.Link != null)
-                y = Say(0f, y, Wide, "Page will not open? The phone must be on " + HostFlow.SameNetwork + ", and its browser must be allowed to find devices on the local network (the page says how). " + HostFlow.FirewallTip + " Or turn on remote play.", t.PanelSmall);
+                y = Say(0f, y, Wide, "Page will not open? The phone must be on " + HostFlow.SameNetwork + ". " + HostFlow.FirewallTip + " Or turn on remote play.", t.PanelSmall);
             return y;
         }
 
@@ -105,7 +99,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             bool joined = r != null && r.Devices.Count > 0 || HasWatchers(m), sharing = m.Share != null && m.Share.On;
             string link = m.WatchUrl ?? m.RemoteUrl, invite = HostFlow.InviteText(link);
             List<GuideStep> steps = HostFlow.AwayGuide(on, _inviteShown || HostFlow.InviteCopied(_inviteCopied, invite), waiting, joined, sharing, _skipShare);
-            if (!steps.Exists(x => x.Current)) y = Say(0f, y, Wide, "All done. For another player, send them the invite in step 3.", t.PanelGood) + 10f;
+            if (!steps.Exists(x => x.Current)) y = Say(0f, y, Wide, "All set. The same link works for anyone else.", t.PanelGood) + 10f;
             for (int i = 0; i < steps.Count; i++)
             {
                 GuideStep s = steps[i];
@@ -117,20 +111,20 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                         case StepKind.Invite:
                             if (!on) return top;
                             if (link == null) return Say(Indent, top, Wide - Indent, r.ShownNote ?? HostFlow.NoLinkYet, t.PanelText);
-                            top = Code(t, m, a, top, QrLink.Watch, link);
-                            if (B.Press(t, new Rect(Indent, top, Wide - Indent, High + 6f), m.CopiedText == invite ? "Invite Copied" : "Copy Invite (Watch Link)", true, true) && a.Copy != null)
+                            if (B.Press(t, new Rect(Indent, top, Wide - Indent, High + 6f), m.CopiedText == invite ? "Invite Copied" : "Copy Invite Link", true, true) && a.Copy != null)
                             {
                                 a.Copy(invite);
                                 _next = () => _inviteAsked = invite; // ticked once the clipboard has it (Begin)
                             }
-                            return Say(Indent, top + High + 14f, Wide - Indent, "Copy Invite puts the watch link on your clipboard for Discord or a text message. The watch link opens a page that shows your screen share and the player join code; you let each device in from this panel.", t.PanelSmall);
-                        case StepKind.LetIn:
-                            return Say(Indent, top, Wide - Indent, waiting ? "Their request is at the top of this panel now: check the name, then press Let Them In."
-                                : "When they open the watch link, their join request shows at the top of this panel.", t.PanelText);
+                            top = Say(Indent, top + High + 14f, Wide - Indent, "They open it on a computer or TV.", t.PanelText) + 6f;
+                            // QR codes are controllers; the screen is a link. Only for watching on a tablet, and it glows red.
+                            if (B.Link(t, new Rect(Indent, top, Wide - Indent, 26f), _screenQr ? "Hide the Screen QR" : "Watching on a Tablet? Show a QR")) _next = () => _screenQr = !_screenQr;
+                            return _screenQr ? Code(t, m, a, top + 34f, QrLink.Watch, link) + 10f : top + 30f;
+                        case StepKind.LetIn: return top;
                         default:
                             top = Share(t, m, a, top, Indent);
                             if (sharing) return top;
-                            if (B.Link(t, new Rect(Indent, top + 6f, Wide - Indent, 26f), _skipShare ? "Screen share skipped (click to undo)" : "Skip screen share (they use Discord or a call instead)"))
+                            if (B.Link(t, new Rect(Indent, top + 6f, Wide - Indent, 26f), _skipShare ? "Screen share skipped (click to undo)" : "Skip (we use Discord or a call)"))
                                 _next = () => _skipShare = !_skipShare;
                             return top + 34f;
                     }
@@ -146,12 +140,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             if (m.RemoteUrl != null)
             {
                 string player = m.RemoteUrl;
-                y = Option(t, y, m.CopiedText == player ? "Player Link Copied" : "Copy Player Link Only", "Player link: opens the phone controller straight away, without the watch page.", () => { if (a.Copy != null) a.Copy(player); });
+                y = Option(t, y, m.CopiedText == player ? "Player Link Copied" : "Copy Player Link Only", "The controller only, without the picture.", () => { if (a.Copy != null) a.Copy(player); });
             }
             if (on && !string.IsNullOrEmpty(r.TypedCode))
                 y = Option(t, y, r.TypedCodeButton, "Typed code: " + r.TypedCode, a.RemoteTypedCode);
-            if (on) y = Option(t, y, HostFlow.NewLink, HostFlow.NewLinkAbout, a.RemoteNewLink);
-            if (on) y = Option(t, y, "Stop Remote Play", "Turns internet play off: nobody new can join from outside, and your game disconnects from the relay.", a.RemoteStop);
+            if (on) y = NewLink(t, a, y);
+            if (on) y = Option(t, y, "Stop Remote Play", "Your game disconnects from the relay.", a.RemoteStop);
             if (on && !string.IsNullOrEmpty(r.MethodText)) y = Say(0f, y, Wide, "Connected through: " + r.MethodText + ". The other ways are under Players & Settings.", t.PanelSmall);
             return y;
         }
@@ -190,29 +184,29 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         }
 
         /// <summary>Remote play is off, starting, or could not start: the one thing to press.</summary>
-        private float TurnOn(PanelTheme t, RemotePanelModel r, HostPanelActions a, float y)
+        private float TurnOn(PanelTheme t, RemotePanelModel r, HostPanelActions a, float y, float x = Indent)
         {
-            const float w = Wide - Indent;
-            if (r == null || !r.Available) return Say(Indent, y, w, "Remote play is not available right now.", t.PanelText);
+            float w = Wide - x;
+            if (r == null || !r.Available) return Say(x, y, w, "Remote play is not available right now.", t.PanelText);
             switch (r.State)
             {
                 case RemotePanelState.Working:
-                    y = Say(Indent, y, w, "Getting remote play ready… " + (r.Lines.Count > 0 ? r.Lines[0] : ""), t.PanelText) + 12f;
-                    if (B.Press(t, new Rect(Indent, y, w, High), "Cancel", true, false) && a.RemoteStop != null) a.RemoteStop();
+                    y = Say(x, y, w, "Starting… " + (r.Lines.Count > 0 ? r.Lines[0] : ""), t.PanelText) + 12f;
+                    if (B.Press(t, new Rect(x, y, w, High), "Cancel", true, false) && a.RemoteStop != null) a.RemoteStop();
                     return y + High;
                 case RemotePanelState.Failed:
-                    y = Say(Indent, y, w, "Could not start: " + (r.Alert ?? "no reason given."), t.PanelBad) + 12f;
+                    y = Say(x, y, w, "Could not start: " + (r.Alert ?? "no reason given."), t.PanelBad) + 12f;
                     float half = (w - 12f) / 2f;
-                    if (B.Press(t, new Rect(Indent, y, half, High), "Try Again", true, true)) Begin(r, a);
-                    if (B.Press(t, new Rect(Indent + w - half, y, half, High), "Turn Off", true, false) && a.RemoteStop != null) a.RemoteStop();
+                    if (B.Press(t, new Rect(x, y, half, High), "Try Again", true, true)) Begin(r, a);
+                    if (B.Press(t, new Rect(x + w - half, y, half, High), "Turn Off", true, false) && a.RemoteStop != null) a.RemoteStop();
                     y += High + 8f;
-                    return Say(Indent, y, w, "How remote play connects is under Players & Settings, \"Remote Play: How It Connects\".", t.PanelSmall);
+                    return Say(x, y, w, "Other ways to connect are under Players & Settings.", t.PanelSmall);
                 case RemotePanelState.On:
                     return y;
                 default:
-                    y = Say(Indent, y, w, HostFlow.AwayOffText(r.RelayHost), t.PanelText) + 12f;
-                    if (B.Press(t, new Rect(Indent, y, w, High + 6f), "Turn On Remote Play", true, true)) Begin(r, a);
-                    return Say(Indent, y + High + 14f, w, HostFlow.StaysOn, t.PanelSmall);
+                    y = Say(x, y, w, HostFlow.AwayOffText(r.RelayHost), t.PanelText) + 12f;
+                    if (B.Press(t, new Rect(x, y, w, High + 6f), "Turn On Remote Play", true, true)) Begin(r, a);
+                    return Say(x, y + High + 14f, w, HostFlow.StaysOn, t.PanelSmall);
             }
         }
 
@@ -230,11 +224,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             if (s != null && s.Problem != null) y = Say(x, y, w, s.Problem, t.PanelBad) + 8f;
             if (on)
             {
-                y = Say(x, y, w, "Sharing: the game window only, to watchers you let in.", t.PanelText) + 2f;
+                y = Say(x, y, w, "Sharing the game window.", t.PanelText) + 2f;
                 y = Say(x, y, w, HostFlow.ShareSound(s), s.AppAudio ? t.PanelGood : t.PanelBad) + 8f;
             }
-            else if (open) y = Say(x, y, w, "Starting the screen share. Its browser window stays off screen: everything is here.", t.PanelText) + 8f;
-            else y = Say(x, y, w, "Screen share sends only the game window and its sound, only to watchers you let in. Its browser window stays off screen: everything is here.", t.PanelText) + 8f;
+            else if (open) y = Say(x, y, w, "Starting…", t.PanelText) + 8f;
+            else y = Say(x, y, w, "Only the game window and its sound, only to people you let in.", t.PanelText) + 8f;
             if (on || open)
             {
                 if (B.Press(t, new Rect(x, y, half, High), "Restart", true, false) && a.OpenShare != null) a.OpenShare();
@@ -274,6 +268,18 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         }
 
         /// <summary>One thing under More options: a button and one plain line about it.</summary>
+        private bool _newLinkAsk;
+
+        /// <summary>New Link drops every phone at once, so it asks first, like Remove.</summary>
+        private float NewLink(PanelTheme t, HostPanelActions a, float y)
+        {
+            if (!_newLinkAsk) return Option(t, y, HostFlow.NewLink, HostFlow.NewLinkAbout, () => _next = () => _newLinkAsk = true);
+            y = Say(0f, y, Wide, HostFlow.NewLinkAsk, t.PanelText) + 4f;
+            if (B.Press(t, new Rect(0f, y, 260f, High), "Yes, New Link", true, false)) { _next = () => _newLinkAsk = false; if (a.RemoteNewLink != null) a.RemoteNewLink(); }
+            if (B.Press(t, new Rect(276f, y, 160f, High), "Keep", true, false)) _next = () => _newLinkAsk = false;
+            return y + High + 18f;
+        }
+
         private static float Option(PanelTheme t, float y, string label, string about, System.Action run)
         {
             if (label != null && B.Press(t, new Rect(0f, y, Wide, High), label, true, false) && run != null) run();
@@ -286,10 +292,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         {
             bool right = m.QrText == link;
             if (!right && Event.current.type == EventType.Repaint && a.ShowQr != null) a.ShowQr(which);
-            // A label above every code: SCREEN SHARE (watch link) or CONTROLLER (player link).
-            GUI.Label(new Rect(Indent, y, Wide - Indent, 26f), HostFlow.QrTitle(which), which == QrLink.Watch ? t.PanelGold : t.PanelGood);
-            y = Say(Indent, y + 26f, Wide - Indent, HostFlow.QrAbout(which), t.PanelSmall) + 8f;
+            // A controller's code needs no label; the screen's says it is not one, in red, and glows red.
+            bool screen = which == QrLink.Watch;
+            if (screen) y = Say(Indent, y, Wide - Indent, HostFlow.QrTitle(which), t.PanelBad) + 18f;
             var box = new Rect(Indent + Mathf.Floor((Wide - Indent - Qr) / 2f), y, Qr, Qr);
+            if (screen) B.RedGlow(box);
             if (right && m.Qr != null) GUI.DrawTexture(box, m.Qr, ScaleMode.ScaleToFit, false);
             else
             {

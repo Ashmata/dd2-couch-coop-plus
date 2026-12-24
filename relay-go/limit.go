@@ -4,6 +4,7 @@ package main
 // minute (the page and its pictures). A fixed one-minute window per address, in memory only; old windows are swept.
 
 import (
+	"net/netip"
 	"sync"
 	"time"
 )
@@ -61,6 +62,54 @@ func (l *limiter) sweepLocked(now time.Time) {
 		if now.Sub(b.start) >= l.window {
 			delete(l.m, k)
 		}
+	}
+}
+
+// netKey: whose limit an address counts against. One home gets a whole /64 of IPv6 addresses, so those count as one.
+func netKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil || !a.Is6() || a.Is4In6() {
+		return ip
+	}
+	p, err := a.WithZone("").Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return p.String()
+}
+
+// lines caps the lines open at the same moment: in all, and per address. The per-minute limit above only slows down
+// how fast they are opened; a line can stay open for a day, so without this a few machines could fill the memory.
+type lines struct {
+	mu         sync.Mutex
+	max, perIP int
+	all        int
+	by         map[string]int
+}
+
+func newLines(max, perIP int) *lines { return &lines{max: max, perIP: perIP, by: map[string]int{}} }
+
+// take claims a place. status 0 = yes (give it back with done), else the HTTP answer.
+func (l *lines) take(key string) (status int, text string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.perIP > 0 && l.by[key] >= l.perIP {
+		return 429, "too many lines from this address"
+	}
+	if l.max > 0 && l.all >= l.max {
+		return 503, "the relay is full"
+	}
+	l.all++
+	l.by[key]++
+	return 0, ""
+}
+
+func (l *lines) done(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.all--
+	if l.by[key]--; l.by[key] <= 0 {
+		delete(l.by, key)
 	}
 }
 

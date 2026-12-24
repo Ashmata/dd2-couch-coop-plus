@@ -23,7 +23,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     public sealed partial class CoopHub
     {
         public const int ViewerIdBase = 1000000;
-        public const int MaxPendingViewers = 8;
+        public const int MaxPendingViewers = 4; // half of MaxWaiting: watchers never take the last places from players
         public const string ViewerRemoved = "The host stopped your watch link.";
 
         private sealed class Viewer
@@ -63,9 +63,20 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             m.TryGetValue("token", out token);
             m.TryGetValue("name", out name);
             name = string.IsNullOrEmpty(name) ? "Watcher" : TextClean.Plain(name, "Watcher");
-            if (name.Length > 24) name = name.Substring(0, 24);
+            name = TextClean.Capped(name, 24);
             Viewer v = ViewerOf(c);
             if (v != null && string.IsNullOrEmpty(token)) token = v.Token;
+            if (v == null && !string.IsNullOrEmpty(token))
+                foreach (var x in _viewers.Values)
+                    if (!x.Approved && TextEquals(token, x.Token))
+                    {
+                        // The same waiting device on a new connection keeps its one place.
+                        Conn old = x.Conn;
+                        x.Conn = c; x.How = c.How; x.From = c.From;
+                        Retire(old, "This watch link was opened again on this device.", "waiting moved");
+                        v = x;
+                        break;
+                    }
             if (v == null) v = new Viewer { Conn = c, How = c.How, From = c.From };
             v.Name = name;
 
@@ -86,8 +97,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (v.Id == 0)
             {
                 int waiting = 0;
-                foreach (var x in _viewers.Values) if (!x.Approved) waiting++;
-                if (waiting >= MaxPendingViewers) { SendWelcome(c, "rejected", "", 0, "", PendingFull); return; }
+                foreach (var x in _viewers.Values) if (!x.Approved && !x.Conn.Closed) waiting++;
+                if (waiting >= MaxPendingViewers || NoRoomToWait(c)) { SendWelcome(c, "rejected", "", 0, "", PendingFull); return; }
                 v.Id = ++_nextViewer;
                 _viewers[v.Id] = v;
             }

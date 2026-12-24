@@ -250,7 +250,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 _versionStyle.fontSize = size;
                 _versionStyle.normal.textColor = new Color(0.85f, 0.80f, 0.72f, 0.55f);
                 float pad = Screen.height / 60f;
-                GUI.Label(new Rect(Screen.width - 600f - pad, pad, 600f, size * 2f), Panel.HostFlow.VersionLine(Plugin.Version), _versionStyle);
+                GUI.Label(new Rect(Screen.width - 600f - pad, pad, 600f, size * 4f), Panel.HostFlow.VersionLine(Plugin.Version) + "\n" + Panel.HostFlow.MenuHint, _versionStyle);
             }
             catch (ExitGUIException) { throw; }
             catch (Exception e) { _versionDead = true; Say("no version line on the main menu", e); }

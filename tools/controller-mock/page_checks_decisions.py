@@ -208,6 +208,18 @@ def run(t):
           and cdp.js("__t.opt('1').classList.contains('win') && !__t.dice()"), cdp.js("(__t.one('#plate') || {innerText: ''}).innerText"))
     check("... announced", cdp.js("document.getElementById('live2').textContent") == "Agreed: Right road.")
     check("... then back to the game view", back_to("lobby", 4500))
+    # Ashmata, 2026-12-23: the most votes win; the dice only settle a tie.
+    ctl(clear=1, seat3=1)
+    d = open_decision("fork2")
+    ctl(hostpick="0", seat3pick="1")
+    cdp.js("__t.opt('1').click()")
+    check("two against one: 'Most votes' plate with the count, the card lights up, no Roll button and no dice",
+          until("!!__t.one('#plate') && __t.one('#plate').innerText.replace(/\\s+/g, ' ').toLowerCase() === 'most votes right road 2 of 3 picked it'")
+          and cdp.js("__t.opt('1').classList.contains('win') && !__t.dice() && !__t.one('#rolldice')"), cdp.js("(__t.one('#plate') || {innerText: ''}).innerText"))
+    check("... announced", cdp.js("document.getElementById('live2').textContent") == "Most votes: Right road. 2 of 3 picked it", cdp.js("document.getElementById('live2').textContent"))
+    shots_dec.append(shot("decision-most-votes.png"))
+    check("... then back to the game view", back_to("lobby", 4500))
+    ctl(seat3=0)
     # Ashmata, 2026-12-11: a vote waits for an away player until they are back or the host presses Play for Them or Remove.
     wl0 = "document.getElementById('waitline').innerText.replace(/\\s+/g, ' ').trim()"
     d = open_decision("fork2", hostaway=1)
@@ -565,9 +577,9 @@ def run(t):
         if any(x[8] < 0 or x[9] > 360 for x in r) or abs((r[0][0] + r[-1][0]) / 2 - 180) > 1: bad.append("not centred on, or off, a 360 px phone")
         return "; ".join(bad) + (" " + json.dumps(r) if bad else "")
 
-    def split(dice, others, **more):
+    def split(dice, others, at="fork2", **more):
         ctl(clear=1, **more)
-        d = open_decision("fork2", dice=dice, rollms=500)
+        d = open_decision(at, dice=dice, rollms=500)
         for k, v in others:
             ctl(**{k: v})
         cdp.js("__t.opt('1').click()")
@@ -585,7 +597,7 @@ def run(t):
     check("two dice: one row, one size, evenly spaced, number and name centred (before the roll and after)", lay2 == "" and row(2) == "", [lay2, row(2)])
     ctl(diceago=0)
     back_to("lobby", 9000)
-    d = split("15:15:4,3:11", [("hostpick", "0"), ("seat3pick", "0")], seat3=1)
+    d = split("15:15:4,3:11", [("hostpick", "0"), ("seat3pick", "2")], at="fork", seat3=1)   # three roads, one vote each
     cdp.js("__t.one('#rolldice').click()")
     until("__t.dice().stage === 'tie' && !!__t.one('#rolldice')", 6000)
     three = cdp.js("__t.dies()")

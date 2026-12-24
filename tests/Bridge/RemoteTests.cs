@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Text.Json;
 using Dd2CouchCoopPlus.Core;
@@ -444,12 +445,160 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
+        public void Half_an_emoji_in_a_name_does_not_stop_the_phones()
+        {
+            var r = new Rig(sealedLinks: true);
+            r.Net.Clear();
+            // Exactly what a page sends for a name cut in the middle of an emoji, and one that is nothing but such a half.
+            r.SayRaw(Rig.GuestConn, "{\"type\":\"rename\",\"name\":\"Quinn \\ud83d\"}");
+            r.Step();
+            Assert.NotEmpty(r.Net.For(Rig.HostConn, "view"));
+            Assert.NotEmpty(r.Net.For(Rig.GuestConn, "view"));
+            Assert.DoesNotContain(r.Log, l => l.Contains("too large") || l.Contains("ERROR"));
+            Assert.StartsWith("Quinn", r.S.NameOf(2));
+        }
+
+        [Fact]
+        public void Json_never_carries_half_a_character()
+        {
+            // Not a Theory: the test runner itself mangles half characters in its parameters.
+            foreach (var x in new[] { new[] { "a\ud83d", "a\ufffd" }, new[] { "\udd25b", "\ufffdb" }, new[] { "ok \ud83d\udd25", "ok \ud83d\udd25" } })
+            {
+                Assert.True(string.Equals(x[1], MiniJson.Whole(x[0]), StringComparison.Ordinal));
+                Assert.True(string.Equals("\"" + x[1] + "\"", MiniJson.Quote(x[0]), StringComparison.Ordinal));
+            }
+        }
+
+        [Fact]
+        public void A_long_name_is_never_cut_inside_an_emoji()
+        {
+            var r = new Rig(seatEveryone: false);
+            r.Connect(5, "", new string('a', Session.MaxNameLength - 1) + "\ud83d\udd25");
+            Assert.Equal(new string('a', Session.MaxNameLength - 1), r.S.PendingJoins()[0].Name);
+        }
+
+        [Fact]
+        public void One_address_cannot_take_all_the_waiting_places()
+        {
+            var r = new Rig(sealedLinks: true);
+            for (int i = 0; i < CoopHub.MaxWaitingPerPlace; i++) r.Connect(10 + i, "", "Mallory " + i, "192.168.1.66");
+            r.Connect(20, "", "Mallory", "192.168.1.66");
+            Assert.Equal("rejected", Status(r, 20));
+            r.Connect(21, "", "Dana", "192.168.1.70");                     // someone else still gets to ask
+            Assert.Equal("pending", Status(r, 21));
+            r.Hub.NetClosed(Rig.GuestConn);
+            r.Connect(22, r.GuestToken, "Quinn", "192.168.1.66");          // and a player who is in always comes back
+            Assert.Equal("seated", Status(r, 22));
+        }
+
+        private static void ViaRelay(Rig r, int conn, string name, string address, string token = "")
+        {
+            string sid = r.OpenSealed(conn, "127.0.0.1", true, address);
+            r.Say(conn, new { type = "hello", token, name, peer = sid });
+            r.Hub.Pump();
+        }
+
+        [Fact]
+        public void Asking_and_leaving_again_and_again_from_one_address_does_not_lock_others_out()
+        {
+            var r = new Rig(seatEveryone: false, sealedLinks: true);
+            for (int i = 0; i < 20; i++)
+            {
+                ViaRelay(r, 10 + i, "Mallory " + i, "203.0.113.9");
+                r.Hub.NetClosed(10 + i);
+                r.Step(1);
+            }
+            Assert.Equal(CoopHub.MaxWaitingPerPlace, r.S.PendingJoins().Count);
+            ViaRelay(r, 50, "Dana", "198.51.100.7");
+            Assert.Equal("pending", Status(r, 50));
+        }
+
+        [Fact]
+        public void Two_addresses_together_cannot_lock_others_out_either()
+        {
+            var r = new Rig(seatEveryone: false, sealedLinks: true);
+            for (int i = 0; i < 20; i++)
+            {
+                ViaRelay(r, 10 + i, "Mallory " + i, i % 2 == 0 ? "203.0.113.9" : "192.0.2.44");
+                r.Hub.NetClosed(10 + i);
+                r.Step(1);
+            }
+            Assert.Equal(CoopHub.MaxWaiting, r.S.PendingJoins().Count);
+            ViaRelay(r, 50, "Dana", "198.51.100.7");
+            Assert.Equal("pending", Status(r, 50));
+            Assert.Equal(CoopHub.MaxWaiting, r.S.PendingJoins().Count);
+        }
+
+        [Fact]
+        public void Single_requests_from_eight_homes_are_never_pushed_out()
+        {
+            var r = new Rig(seatEveryone: false, sealedLinks: true);
+            for (int i = 0; i < CoopHub.MaxWaiting; i++) { ViaRelay(r, 10 + i, "Guest " + i, "203.0.113." + (10 + i)); r.Hub.NetClosed(10 + i); r.Step(1); }
+            ViaRelay(r, 50, "Dana", "198.51.100.7");
+            Assert.Equal("rejected", Status(r, 50));
+            ViaRelay(r, 51, "Guest 3 without a token", "203.0.113.13");     // its own sleeping request makes room
+            Assert.Equal("pending", Status(r, 51));
+            Assert.Equal(CoopHub.MaxWaiting, r.S.PendingJoins().Count);
+        }
+
+        [Fact]
+        public void A_waiting_phone_that_comes_back_keeps_one_place_and_its_old_line_is_closed()
+        {
+            var r = new Rig(seatEveryone: false, sealedLinks: true);
+            ViaRelay(r, 10, "Quinn", "203.0.113.9");
+            string token = r.Net.Last(10, "welcome").GetProperty("token").GetString();
+            for (int i = 11; i < 20; i++) ViaRelay(r, i, "Quinn", "203.0.113.9", token);   // the relay has not noticed that the old lines are dead
+            Assert.Single(r.S.PendingJoins());
+            for (int i = 10; i < 19; i++) Assert.Contains(i, r.Net.Closed);
+            Assert.DoesNotContain(19, r.Net.Closed);
+            r.Hub.NetClosed(10);
+            Assert.True(r.Hub.ApprovePending(r.S.PendingJoins()[0].PendingId).Code == JoinCode.Seated);
+            Assert.Equal("seated", Status(r, 19));
+        }
+
+        [Theory]
+        [InlineData("203.0.113.1", "203.0.114.2")]                       // same provider: both show as 203.0.x.x
+        [InlineData("2001:db8:0:1::5", "2001:db8:0:2::5")]
+        public void Strangers_with_the_same_provider_are_not_counted_as_one_household(string full, string other)
+        {
+            var r = new Rig(seatEveryone: false, sealedLinks: true);
+            for (int i = 0; i < CoopHub.MaxWaitingPerPlace; i++) ViaRelay(r, 10 + i, "Guest " + i, full);
+            ViaRelay(r, 30, "Same house", full);
+            Assert.Equal("rejected", Status(r, 30));
+            ViaRelay(r, 31, "Dana", other);
+            Assert.Equal("pending", Status(r, 31));
+            Assert.DoesNotContain(r.Hub.GetPendingDetails(), d => d.From.Contains("113") || d.From.Contains("::"));   // shown shortened, as before
+        }
+
+        [Fact]
+        public void One_house_on_ipv6_counts_as_one_whatever_address_each_phone_took()
+        {
+            var r = new Rig(seatEveryone: false, sealedLinks: true);
+            for (int i = 0; i < CoopHub.MaxWaitingPerPlace; i++) ViaRelay(r, 10 + i, "Guest " + i, "2001:db8:0:1::" + (i + 1));
+            ViaRelay(r, 30, "One more", "2001:db8:0:1:ffff::9");
+            Assert.Equal("rejected", Status(r, 30));
+        }
+
+        [Fact]
+        public void A_refused_connection_is_closed_after_it_was_told_and_a_waiting_one_is_not()
+        {
+            var r = new Rig(seatEveryone: false, sealedLinks: true);
+            r.Connect(5, "", "Mallory");
+            r.Connect(6, "", "Quinn");
+            Assert.True(r.Hub.RejectPending(r.S.PendingJoins()[0].PendingId));
+            Assert.DoesNotContain(5, r.Net.Closed);
+            r.Step(CoopHub.RefusedCloseMs);
+            Assert.Contains(5, r.Net.Closed);
+            Assert.DoesNotContain(6, r.Net.Closed);
+        }
+
+        [Fact]
         public void A_ninth_waiting_device_is_declined_with_a_clear_message()
         {
             var r = new Rig(seatEveryone: false, sealedLinks: true);
             for (int i = 0; i < CoopHub.MaxPendingJoins; i++)
             {
-                r.Connect(10 + i, "", "Guest " + i);
+                r.Connect(10 + i, "", "Guest " + i, "192.168.1." + (60 + i));
                 Assert.Equal("pending", Status(r, 10 + i));
             }
             r.Connect(30, "", "One too many");

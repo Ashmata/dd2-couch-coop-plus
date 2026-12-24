@@ -34,6 +34,8 @@ Settings: every one is a flag or an environment variable; the flag wins.
 | `-room-age-ms` | `ROOM_AGE_MS` | 86400000 (1 day) | any room closes (host gets 4408) |
 | `-calls-per-min` | `CALLS_PER_MIN` | 60 | opening a line: `/host`, `…/ws`, `/c/…` (429 over it) |
 | `-loads-per-min` | `LOADS_PER_MIN` | 1500 | page and picture loads (429 over it) |
+| `-max-lines` | `MAX_LINES` | 3000 | lines open at the same moment, in all (503 over it) |
+| `-lines-per-ip` | `LINES_PER_IP` | 64 | lines open at the same moment from one address (429 over it) |
 | `-assets-dir` | `ASSETS_DIR` | the built-in pages | read pages from a folder instead (same layout as `assets/`) |
 | `-log-format` | `LOG_FORMAT` | `text` | or `json` |
 
@@ -64,7 +66,7 @@ system-call filter and a private `/var/lib/dd2-relay` (`StateDirectory=`). `IP_H
 proxy is on (orange cloud), as on the live relay; with Caddy alone use `xff`. With `cf`, Caddy must refuse every
 connection that does not come from Cloudflare (the block in `Caddyfile.example`), or a visitor could fake an address.
 
-Update: copy the new binary over `/usr/local/bin/dd2-relay`, `sudo systemctl restart dd2-relay` (every line is told to come back; see below).
+Update: `tools/relay-deploy.sh` does all of it. By hand: copy the new binary over `/usr/local/bin/dd2-relay`, `sudo systemctl restart dd2-relay` (every line is told to come back; see below).
 Back up: copy `/var/lib/dd2-relay/relay.db` while the relay runs (SQLite, `sqlite3 relay.db ".backup x.db"`), or just don't: losing it costs one reconnect (below).
 
 ## How persistence works
@@ -134,7 +136,7 @@ guest flow control (ask after 1 MB, drop 4 MB behind), 1000 messages per 10 s pe
   Worker passed an empty one. Nothing logs an address (see "What is logged").
 - After a restart a room is remembered and its older start numbers refused while the host is away; the Worker had no memory.
 - A host's first reconnect after a restart keeps the room's age and quiet time. (Any other reconnect starts a new room, as in the Worker.)
-- On shutdown lines get 1012; a line whose send queue fills (512 messages) is cut.
+- On shutdown lines get 1012; a line whose send queue fills (1,024 messages, the host's line 8,192, and never more than 4 MB) is cut.
 - `Origin` for guests is compared with `scheme://Host`, scheme from the connection or from `X-Forwarded-Proto` when it comes from Caddy,
   or exactly `-public-origin` if set.
 - A broken WebSocket handshake gets the library's 400 rather than the Worker's.

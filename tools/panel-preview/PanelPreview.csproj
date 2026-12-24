@@ -23,6 +23,7 @@
     <!-- The Shared Screen's dice: the real overlay and its face pictures; the sound is a stand-in (Program.cs). -->
     <Compile Include="..\..\src\Plugin\Coop\Panel\DiceOverlay.cs" />
     <EmbeddedResource Include="..\..\src\Plugin\Coop\Panel\dice\faces.png" LogicalName="PanelPreview.Panel.dice.faces.png" />
+    <Compile Include="..\..\src\Plugin\Coop\Panel\HostPanel.cs;..\..\src\Plugin\Coop\Panel\CartOverlay.cs;..\..\src\Plugin\Coop\Panel\PingLine.cs;..\..\src\Plugin\Coop\Panel\PingFade.cs;..\..\src\Plugin\Coop\Panel\PingBubbles.cs" />
     <Compile Include="..\..\src\Plugin\Coop\Update\Updater.cs;..\..\src\Plugin\Coop\Update\UpdateText.cs" />
   </ItemGroup>
 </Project>

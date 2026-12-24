@@ -56,6 +56,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     _log("conn " + c.Id + " sent no valid hello within " + (HelloTimeoutMs / 1000) + " s; closed");
                     CloseConn(c, 1008, "no hello");
                 }
+                else if (c.RefusedMs >= 0 && !c.Closed && c.Seat == 0 && now - c.RefusedMs >= RefusedCloseMs)
+                {
+                    _log("conn " + c.Id + " was refused; closed");
+                    CloseConn(c, 1000, "refused");
+                }
 
             int interval = _tracker.Snapshot.InCombat ? CombatPollMs : IdlePollMs;
             if (_pollRequested || now - _lastPollMs >= interval)
@@ -108,7 +113,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             PumpShare();                                        // screen share: Hub/ScreenShare.cs
             if (Inn != null)
             {
-                if (Camp != null && Camp.ChoosingHeroes) Inn.NewRun();
+                if (Camp != null && Camp.ChoosingHeroes) { Inn.NewRun(); _session.NewExpedition(); }
                 Inn.Update(now, Icons);
                 foreach (var c in _conns.Values)
                     if (c.Seat != 0 && !c.Closed && c.HasView && c.InnRev != Inn.Rev) { c.InnRev = Inn.Rev; Send(c, Inn.Json); }
@@ -177,6 +182,21 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 Adapter.CombatDetail.ActorDetail stats;
                 if (c.Seat != 0 && !c.Closed && fight && Detail.TryReadOne(c.ReadActor, out stats)) Send(c, CombatLook.Unit(stats));
                 c.ReadActor = 0;
+            }
+            foreach (var c in _conns.Values)
+            {
+                uint whose = c.ReadMoves;
+                c.ReadMoves = 0;
+                if (whose == 0 || c.Seat == 0 || c.Closed || !fight || !TurnTracker.IsHero(_tracker.Snapshot.FindActor(whose))) continue;
+                // On that hero's turn only what can be used right now; otherwise everything they brought.
+                List<string> usable = null;
+                if (_tracker.Snapshot.CurrentActorId == whose)
+                {
+                    usable = new List<string>();
+                    foreach (SkillSnapshot k in _tracker.Snapshot.Skills) if (k.IsLegal && !k.IsPass) usable.Add(k.SkillId);
+                }
+                List<Adapter.CombatDetail.MoveEffect> could;
+                if (Detail.TryMoveEffects(whose, usable, out could)) Send(c, CombatLook.Moves(whose, usable != null, could, Icons));
             }
             foreach (var c in _conns.Values)
             {

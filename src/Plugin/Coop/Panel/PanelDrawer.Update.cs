@@ -52,7 +52,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
 
         private string NotesLabel() { return _notes ? "Hide what's new" : UpdateText.Label(UpdateChoice.Notes); }
 
-        private void Toggle() { _next = () => { _notes = !_notes; _scroll = Vector2.zero; }; }
+        private void Toggle() { _next = () => { _notes = !_notes; _hostQr = false; _scroll = Vector2.zero; }; }
 
         /// <summary>The release notes as plain text, where the tab would be.</summary>
         private float Notes(PanelTheme t, UpdateView v)

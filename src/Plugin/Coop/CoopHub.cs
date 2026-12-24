@@ -48,6 +48,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         public const int HelloTimeoutMs = 5000;
         /// <summary>Devices that may wait for the host at once (the core refuses more; the hub says so in plain words).</summary>
         public const int MaxPendingJoins = 8;
+        /// <summary>Devices waiting to be let in at the same time, players and watchers together, and from one address (a household shares one). A phone that went to sleep while waiting still counts. Keeps places free for those already in.</summary>
+        public const int MaxWaiting = 8, MaxWaitingPerPlace = 6;
+        /// <summary>A refused device is told why, and this long after that its connection is closed, so it does not hold a place.</summary>
+        public const int RefusedCloseMs = 2000;
         public const string PendingFull = "Too many devices are already waiting for the host. Ask the host to accept or refuse them, then try again.";
         public const string Kicked = "The host removed this device.";
         private const int SealLogEveryMs = 5000;
@@ -69,13 +73,16 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             public uint LookTarget;    // and the target tapped for it (0 = none yet)
             public uint? LookActor;    // character tapped in the turn order, not answered yet
             public uint ReadActor;
+            public uint ReadMoves;     // whose moves the icon key asks about, not answered yet
             // Transport. Channel is null for a plain (version 1) connection.
             public SealedChannel Channel;
             public readonly object SendLock = new object();
             public long OpenedMs;
+            public long RefusedMs = -1; // told "rejected" at this time; -1 = not refused
             public bool HelloOk;   // sealed only: a hello naming our connection id has arrived
             public bool Closed;    // we closed it; nothing more is read from or written to it
             public string How, From;
+            public string Place;   // the whole address, only for counting who waits (NoRoomToWait): never shown, logged or sent
             public int SignalSeen = -1; // hello "signalSeen": the newest signal the page showed; -1 = not said
         }
 
@@ -87,7 +94,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             public KeyBox(byte[] key) { Key = key; Text = SealedChannel.KeyToText(key); Id = SealedChannel.KeyId(key); }
         }
 
-        private struct Where { public string How, From; }
+        private struct Where { public string How, From, Place; }
 
         private struct Outcome { public int Seat; public string Id; public string Code; public string Message; }
 
@@ -128,7 +135,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private bool _guardEnabled = true;
         private ulong _derivedStamp = ulong.MaxValue;
         private bool _derivedGuardEnabled;
-        private int _derivedClicker;
+        private int _derivedClicker, _derivedCorner = -1;
         private string _guestAt;
         private PanelModel _panel = new PanelModel();
         private string _snapshotErrorLogged;
@@ -156,6 +163,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             _guardSink = guardSink;
             _party = party;
             _tracker = new TurnTracker(session, _log);
+            _tracker.CountsAsParty = () => !_partyOk;
+            _session.HeroNames = NameOfHero;
             _lastTickMs = clock.NowMs;
             if (journey != null) _director = new DecisionDirector(session, clock, journey, _log, () => _tracker.Snapshot.InCombat) { Clicker = () => Clicker, ClearInn = (out string problem) => { problem = null; return Inn == null || Inn.Clear(out problem); } };
         }

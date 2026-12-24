@@ -40,6 +40,18 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             return GameCombatDetailApi.TryPreview(actor, skill, target, out preview, out error) && preview != null;
         }
 
+        public bool TryMoveEffects(uint actor, List<string> skills, out List<MoveEffect> effects)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            if (!GameCombatDetailApi.TryReadMoveEffects(actor, skills, out effects)) return false;
+            double ms = watch.Elapsed.TotalMilliseconds;
+            if (ms > 8.0 && _slow++ < 5) Plugin.Log?.LogWarning("[Dd2CouchCoopPlus][coop] SLOW read of what the moves could add " + ms.ToString("0.0") + " ms (warning " + _slow + " of 5)");
+            var wants = new List<string>();
+            foreach (MoveEffect e in effects) wants.Add(CombatLook.IconId(e.Icon));
+            IconHarvester.RequestUi(wants);
+            return true;
+        }
+
         public string Selected(uint actor) { return GameCombatApi.SelectedSkill(actor); }
 
         public bool TryHover(uint target, out string error)

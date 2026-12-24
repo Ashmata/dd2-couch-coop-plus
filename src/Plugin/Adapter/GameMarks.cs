@@ -132,6 +132,15 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter
             catch (Exception e) { Once(e); return false; }
         }
 
+        /// <summary>A hero in a fight or at an encounter, in pixels from the top left. False on every screen where heroes do not stand.</summary>
+        public static bool TryHero(uint id, out Rect rect)
+        {
+            if (TryFind("unit:" + id, out rect)) return true;
+            Component c;
+            string story = "opt:" + id;
+            return TryFind(story, out rect) && s_found.TryGetValue(story, out c) && c is StoryChoiceButtonBhv; // "opt:1" can also be a road or a region
+        }
+
         private static bool s_storyLogged;
 
         /// <summary>A hero at an encounter. The choice's own area lies below the picture, so the frame runs from the head (under the speech mark) to the health bar, as wide as that bar.</summary>

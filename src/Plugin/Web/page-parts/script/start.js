@@ -304,8 +304,9 @@
   const iconUrl = x => (typeof x === 'string' && ICON_RE.test(x)) ? AT + x.slice(1) : '';
   const initial = name => (name.match(/[A-Za-z0-9\u00C0-\uFFFF]/) || ['?'])[0];
 
-  function clean(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 24); }
-  const str = (x, max) => (typeof x === 'string' || typeof x === 'number') ? String(x).slice(0, max) : '';
+  function cut(s, max) { return s.slice(0, max).replace(/[\uD800-\uDBFF]$/, ''); }   // never half an emoji at the end
+  function clean(s) { return cut(String(s == null ? '' : s).replace(/\s+/g, ' ').trim(), 24); }
+  const str = (x, max) => (typeof x === 'string' || typeof x === 'number') ? cut(String(x), max) : '';
   const int = (x, d) => (typeof x === 'number' && isFinite(x)) ? Math.round(x) : d;
   const obj = x => (x && typeof x === 'object' && !Array.isArray(x)) ? x : {};
   const arr = x => Array.isArray(x) ? x : [];
@@ -319,7 +320,7 @@
       x = obj(x);
       if (idOrNull(x.id) === null) return null;
       const hpMax = Math.max(0, int(x.hpMax, 0));
-      return { id: x.id, hero, name: str(x.name, 40) || '?', cls: str(x.cls, 40), owner: int(x.owner, 0), rank: int(x.rank, 0), size: Math.max(1, Math.min(4, int(x.size, 1))), icon: iconUrl(x.icon),
+      return { id: x.id, hero, name: str(x.name, 40) || '?', cls: str(x.cls, 40), owner: int(x.owner, 0), next: int(x.next, 0), nextHost: x.nextHost === true, was: int(x.was, 0), rank: int(x.rank, 0), size: Math.max(1, Math.min(4, int(x.size, 1))), icon: iconUrl(x.icon),
         alive: x.alive !== false, hp: Math.max(0, int(x.hp, 0)), hpMax, stress: Math.max(0, int(x.stress, 0)), door: x.deathsDoor === true,
         status: arr(x.status).map(q => { q = obj(q); return { name: str(q.name, 40), n: int(q.n, 1), turns: int(q.turns, 0), tone: str(q.tone, 10), icon: iconUrl(q.icon) }; }).filter(q => q.name).slice(0, 12),
         sheet: hero ? sheet(x.sheet) : null };
@@ -375,7 +376,8 @@
     const y = m.you, t = obj(m.turn);
     return {
       you: { seat: int(y.seat, 0), name: str(y.name, 24), isHost: y.isHost === true },
-      seats: arr(m.seats).map(s => { s = obj(s); return { seat: int(s.seat, 0), name: str(s.name, 24), state: str(s.state, 20), takeover: s.takeover === true }; }),
+      seats: arr(m.seats).map(s => { s = obj(s); return { seat: int(s.seat, 0), name: str(s.name, 24), state: str(s.state, 20), takeover: s.takeover === true, slow: s.slow === true }; }),
+      asks: arr(m.asks).slice(0, 16).map(x => { x = obj(x); return { id: int(x.id, 0), hero: int(x.hero, 0), from: int(x.from, 0), answer: x.answer === true }; }).filter(x => x.id > 0),
       inCombat: m.inCombat === true,
       heroes: arr(m.heroes).map(unit(true)).filter(Boolean),
       enemies: arr(m.enemies).map(unit(false)).filter(Boolean),

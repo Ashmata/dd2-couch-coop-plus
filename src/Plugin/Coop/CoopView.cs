@@ -127,7 +127,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             j.Key("seats").Arr();
             foreach (var s in sv.Seats)
                 j.Obj().Num("seat", s.Seat).Str("name", s.Name).Str("state", s.State == SeatState.Connected ? "connected" : "away")
-                 .Bool("takeover", s.Takeover).EndObj();
+                 .Bool("takeover", s.Takeover).Bool("slow", s.Slow).EndObj();
             j.EndArr();
 
             j.Bool("inCombat", inCombat).Num("round", inCombat && snap.Round > 0 ? snap.Round : 0);
@@ -137,12 +137,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             {
                 j.Obj().Num("id", a.Id).Str("name", a.Name).Str("cls", a.Cls).Num("owner", session.OwnerOf(a.Id))
                  .Num("rank", a.Rank).Bool("alive", a.Alive).Num("hp", a.Hp).Num("hpMax", a.HpMax).Num("stress", a.Stress);
+                HeroMoveView next = sv.HeroMoves.Find(x => x.HeroId == a.Id), was = sv.HeroesBefore.Find(x => x.HeroId == a.Id);
+                if (next != null) j.Num("next", next.Seat).Bool("nextHost", next.ByHost);
+                if (was != null) j.Num("was", was.Seat);
                 Icon(j, icons, IconStore.Hero, a.DataId);
                 Adapter.CombatDetail.ActorDetail seen;
                 if (details != null && details.TryGetValue(a.Id, out seen)) CombatLook.Status(j, seen, icons);
                 if (a.Sheet != null) Sheet(j, icons, a.Sheet, trim);
                 j.EndObj();
             }
+            j.EndArr();
+
+            j.Key("asks").Arr();
+            foreach (HeroAskView a in sv.HeroAsks) j.Obj().Num("id", a.Id).Num("hero", a.HeroId).Num("from", a.FromSeat).Bool("answer", a.YouAnswer).EndObj();
             j.EndArr();
 
             j.Key("enemies").Arr();

@@ -21,7 +21,8 @@
 | `script/dice.js` | the d20: its faces, the throw worked out from the die's key (the same on every device), drawing it on a canvas |
 | `script/decisions.js` | group decisions: votes, the dice's rounds and buttons, tap looks / hold chooses, ready circles, place cards |
 | `script/camp.js` | before a run: choosing heroes and the Altar of Hope |
-| `script/pointers-host-pc.js` | everyone's pointing rings; the host's phone: Play for Them, Remove, joins, Drive |
+| `script/pointers-host-pc.js` | everyone's pointing rings; the host's phone: joins, Drive |
+| `script/players.js` | the player screen: who is here, passing on and asking for heroes, Play for Them, Remove |
 | `script/loot-cards-inn.js` | spoils after a fight, screen cards, the Inn |
 | `script/map.js` | the map |
 | `script/comfort-addons.js` | comfort settings, up next, glossary, hero moments, table extras |
@@ -64,7 +65,9 @@ Keyboard: `1`-`9` pick a skill; then `1`-`4` pick an enemy rank and `Shift+1`-`4
 
 Icons (optional `icon` field on skills, heroes, enemies): only addresses matching `/icon/(skill|hero|enemy|item)/<a-z0-9_>.png` are loaded. The icon box always has its final size and shows a placeholder (a diamond for skills, the first letter for heroes and enemies) until a picture has loaded, so nothing jumps. A picture that fails is not tried again until the page is reloaded. Icon elements are re-used between redraws.
 
-Footer: connection dot (words only when there is trouble), the latest log line, and a gear button for Settings (each player's own preferences go here). It holds the name and "Change name", the Auto-Focus switch, "F8 menu", "Full screen", "Debug" (last events), the ping and the private-link lock.
+Footer: connection dot (words only when there is trouble), the latest log line, and up to five signs with their names: Party (player screen), Watch, Icons, React, Settings. Settings holds the name and "Change name", the Auto-Focus switch, "F8 menu", "Full screen", "Debug" (last events), the ping and the private-link lock.
+
+Icon key (Icons in the footer, fights only; `legendSheet`): the tokens and effects on the field, then what a hero's moves could add. For the second list the page sends `{type:"look", moves:<hero>}`; the PC answers `{type:"moves", hero, turn, effects:[{name, tone, desc, icon?, by:[{skill, on}]}]}`: on that hero's turn only the moves they can use now, else all they have equipped. It is read from the game's own skill data (`GameCombatDetailApi.TryReadMoveEffects`) and changes nothing on the Shared Screen.
 
 Storage keys: `dd2ss.t` (access code; session and local storage), `dd2ss.token` (device token, always replaced by the latest `welcome`), `dd2ss.token.at` (the address that token was given at; the watch page has `dd2ss.wtoken` and `dd2ss.wtoken.at`), `dd2ss.k` (version 3 link key, session and local storage); `dd2ss.name`; `dd2ss.tab` (last tab, session storage only).
 
@@ -87,7 +90,7 @@ A decision in `view.decision` takes over the Play tab, ahead of the fight and th
 
 **The same throw on every device.** A die's throw is worked out from its key, `decision id | round | seat | value` (for example `d12|0|2|17`), by `diceThrow` and `dicePose` in `script/dice.js`; the plugin has the same sums line for line (`Coop/Decisions/DiceTrack.cs`) and the Shared Screen draws from them. Nothing in the throw uses `Math.random`, the clock or anything else that differs between devices, so every phone and the Shared Screen show the same tumble path and the same resting die. Timing: the host sends `ago` with every thrown die (ms since it was thrown, when the view was made); the phone starts the tumble that far in, so it lands with the Shared Screen as far as the network allows, and a phone that joins or wakes after the tumble (`ago` of 2600 or more) shows the die at rest at once, never a new throw. The die is drawn live on a canvas from one picture sheet, `icon/dice/faces.png` (40 KB WebP: the twenty numbered faces, baked by `art/dice/bake_dice.py`); each face picture is laid onto its triangle of the turning die and darkened by how far it faces away from the candle. Until the sheet has arrived the same die is drawn with plain shapes and numerals in the same pose, so a slow connection never shows a blank face or a made-up number. For the checks the canvas reports what it drew (`data-u`, and `data-pose` once at rest), and `window.dd2dice` gives the pose of any die at any moment.
 
-**Results**: "Agreed", "<Name> chose", "Host decided" or the dice line, shown for about 2.5 s (or until the host stops sending the decision, whichever is first), then the game view returns.
+**Results**: "Agreed", "Most votes" (with "2 of 3 picked it"), "Not everyone agreed", "<Name> chose", "Host decided" or the dice line, shown for about 2.5 s (or until the host stops sending the decision, whichever is first), then the game view returns.
 
 **Ready check** (`shape: "ready"`): the hold circle labelled by `button`; a tap undoes. A row per seat: tick and "ready", a ring and "waiting", or greyed "away (not waited for)". `hold: true` gives a round press-and-hold button whose ring fills in 0.8 s; letting go early cancels and says to keep holding; holding Space or Enter works the same. A click with no press behind it (assistive technology) is asked twice instead. `canDecline: true` adds "No, keep going"; a cancelled check says who said no for 2.5 s.
 
@@ -179,7 +182,7 @@ To try a real phone against the real server without the game: run the harness by
 
 ## Tap looks, hold chooses (Ashmata, 2026-12-06)
 
-A tap shows the thing on the Shared Screen with the game's own hover effect; holding for half a second chooses it. Covers skills, targets, roads, encounter heroes, regions and expeditions. Keyboard and assistive technology: first press looks, second press on the same thing chooses. The page sends `look` (`skill`, `skill` + `target`, or `decision` + `option`); it never changes a vote or uses a skill. Code: `tapHold` (page), `CoopHub.AnswerLooks`, `DecisionDirector.OnLook`, `GameJourneyApi.Highlight`, `GameCombatApi.TryHighlightSkill` / `TryHoverActor`. Not covered: the Heroes and Bag tabs (nothing on the Shared Screen to highlight unless that sheet is open), lair yes/no, and Pass (tap twice).
+A tap shows the thing on the Shared Screen with the game's own hover effect; holding until the button fills (0.8 s) chooses it. Covers skills, targets, roads, encounter heroes, regions and expeditions. Keyboard and assistive technology: first press looks, second press on the same thing chooses. The page sends `look` (`skill`, `skill` + `target`, or `decision` + `option`); it never changes a vote or uses a skill. Code: `tapHold` (page), `CoopHub.AnswerLooks`, `DecisionDirector.OnLook`, `GameJourneyApi.Highlight`, `GameCombatApi.TryHighlightSkill` / `TryHoverActor`. Not covered: the Heroes and Bag tabs (nothing on the Shared Screen to highlight unless that sheet is open), lair yes/no, and Pass (tap twice).
 
 ## Layout and following the game (Ashmata, 2026-12-06)
 

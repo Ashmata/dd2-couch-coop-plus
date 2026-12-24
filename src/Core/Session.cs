@@ -26,6 +26,8 @@ namespace Dd2CouchCoopPlus.Core
             public SeatState State;
             public long LastSeenMs;
             public bool Takeover;
+            /// <summary>Its messages take long to arrive (measured by the phone).</summary>
+            public bool Slow;
             /// <summary>The controller's connection closed (MarkAway). A seat that only went quiet still has its line open.</summary>
             public bool LinkLost;
             public long LinkLostMs;
@@ -70,11 +72,11 @@ namespace Dd2CouchCoopPlus.Core
         }
 
         /// <summary>A new device asks to join. Wrong session token is rejected; otherwise it waits for the host.</summary>
-        public JoinResult RequestJoin(string sessionToken, string name)
+        public JoinResult RequestJoin(string sessionToken, string name, bool hostPhone = false)
         {
             if (!TokenEquals(SessionToken, sessionToken)) return new JoinResult { Code = JoinCode.Rejected, Message = "Wrong pairing code." };
-            if (FreeGuestSeat() == 0) return new JoinResult { Code = JoinCode.Full, Message = "All seats are taken. You can still watch: ask the host for the watch link." };
-            if (_pending.Count >= MaxPending) return new JoinResult { Code = JoinCode.Full, Message = "Too many devices are waiting for the host." };
+            if (!hostPhone && FreeGuestSeat() == 0) return new JoinResult { Code = JoinCode.Full, Message = "All seats are taken. You can still watch: ask the host for the watch link." };
+            if (!hostPhone && _pending.Count >= MaxPending) return new JoinResult { Code = JoinCode.Full, Message = "Too many devices are waiting for the host." };
             var p = new PendingData { Id = _nextId++, Name = CleanName(name, null), Token = NewToken() };
             _pending.Add(p);
             Bump();
@@ -96,7 +98,7 @@ namespace Dd2CouchCoopPlus.Core
             if (p == null) return new JoinResult { Code = JoinCode.Rejected, Message = "That join request is gone." };
             if (seatNumber == 0) seatNumber = FreeGuestSeat();
             if (seatNumber <= HostSeat || seatNumber > MaxSeats || _seats[seatNumber] != null)
-                return new JoinResult { Code = JoinCode.Full, Message = "No free seat." };
+                return new JoinResult { Code = JoinCode.Full, Message = "The game already has 4 players. Remove someone first, or send them the watch link." };
             _pending.Remove(p);
             var s = AddSeat(seatNumber, p.Name, p.Token);
             AddNotice(s.Name + " joined as seat " + s.Number);
@@ -148,6 +150,15 @@ namespace Dd2CouchCoopPlus.Core
             return true;
         }
 
+        /// <summary>How long a message from this seat's phone takes, there and back. Slow from 400 ms, fine again below 250: a value in between changes nothing.</summary>
+        public void NoteDelay(int seat, int ms)
+        {
+            var s = GetSeat(seat);
+            if (s == null || ms < 0 || ms >= 250 && ms < 400 || s.Slow == ms >= 400) return;
+            s.Slow = ms >= 400;
+            Bump();
+        }
+
         /// <summary>Call when a controller's connection drops, to show Away without waiting 15 s.</summary>
         public void MarkAway(int seat)
         {
@@ -170,6 +181,7 @@ namespace Dd2CouchCoopPlus.Core
                 if (now - s.LastSeenMs >= _opt.AwayAfterMs) { SetAway(s); changed = true; }
             }
             if (ExpireResolvedParty()) changed = true;
+            if (SettleMoves()) changed = true;
             // Who a vote waits for changed (a seat was added or removed): every view must hear.
             string voters = _party != null && _party.Result == null && _party.Kind == PartyKind.Vote ? string.Join(",", VoteSeats()) : "";
             if (voters != _voteSeats) { _voteSeats = voters; if (voters != "") { Bump(); changed = true; } }
@@ -189,79 +201,7 @@ namespace Dd2CouchCoopPlus.Core
         public SeatState? StateOf(int seat) { var s = GetSeat(seat); return s == null ? (SeatState?)null : s.State; }
         public string NameOf(int seat) { var s = GetSeat(seat); return s == null ? "Seat " + seat : s.Name; }
 
-        // ---------- ownership ----------
-
-        /// <summary>Seat that owns the hero. Unassigned heroes belong to the host.</summary>
-        public int OwnerOf(uint heroId)
-        {
-            int seat;
-            return _owners.TryGetValue(heroId, out seat) ? seat : HostSeat;
-        }
-
-        /// <summary>Host gives a hero to a seat. Refused while that hero has an open action decision or a waiting loadout change.</summary>
-        public ActionResult AssignHero(int actingSeat, uint heroId, int seat)
-        {
-            if (actingSeat != HostSeat) return Fail(ResultCode.NotYours, "Only the host can assign heroes.");
-            if (GetSeat(seat) == null) return Fail(ResultCode.InvalidOption, "That seat does not exist.");
-            if (_hero != null && _hero.HeroId == heroId) return Fail(ResultCode.Busy, "That hero is in the middle of a turn.");
-            if (HasManageFor(heroId)) return Fail(ResultCode.Busy, "That hero is being changed. Try again in a moment.");
-            _owners[heroId] = seat;
-            Bump();
-            return Okay("Hero assigned to " + NameOf(seat) + ".");
-        }
-
-        /// <summary>Forget heroes that left the party (dead, new run). Refused for a hero in the middle of a turn.</summary>
-        public bool UnassignHero(uint heroId)
-        {
-            if (_hero != null && _hero.HeroId == heroId) return false;
-            if (_owners.Remove(heroId)) Bump();
-            return true;
-        }
-
-        /// <summary>
-        /// The seat for a hero that just joined: among the host and the connected guests, the one owning the fewest of
-        /// <paramref name="partyHeroIds"/> (unassigned heroes count for the host). A tie goes to the host if the host
-        /// is among the fewest (the old rule: new heroes were the host's), otherwise to the lowest seat number.
-        /// Away guests are skipped, so a new hero never waits on someone who is gone.
-        /// </summary>
-        public int SeatWithFewestHeroes(IEnumerable<uint> partyHeroIds)
-        {
-            var counts = new int[MaxSeats + 1];
-            foreach (uint h in new HashSet<uint>(partyHeroIds ?? new uint[0])) counts[OwnerOf(h)]++;
-            int best = HostSeat;
-            for (int i = HostSeat + 1; i <= MaxSeats; i++)
-                if (IsPresent(_seats[i]) && counts[i] < counts[best]) best = i;
-            return best;
-        }
-
-        private readonly HashSet<uint> _knownHeroes = new HashSet<uint>();
-
-        /// <summary>
-        /// Feed the heroes now in the party (living ones, any order; repeats change nothing). A hero not seen before
-        /// that joins a party already known (a replacement hero, a Bounty Hunter) and has no owner yet goes to
-        /// <see cref="SeatWithFewestHeroes"/>, one at a time. A party with no hero seen before (the first look, a new
-        /// run) is only recorded: those heroes stay as they are (the host's, or placed at the hero pick).
-        /// Returns the heroes given out.
-        /// </summary>
-        public List<uint> NoteParty(IEnumerable<uint> heroIds)
-        {
-            var given = new List<uint>();
-            var now = new List<uint>();
-            foreach (uint h in heroIds ?? new uint[0]) if (!now.Contains(h)) now.Add(h);
-            bool joinsKnown = now.Exists(h => _knownHeroes.Contains(h));
-            var waiting = now.FindAll(h => !_knownHeroes.Contains(h) && !_owners.ContainsKey(h));
-            foreach (uint h in now) _knownHeroes.Add(h);
-            if (!joinsKnown) return given;
-            foreach (uint h in new List<uint>(waiting))
-            {
-                waiting.Remove(h);
-                int seat = SeatWithFewestHeroes(now.FindAll(x => !waiting.Contains(x) && x != h));
-                _owners[h] = seat;
-                given.Add(h);
-                AddNotice("A new hero goes to " + NameOf(seat) + (seat == HostSeat ? "" : " (fewest heroes)"));
-            }
-            return given;
-        }
+        // ---------- the host's say over a seat ----------
 
         /// <summary>
         /// Host removes a guest seat for good (the device was removed and should not come back to it). The seat and
@@ -293,6 +233,7 @@ namespace Dd2CouchCoopPlus.Core
             ForgetSignals(seat);
             ForgetDibs(seat);
             ForgetWishlist(seat);
+            ForgetHeroWishes(seat);
 
             _seats[seat] = null;
             AddNotice(s.Name + " was removed" + (heroes.Count == 0 ? "" : "; their heroes go to " + NameOf(HostSeat)));
@@ -318,15 +259,6 @@ namespace Dd2CouchCoopPlus.Core
         }
 
         public bool IsTakenOver(int seat) { var s = GetSeat(seat); return s != null && s.Takeover; }
-
-        /// <summary>True if the seat owns the hero, or is the host with takeover of the owner's seat switched on.</summary>
-        public bool CanAct(int seat, uint heroId)
-        {
-            if (GetSeat(seat) == null) return false;
-            int owner = OwnerOf(heroId);
-            if (owner == seat) return true;
-            return seat == HostSeat && IsTakenOver(owner);
-        }
 
         public ActionResult SetSpendingMode(int actingSeat, SpendingMode mode)
         {
@@ -437,9 +369,16 @@ namespace Dd2CouchCoopPlus.Core
         private static string CleanName(string name, string fallback)
         {
             var sb = new StringBuilder();
-            foreach (char c in name ?? "") sb.Append(char.IsControl(c) ? ' ' : c);
+            name = name ?? "";
+            for (int i = 0; i < name.Length; i++)
+            {
+                char c = name[i];
+                // Half an emoji (a lone surrogate) cannot be sent to a phone: it would stop every view that shows the name.
+                if (char.IsHighSurrogate(c) && i + 1 < name.Length && char.IsLowSurrogate(name[i + 1])) { sb.Append(c).Append(name[++i]); continue; }
+                if (!char.IsSurrogate(c)) sb.Append(char.IsControl(c) ? ' ' : c);
+            }
             string s = sb.ToString().Trim();
-            if (s.Length > MaxNameLength) s = s.Substring(0, MaxNameLength).Trim();
+            if (s.Length > MaxNameLength) s = s.Substring(0, char.IsHighSurrogate(s[MaxNameLength - 1]) ? MaxNameLength - 1 : MaxNameLength).Trim();
             return s.Length == 0 ? (fallback ?? "New player") : s;
         }
 

@@ -1,4 +1,4 @@
-DD2 COUCH CO-OP+  -  version 1.0.2
+DD2 COUCH CO-OP+  -  version @VERSION@
 =====================================================================
 Local or Online. An Ashmatonian Mod.
 
@@ -31,7 +31,7 @@ INSTALL (host only, about 1 minute)
 -----------------------------------
 1. Close the game.
 
-2. Run "DD2-Couch-Co-op-Plus-1.0.2-Setup.exe".
+2. Run "DD2-Couch-Co-op-Plus-@VERSION@-Setup.exe".
    The first page says "Choose your Darkest Dungeon II game folder" and,
    in green, where it found the game (Steam, any Steam library on any
    drive, or Epic Games). If it says in red "NOT found automatically",
@@ -41,7 +41,9 @@ INSTALL (host only, about 1 minute)
    It then offers to copy your save files first, and to add a Windows
    Firewall rule so phones on your home network can reach the game
    (private networks only; Windows asks for permission once). Then it
-   puts the mod in.
+   puts the mod in. The copy of your saves lands beside the original, as
+   "SaveFiles before co-op mod <date>" in
+     %USERPROFILE%\AppData\LocalLow\RedHook\Darkest Dungeon II
    Windows may say it does not know this program, because it is new and
    not signed yet. Choose "More info", then "Run anyway".
    Other mods are left alone. If the game has no mod loader (BepInEx),
@@ -65,47 +67,50 @@ By hand instead (Steam Deck, Linux, or if you prefer): use the zip.
 
 INVITE A FRIEND
 ---------------
-Press F8. The Connect tab asks: Choose the Co-op Mode.
+Start the game. The panel opens on the main menu (F8 opens and closes it).
 
-Your own phone as the host controller: the gold line "Use My Phone as the
-Host Controller" sits right under the tabs on every page of the panel until
-a phone is connected. One click shows the HOST CONTROLLER QR.
+FIRST, YOUR OWN PHONE. The host needs a phone or tablet too. The panel shows
+a QR code under HOST ONLY: scan it, then press "Yes, That's Me" on the PC.
+It is only for you, works once and for 5 minutes. Pressed Later? The gold
+line "Connect Your Phone" under the tabs brings it back. While you share
+your screen the code is covered (press Show Anyway). If you stream your
+screen another way, such as Discord, check that the request names your own
+phone before you press Yes.
 
-LOCAL (COUCH CO-OP): everyone watches the Shared Screen (this PC's game)
-1. Each player scans the CONTROLLER QR code with their phone's camera.
+Then the panel asks: How Would You Like to Connect?
+
+LAN (COUCH CO-OP): everyone watches the Shared Screen (this PC's game)
+1. Friends scan the QR code with their phone's camera.
    With remote play on, this code uses the remote play link, which works on
    any network and needs no extra permission on the phone. With remote play
    off it is the same-Wi-Fi link: phones will ask to find devices on your
    local network. Tap Allow.
-2. Their join request appears at the top of the panel: press Let Them In.
+2. Their request appears in a gold box at the top of the panel: press
+   Let Them In.
 
-ONLINE (ONLINE CO-OP): players in another place
+WAN (ONLINE CO-OP): players in another place
 1. Turn on remote play (internet play). It goes through our relay; nothing
    on your router changes.
-2. Start screen share of the game window. The mod's own Edge (or Chrome)
-   window starts off screen and shares only the game window and its sound,
-   with no browser share box. You never need that window: Restart, Stop,
-   the quality, the sound and what reaches each watcher are all in F8.
-   (Or press "Skip screen share" if you use Discord or a call instead.)
-3. Press Copy Invite (Watch Link) and send it to each player.
-   They open the watch link on a computer or TV to see your game, then
-   scan the CONTROLLER QR code on that page with their phone.
-4. Press Let Them In on their join request at the top of the panel.
+2. Share your screen. The mod's own Edge (or Chrome) window starts off
+   screen and shares only the game window and its sound, with no browser
+   share box. You never need that window: Restart, Stop, the quality, the
+   sound and what reaches each watcher are all in F8.
+   (Or press Skip if you use Discord or a call instead.)
+3. Press Copy Invite Link and send it to your friends.
+   They open it on a computer or TV to see your game, then scan the QR code
+   on that page with their phone or tablet to play.
+4. Press Let Them In on their request at the top of the panel.
 
-The QR codes are labelled: SCREEN SHARE QR (watch link) opens your screen
-share; CONTROLLER QR (player link) turns a phone into a controller; HOST
-CONTROLLER QR (your phone) is only for you: works once, 5 minutes,
-and you confirm it on the PC with one click. While you share your screen it
-is covered (press Show Anyway).
+QR codes are for controllers; the screen share is a link. Someone watching on
+a tablet can ask you for a screen QR code: it glows red and says "Screen
+only, not a controller".
 
 Players & Settings tab: who is here, Play for Them / Give Back, Remove,
 heroes and owners, and all settings. "Sharing the game" and "Remote play is
 on" lines at the top of the panel each have a Stop button.
 
-To play from a phone as the host too, press Use My Phone as the Host
-Controller (the line under the tabs, or beside your seat on Players &
-Settings). You can also join like a player and press "This is my own
-phone" on the request. Your phone gets a Drive tab with a touchpad and
+Your own phone can also join like a player: press "This is my own phone" on
+its request. Your phone gets a Drive tab with a touchpad and
 driving buttons. Guests get it too if you switch on "Drive and use the
 mouse" in Settings. It only ever reaches the game window.
 
@@ -135,13 +140,14 @@ where the phone's browser has it).
 HOW TO PLAY ON THE PHONE
 ------------------------
   TAP  = look.   It lights up on the Shared Screen. Nothing is chosen.
-  HOLD = choose. Hold for half a second until the button fills.
+  HOLD = choose. Hold until the button fills (just under a second).
 
   Fights      Tap a skill, tap targets to compare, hold a target to use it.
               Skills that only affect yourself: hold the skill.
               Tap a face in the turn order to see that character's stats.
   Forks, encounters, next region
-              Everyone votes. If you disagree, dice decide. Highest wins.
+              Everyone votes and the most votes win. Dice settle a tie:
+              highest wins.
               After a tie, only the tied players press Roll again.
               The die of a player who is away is thrown by the host only
               ("Roll for <name>" on the Shared Screen or the host's phone).
@@ -150,7 +156,7 @@ HOW TO PLAY ON THE PHONE
               Them or Remove in the F8 panel.
   The Inn     Buy, use items and pick where you want to go next. When you
               are done, hold "Set out". When everyone has, the party
-              leaves. If you want different places, dice decide.
+              leaves for the place most of you want. Dice settle a tie.
   Ready       Wherever the whole party has to agree, hold the circle.
               A dropped connection is waited for 10 seconds.
   Quit, menu  Pause, options and quitting are the host's alone, never a
@@ -160,6 +166,9 @@ HOW TO PLAY ON THE PHONE
               behind (two taps), so take what you want first.
   Shops       One purse, one shopping cart. Anyone adds to it, then vote to
               check out. Shops on the road close when everyone is done.
+  Heroes      The Party button at the bottom shows who is here and who plays
+              which hero. Pass a hero on, or ask for one. If a hero died,
+              choose the new one there or at the Inn.
   Trainer     Mastery points are split between players. Use yours on any hero.
   Altar       Hold to buy upgrades with candles. The host can turn this off
               for guests under Settings on the panel.
@@ -176,7 +185,7 @@ F8 does nothing
     Check that winhttp.dll is beside "Darkest Dungeon II.exe".
 
 The link does not open
-    Online (Online Co-op) links work from any network. The Local QR code
+    WAN (Online Co-op) links work from any network. The LAN QR code
     may be the same-Wi-Fi link: then the phone must be on the same Wi-Fi
     (home network) as this PC, and its browser needs its "local network"
     permission (tap Allow when asked). The phone page says "Chrome blocked
@@ -213,6 +222,8 @@ Reporting a bug
     Say what happened and include BepInEx\LogOutput.log from the game's
     folder. It can contain player names and internet addresses, so read
     through it before you post it.
+    On GitHub: https://github.com/Ashmata/dd2-couch-coop-plus/issues
+    By email:  contactus@ashmatonia.com
 
 
 SAFETY AND PRIVACY
@@ -256,6 +267,11 @@ SAFETY AND PRIVACY
   - The relay hands out the phone page. Whoever controls our server, or
     the Cloudflare account in front of it, could change that page, so you
     are trusting us there.
+  - Screen share asks a public address service (STUN: Cloudflare or Google)
+    how each PC or phone looks from the internet, so the video can go
+    straight between them. Those services see that address, not the video.
+    The advanced direct ways also ask api.ipify.org or checkip.amazonaws.com
+    for this PC's own address.
   - The encryption code is new and nobody outside the project has reviewed it.
   - Updates: once when the game starts, the mod asks GitHub
     (api.github.com) whether a newer version is out. Nothing is sent but

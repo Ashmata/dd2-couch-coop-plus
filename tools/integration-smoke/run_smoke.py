@@ -463,6 +463,16 @@ def run_camp(exe, shots):
                 h.say("journey inn")
                 check(T + "the Inn shows its four rooms", a.until("__t.q('#innrooms [data-inn]').length === 4", 10000), [a.js("__t.scr()"), a.js("__t.text()")[:300]])
                 a.shot(os.path.join(shots, "smoke-inn-hub.png"))
+                # The player screen, page and hub together: ask for a hero that is the host's, take it back, ask again.
+                a.js("__t.one('#crewBtn').click()")
+                check(T + "players: the four heroes and both players", a.until("__t.q('[data-crew]').length === 4 && __t.q('#seatsBox [data-seat]').length === 2", 4000), a.js("__t.sheet()"))
+                a.js("__t.q('[data-crew]').forEach(b => { if (!__t.one('#crewask') && !b.getAttribute('aria-label').endsWith('by You')) b.click(); })")
+                a.js("__t.one('#crewask').click()")
+                check(T + "players: the hub takes the question and the phone can take it back", a.until("!!__t.one('#crewback') && __t.one('#sheet').textContent.includes('Asked ')", 4000), a.js("__t.sheet()"))
+                a.shot(os.path.join(shots, "smoke-players.png"))
+                a.js("__t.one('#crewback').click()")
+                check(T + "players: taken back", a.until("!!__t.one('#crewask')", 4000), a.js("__t.sheet()"))
+                a.js("__t.one('#sheetClose').click()")
                 # From the Bag tab (Ashmata, 2026-12-21: trinkets could be given from the bag, Inn and coach items led nowhere).
                 a.js("__t.one('#tab-bag').click()"); a.until("__t.scr() === 'bag'"); a.js("__t.one('[data-bagsort=\"\"]').click()"); a.js("__t.one('[data-item=\"lute\"]').click()")
                 check(T + "bag at the Inn: an Inn item has a 'Use it now' button", a.until("!!__t.one('#toroom') && __t.one('#toroom').textContent === 'Use it now'", 3000), a.js("__t.sheet()"))
@@ -518,6 +528,8 @@ def run_camp(exe, shots):
                 check(T + "one item can be taken", a.until("__t.q('[data-loot]').length === 2", 4000), a.js("__t.text()")[:300])
                 a.js("__t.one('#lootleave').click()")
                 check(T + "leaving things behind asks the same player once more", a.until("__t.one('#lootleave').textContent.includes('Tap again')", 4000) and a.js("__t.scr()") == "loot", a.js("__t.text()")[:300])
+                a.js("__t.one('#lootleave').click()")
+                check(T + "a second tap in the same moment does not count", not a.until("__t.scr() !== 'loot'", 700), a.js("__t.scr()"))
                 a.js("__t.one('#lootleave').click()")
                 check(T + "one player is enough to carry on", a.until("__t.scr() !== 'loot'", 4000), a.js("__t.scr()"))
             elif screen == "travelogue":

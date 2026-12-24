@@ -424,7 +424,7 @@ namespace WebHostHarness
             if (Arg(a, "--fight-after") != null) int.TryParse(Arg(a, "--fight-after"), out fightAfter);
             bool autoAccept = a.Contains("--auto-accept"), legacyOff = a.Contains("--legacy-off");
 
-            var page = ExperimentSession.LoadPage(typeof(Program).Assembly);
+            var page = PageFiles.LoadPage(typeof(Program).Assembly);
             if (page == null) { Console.WriteLine("page resource missing"); return 1; }
 
             var clock = new StopwatchClock();
@@ -446,7 +446,7 @@ namespace WebHostHarness
             HubServerLink.Wire(hub, server);          // exactly as CoopBridge does
             // Screen share (docs/screen-share.md): the host's share page, as CoopBridge serves it. --share-test-picture lets
             // the share page's test picture through the "only the game window" check (there is no game window here).
-            server.SharePage = ExperimentSession.LoadResource(typeof(Program).Assembly, "Web.page.share.html");
+            server.SharePage = PageFiles.LoadResource(typeof(Program).Assembly, "Web.page.share.html");
             hub.AllowTestPicture = a.Contains("--share-test-picture");
             foreach (var c in NetInfo.FindLanAddresses(new List<string>())) { hub.LanAddress = c.Address; break; }
             if (legacyOff) hub.AllowLegacyToken = false;

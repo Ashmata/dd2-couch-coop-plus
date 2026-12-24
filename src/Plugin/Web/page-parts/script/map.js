@@ -206,9 +206,11 @@
     $('ping').textContent = live ? 'Connected' + (rtt !== null ? ', ' + rtt + ' ms' : '') : 'Not connected';
     $('fullBtn').hidden = !canFull || !!document.fullscreenElement;
     $('panelBtn').hidden = !live || status !== 'seated' || !view || !view.you.isHost;   // the host's panel: only for the host's own phone
-    hostSeats();
+    crewFoot();
     $('reactBtn').hidden = !live || status !== 'seated' || !view;
     legendFoot();
+    thanksFoot();
+    thanksMaybe();
     tvFoot();
     el.rename.hidden = !name || mode === 'none' || shown === 'name';
     appFoot();
@@ -253,7 +255,8 @@
     if (!followTab) return;
     const wait = ui.tab === 'heroes' || ui.tab === 'bag' || ui.tab === 'map' && view.inCombat ? touchedAt + IDLE_MS - Date.now() : 0;
     clearTimeout(followTimer);
-    if (ui.mpend || ui.sheet && !now || wait > 0) { followTimer = setTimeout(render, Math.max(300, wait)); return; }
+    if (ui.sheet && !now) return;   // someone is reading: closeSheet comes back to this
+    if (ui.mpend || wait > 0) { followTimer = setTimeout(render, Math.max(300, wait)); return; }
     if (ui.tab !== followTab) { ui.tab = followTab; ui.swap = null; ui.sheet = null; try { window.scrollTo(0, 0); } catch (e) {} }
     followTab = null;
   }
@@ -273,7 +276,7 @@
     const game = GAME_SCREENS.indexOf(kind) >= 0;
     // The watch page keeps its one root (with the playing video) in place: moving a playing video can make it stutter.
     if (!(kind === 'watch' && el.screen.childNodes.length === 1 && el.screen.firstChild === node))
-      el.screen.replaceChildren(...[].concat(game ? joinCards() : null, game ? deathCards() : null, node).flat(4).filter(Boolean));
+      el.screen.replaceChildren(...[].concat(game ? joinCards() : null, game ? askCards() : null, game ? deathCards() : null, node).flat(4).filter(Boolean));
     el.screen.setAttribute('data-screen', kind);
     document.body.classList.toggle('title', el.screen.contains(logo));
     document.body.classList.toggle('fight', kind === 'turn' || kind === 'wait');
@@ -291,7 +294,7 @@
     showPick();
     if (fk) {
       const n = [...document.querySelectorAll('[data-k]')].find(x => x.getAttribute('data-k') === fk);
-      if (n && !n.disabled) n.focus();
+      if (n && !n.disabled) n.focus({ preventScroll: true });   // a redraw never moves what is being read
     }
     if (kind === 'decision' && ui.dec && ui.dec.focused !== ui.dec.id) {      // a ready check: Space or Enter should work at once
       ui.dec.focused = ui.dec.id;

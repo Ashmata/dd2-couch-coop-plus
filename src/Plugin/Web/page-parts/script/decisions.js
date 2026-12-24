@@ -176,7 +176,7 @@
     if (d.state === 'roll' && s.told !== toldKey) {
       s.told = toldKey;
       const me = view.you.seat, others = d.tied.filter(n => n !== me), wait = d.held.length ? ' The dice wait for ' + d.held.map(seatName).join(' and ') + '.' : '';
-      say((!d.rolled.length ? 'The picks differ. Anyone can roll the dice.' : d.part ? '' : d.tied.indexOf(me) >= 0 ? 'Tie! Roll again.' : 'Tie! ' + others.map(seatName).join(' and ') + ' roll again.') + wait);
+      say((!d.rolled.length ? 'It’s a tie. Anyone can roll the dice.' : d.part ? '' : d.tied.indexOf(me) >= 0 ? 'Tie! Roll again.' : 'Tie! ' + others.map(seatName).join(' and ') + ' roll again.') + wait);
       buzz(30);
     }
     s.d = d; s.gone = false;
@@ -213,6 +213,8 @@
     const label = optLabel(d, r.option), no = refusal(r);
     if (no) return ['The game refused this choice', label, no];
     if (r.how === 'agreed') return ['Agreed', label];
+    if (r.how === 'majority') { const n = d.picks.filter(p => p.option === r.option).length; return ['Most votes', label, n + ' of ' + d.picks.length + ' picked it']; }
+    if (r.how === 'split') return ['Not everyone agreed', label];
     if (r.how === 'host') return ['Host decided', label];
     if (r.how === 'single') return [(r.winnerSeat === me || r.winnerSeat === null ? 'You' : seatName(r.winnerSeat)) + ' chose', label];
     return ['Decided', label];
@@ -450,7 +452,7 @@
         open && i < 9 ? h('span', { class: 'kh', 'aria-hidden': 'true' }, i + 1) : null), () => lookOption(o.id), () => { s.peek = o.id; pick(o.id); }, () => s.peek === o.id);
     }))];
     if (toRoll && roll && roll.rounds) out.push(diceBox(s, picks), pressBox(s, picks));
-    else if (toRoll) out.push(rollCard(picks.map(q => q.seat), 'The picks differ. Highest roll wins.', d.id + ':0', { type: 'roll', decision: d.id }, d.held));
+    else if (toRoll) out.push(rollCard(picks.map(q => q.seat), 'It’s a tie. Highest roll wins.', d.id + ':0', { type: 'roll', decision: d.id }, d.held));
     else if (roll) out.push(diceBox(s, picks));
     else if (settled || d.state === 'cancelled') { const t = plateText(s); out.push(plate(t[0], t[1], 'plate', false, t[2])); }
     else {
@@ -535,7 +537,7 @@
           seatPill(n, done && n === winner ? '★' : ''));
       }),
       h('p', { class: 'dstatus', id: 'dstatus' },
-        tumbling ? 'The picks differ. Highest roll wins…' : r.stage === 'part' ? (lying.length ? 'The dice wait for ' + lying.map(n => waitName(n, 'you')).join(' and ') : 'The picks differ. Highest roll wins…') : r.stage === 'tie' ? (!r.waiting ? 'Tie! Rolling again' : !s.d.tied.length ? 'Tie!' : s.d.tied.indexOf(me) >= 0 ? 'Tie! Roll again' : 'Tie! ' + s.d.tied.filter(n => n !== me).map(n => waitName(n)).join(' and ') + ' roll again') : (winner === me ? 'You win' : seatName(winner) + ' wins') + ' the roll' + (label ? ': ' + label : '')),
+        tumbling ? 'It’s a tie. Highest roll wins…' : r.stage === 'part' ? (lying.length ? 'The dice wait for ' + lying.map(n => waitName(n, 'you')).join(' and ') : 'It’s a tie. Highest roll wins…') : r.stage === 'tie' ? (!r.waiting ? 'Tie! Rolling again' : !s.d.tied.length ? 'Tie!' : s.d.tied.indexOf(me) >= 0 ? 'Tie! Roll again' : 'Tie! ' + s.d.tied.filter(n => n !== me).map(n => waitName(n)).join(' and ') + ' roll again') : (winner === me ? 'You win' : seatName(winner) + ' wins') + ' the roll' + (label ? ': ' + label : '')),
       done && refusal(d.result) ? h('p', { class: 'why', id: 'platewhy', role: 'status' }, 'The game refused this choice. ' + refusal(d.result)) : null);
   }
   function readyBody(s) {

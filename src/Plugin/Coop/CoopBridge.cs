@@ -95,14 +95,13 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private Texture2D _qrTex;
         private string _qrFor;
         private GUIStyle _panelStyle, _label, _small, _title, _button, _toggle, _banner, _tag;
-        private GUIContent _remoteTag;
         private readonly PingLine _ping = new PingLine(); // the newest ping under the banner
 
         // Themed panel (Coop/Panel). _frame is what one frame shows: gathered on the layout pass and used unchanged for
         // every other pass of that frame, so the set of controls can never differ between them.
         private HostPanel _panel;
         private HostPanelActions _actions;
-        private ConfigEntry<bool> _cfgSpend, _cfgDrive;
+        private ConfigEntry<bool> _cfgSpend, _cfgDrive, _cfgWait, _cfgOwn, _cfgShield;
         private ShareBrowser _shareBrowser;
         private ShareTitleLock _shareTitle;                     // the game window's unique title while a share starts
         private bool _shareRetried;                             // the one automatic retry after "not the game" was used
@@ -185,10 +184,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
         private void Start()
         {
+            _clock = new StopwatchClock(); // first: F8 needs it even when the start fails below
             StartUpdates(); // one background check, before anything else can fail (Bridge/Updates.cs)
             try
             {
-                var page = ExperimentSession.LoadPage(typeof(CoopBridge).Assembly);
+                var page = PageFiles.LoadPage(typeof(CoopBridge).Assembly);
                 if (page == null)
                 {
                     _status = HostFlow.PageMissing;
@@ -198,7 +198,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
                 _pageId = RelayLink.PageId(page);
                 _random = new CryptoRandom();
-                _clock = new StopwatchClock();
                 _session = new Session(_random, _clock);
                 _session.CreateHostSeat("Host");
 
@@ -209,13 +208,13 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 // Typed codes through this PC's own address (docs/typed-code.md, "Home network").
                 _homeCodes = new TypedCodeDesk(TypedCodeDesk.HomeRoom, () => hub.KeyText, _ => { }, RemoteLogLine);
                 server.CodeDoor = new CodeDoor(CodeDeskNow);
-                server.SharePage = ExperimentSession.LoadResource(typeof(CoopBridge).Assembly, "Web.page.share.html"); // docs/screen-share.md
+                server.SharePage = PageFiles.LoadResource(typeof(CoopBridge).Assembly, "Web.page.share.html"); // docs/screen-share.md
                 hub.AllowLegacyToken = false;
                 LoadDice();
                 hub.Detail = new GameDetailAdapter();
                 hub.Map = new MapFeed(new GameMapAdapter());
                 hub.Camp = new CampFeed(new Adapter.Camp.GameCampApi(), _session, Log) { GuestsMaySpend = _cfgSpend == null || _cfgSpend.Value };
-                hub.Inn = new InnFeed(new Adapter.Camp.GameInnApi(), _session, () => UnityEngine.Random.Range(1, 21));
+                hub.Inn = new InnFeed(new Adapter.Camp.GameInnApi(), _session, () => _random.Roll(20)) { Log = Log };
                 ShopGate.ToCart = id => { var h = _hub; return h != null && h.Inn != null && h.Inn.ShelfClick(id); };
                 ShopGate.MayLeave = () => { var h = _hub; return h == null || h.Inn == null || h.Inn.HostLeaves(); };
                 Icons.GameIconSources.Loader = this;
@@ -299,13 +298,48 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             }
         }
 
+        private void RunUiActions()
+        {
+            if (_uiActions.Count == 0) return;
+            var todo = _uiActions.ToArray();
+            _uiActions.Clear();
+            foreach (var a in todo)
+            {
+                try { a(); }
+                catch (Exception e) { Log("panel action error: " + e.GetType().Name + " " + e.Message); }
+            }
+        }
+
+        private bool _noHubLogged;
+
+        /// <summary>
+        /// The mod could not start. F8 still opens the panel, which then says why and what to do, and it opens by itself
+        /// once on the main menu.
+        /// </summary>
+        private void PanelWithoutHub()
+        {
+            try
+            {
+                PanelKeysViaInputSystem();
+                RunUiActions();
+                if (!_greeted && Adapter.Journey.GameJourneyApi.AtMainMenu && !TitleScreen.Opening) { _greeted = true; _showPanel = true; Log("panel shown (the mod did not start)"); }
+                var panel = _panel;
+                if (panel != null) panel.Tick(Time.unscaledTime);
+            }
+            catch (Exception e)
+            {
+                if (!_noHubLogged) Log("panel error without a hub: " + e.GetType().Name + " " + e.Message);
+                _noHubLogged = true;
+            }
+        }
+
         private void Update()
         {
             DiceSound.Tick();
             if (_autoPending && _hub != null && _routes != null) { _autoPending = false; StartRemote(); }
             UpdateShield();
             var hub = _hub;
-            if (hub == null) return;
+            if (hub == null) { PanelWithoutHub(); return; }
             try
             {
                 EnsureSubscribed();
@@ -315,16 +349,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 var panel = _panel;
                 if (panel != null) panel.Tick(Time.unscaledTime);
 
-                if (_uiActions.Count > 0)
-                {
-                    var todo = _uiActions.ToArray();
-                    _uiActions.Clear();
-                    foreach (var a in todo)
-                    {
-                        try { a(); }
-                        catch (Exception e) { Log("panel action error: " + e.GetType().Name + " " + e.Message); }
-                    }
-                }
+                RunUiActions();
                 DrainRemoteLog(RemoteLogPerFrame);
                 ApplyRemote(hub);
                 var homeCodes = _homeCodes;

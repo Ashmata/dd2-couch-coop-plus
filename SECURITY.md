@@ -7,6 +7,7 @@ DD2 Couch Co-op+ is a fan mod made by Ashmatonia Studios. Its message locking (k
 Please report security problems **privately**, not in a public issue:
 
 - Use GitHub's **Report a vulnerability** button on this repository's **Security** tab.
+- Or write to contactus@ashmatonia.com.
 
 Include what you found, how to reproduce it, and which version you tested. We will reply as soon as we can and credit you in the release notes if you want.
 

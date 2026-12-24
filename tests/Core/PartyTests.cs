@@ -77,9 +77,9 @@ namespace Dd2CouchCoopPlus.Core.Tests
             var t = new Table();
             t.Join("Bo");
             t.Random.Script(15, 15, 4, 2, 9);
-            t.S.OpenVote("Fork", Table.Roads());
+            t.S.OpenVote("Fork", new[] { new VoteOption("left", "Left"), new VoteOption("right", "Right"), new VoteOption("on", "Straight on") });
             t.Pick(1, "left"); t.Pick(2, "right");
-            var res = t.Pick(3, "left").Instruction.Party;
+            var res = t.Pick(3, "on").Instruction.Party;
             Assert.Equal(new[] { 1, 2, 3 }, res.Rounds[0].Rolls.Select(x => x.Seat).ToArray());
             Assert.Equal(new[] { 1, 2 }, res.Rounds[1].Rolls.Select(x => x.Seat).ToArray());
             Assert.Equal(2, res.WinningSeat);

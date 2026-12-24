@@ -4,7 +4,13 @@
   <PropertyGroup>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>0.0.1</Version>
+    <!-- The one version number is in src/Plugin/Plugin.cs; every file gets it from there. -->
+    <ModVersionPattern>(?&lt;=string Version = ")[0-9.]+</ModVersionPattern>
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)src/Plugin/Plugin.cs')), $(ModVersionPattern)).Value)</Version>
+    <Company>Ashmatonia Studios</Company>
+    <Product>DD2 Couch Co-op+</Product>
+    <Copyright>Copyright (c) 2026 Ashmatonia Studios. MIT licence.</Copyright>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <ManagedDir Condition="'$(GameDir)' != ''">$(GameDir)\Darkest Dungeon II_Data\Managed</ManagedDir>
     <BepInExCoreDir Condition="'$(GameDir)' != ''">$(GameDir)\BepInEx\core</BepInExCoreDir>
   </PropertyGroup>

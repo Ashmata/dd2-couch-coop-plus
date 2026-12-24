@@ -61,36 +61,37 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         /// <summary>The banner line in the panel's own words ("Quinn is away: press F8 to play for them").</summary>
         private string PlainBannerText(PanelModel p)
         {
-            if (p == null || string.IsNullOrEmpty(p.Banner)) return null;
-            if (p.Banner != _plainBannerFor)
+            if (p == null || string.IsNullOrEmpty(p.Corner)) return null;
+            if (p.Corner != _plainBannerFor)
             {
-                _plainBannerFor = p.Banner;
-                BannerParts b = BannerParts.Parse(p.Banner, null);
-                _plainBannerText = b == null ? p.Banner : b.Text;
+                _plainBannerFor = p.Corner;
+                BannerParts b = BannerParts.Parse(p.Corner, null);
+                _plainBannerText = b == null ? p.Corner : b.Text;
             }
             return _plainBannerText;
         }
 
-        private void DrawBanner(string text, float screenWidth, bool remoteOn, bool fight)
+        private void DrawBanner(string text, Vector2 screen, bool fight)
         {
-            float y = 8f;
+            float bottom = PanelTokens.CornerBottom(screen.y, fight);
             if (!string.IsNullOrEmpty(text))
             {
-                Vector2 size = _banner.CalcSize(new GUIContent(text));
-                GUI.Label(new Rect(PanelTokens.BannerX(screenWidth, size.x, fight), y, size.x, size.y), text, _banner);
-                y += size.y + 2f;
+                var line = new GUIContent(text);
+                _banner.wordWrap = false;
+                Vector2 size = _banner.CalcSize(line);
+                if (size.x > PanelTokens.BannerMaxText)
+                {
+                    _banner.wordWrap = true;
+                    size = new Vector2(PanelTokens.BannerMaxText, _banner.CalcHeight(line, PanelTokens.BannerMaxText));
+                }
+                bottom -= size.y;
+                GUI.Label(new Rect(PanelTokens.BannerX(screen.x, size.x), bottom, size.x, size.y), line, _banner);
+                bottom -= PanelTokens.CornerGap;
             }
-            if (remoteOn)
-            {
-                if (_remoteTag == null) _remoteTag = new GUIContent(RemotePanelPresenter.MarkerText);
-                Vector2 tag = _tag.CalcSize(_remoteTag);
-                GUI.Label(new Rect(PanelTokens.BannerX(screenWidth, tag.x, fight), y, tag.x, tag.y), _remoteTag, _tag);
-                y += tag.y + 2f;
-            }
-            _ping.Draw(_tag, _bgTex, Color.white, screenWidth, y, fight);
+            _ping.Draw(_tag, _bgTex, Color.white, screen.x, bottom);
         }
 
-        private JoinWay? _plainWay; // the plain panel's answer to "How are your friends joining?"
+        private JoinWay? _plainWay; // the plain panel's answer to "How Would You Like to Connect?"
 
         /// <summary>Remote play (internet play) in plain controls, as the themed guide's steps (docs/host-panel-flow.md).</summary>
         private void DrawPlainAway(RemotePanelModel r, PanelModel p)
@@ -126,7 +127,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (on)
             {
                 string link = _frame.WatchUrl ?? _frame.RemoteUrl, invite = HostFlow.InviteText(link);
-                if (invite != null && GUILayout.Button(_frame.CopiedText == invite ? "Invite copied" : "Copy invite (watch link)", _button))
+                if (invite != null && GUILayout.Button(_frame.CopiedText == invite ? "Invite copied" : "Copy invite link", _button))
                     _uiActions.Add(() => CopyToClipboard(invite));
                 if (!string.IsNullOrEmpty(r.ShownNote)) GUILayout.Label(r.ShownNote, _small);
                 if (!string.IsNullOrEmpty(r.Alert)) GUILayout.Label(r.Alert, _title);
@@ -143,18 +144,24 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             }
         }
 
-        /// <summary>"Use my phone as the host controller" in plain controls: the code, covered while sharing, and Close.</summary>
+        /// <summary>"Connect your phone" in plain controls: the code, covered while sharing, and Close.</summary>
         private void DrawPlainHostQr(CoopHub hub)
         {
             if (!_plainHostQr)
             {
+                if (!_plainHostAsked && Event.current.type == EventType.Layout)
+                {
+                    _plainHostAsked = true; // once by itself, as in the themed panel
+                    if (!_frame.HostOnPhone && _frame.HostQrState != HostQrState.Waiting) _uiActions.Add(() => { _plainHostReplace = false; _plainHostQr = true; _plainHostAnyway = false; hub.IssueHostClaim(); });
+                }
                 GUILayout.BeginHorizontal();
                 if (_frame.HostOnPhone) GUILayout.Label(HostFlow.HostOnPhoneLine, _label);
-                if (GUILayout.Button(_frame.HostOnPhone ? "Replace (use another phone)" : "Use my phone as the host controller", _button))
-                    _uiActions.Add(() => { _plainHostQr = true; _plainHostAnyway = false; hub.IssueHostClaim(); });
+                if (GUILayout.Button(_frame.HostOnPhone ? "Replace (use another phone)" : "Connect your phone (you need one to host)", _button))
+                    _uiActions.Add(() => { _plainHostReplace = _frame.HostOnPhone; _plainHostQr = true; _plainHostAnyway = false; hub.IssueHostClaim(); });
                 GUILayout.EndHorizontal();
                 return;
             }
+            if (_frame.HostOnPhone && !_plainHostReplace && Event.current.type == EventType.Layout) ClosePlainHostQr(hub); // the phone is in: no code left behind
             GUILayout.Label(HostFlow.QrTitle(QrLink.Host), _title);
             GUILayout.Label(HostFlow.QrAbout(QrLink.Host), _small);
             RoomPlan plan = _frame.HostQrPlan;
@@ -173,7 +180,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                         GUI.DrawTexture(r, _frame.Qr, ScaleMode.ScaleToFit, false);
                     }
                     else GUILayout.Label(_frame.QrNote ?? "Making the code…", _small);
-                    GUILayout.Label(HostFlow.HostLeft(_frame.HostQrLeftMs) + " " + (plan != null && plan.Qr == QrLink.Home ? "Same-Wi-Fi link. " + HostFlow.LocalNetworkTip : "Remote play link."), _small);
+                    GUILayout.Label(HostFlow.HostLeft(_frame.HostQrLeftMs) + ". " + (plan != null && plan.Qr == QrLink.Home ? HostFlow.LocalNetworkTip : "Remote play link."), _small);
                     if (plan != null && plan.Swap != null && GUILayout.Button(plan.Swap, _button)) _uiActions.Add(() => _hostHome = !_hostHome);
                     break;
                 case HostQrState.Waiting: GUILayout.Label("Your phone is waiting at the top: press " + HostFlow.ClaimYes + ".", _label); break;
@@ -183,12 +190,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     if (plan != null && plan.Problem == null && GUILayout.Button("Show a new code", _button)) _uiActions.Add(() => { _plainHostAnyway = false; hub.IssueHostClaim(); });
                     break;
             }
-            if (GUILayout.Button("Close (the code stops working)", _button)) _uiActions.Add(() => { _plainHostQr = false; hub.EndHostClaim(); });
+            if (GUILayout.Button("Close (the code stops working)", _button)) ClosePlainHostQr(hub);
         }
 
-        private bool _plainHostAnyway;
+        private void ClosePlainHostQr(CoopHub hub) { _uiActions.Add(() => { _plainHostQr = false; hub.EndHostClaim(); }); }
 
-        /// <summary>"3. Send each player the watch link", with "(done)" or "(now)" after it.</summary>
+        private bool _plainHostAnyway, _plainHostAsked, _plainHostReplace;
+
+        /// <summary>"3. Send your friends the link", with "(done)" or "(now)" after it.</summary>
         private void PlainStep(int n, GuideStep s)
         {
             GUILayout.Label(n + ". " + (s.Done ? s.DoneTitle + "  (done)" : s.Title + (s.Current ? "  (now)" : "")), s.Current ? _title : _label);
@@ -302,12 +311,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             }
 
             // ---- Connect: how are your friends joining? then that way's steps ----
+            DrawPlainHostQr(hub); // the host's own phone first (Ashmata, 2026-12-23)
             GUILayout.Label("Connect: " + HostFlow.WayQuestion, _title);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button((_plainWay == JoinWay.Room ? "> " : "") + HostFlow.LocalName, _button)) _uiActions.Add(() => _plainWay = JoinWay.Room);
-            if (GUILayout.Button((_plainWay == JoinWay.Away ? "> " : "") + HostFlow.OnlineName, _button)) _uiActions.Add(() => _plainWay = JoinWay.Away);
+            if (GUILayout.Button((_plainWay == JoinWay.Room ? "> " : "") + HostFlow.LocalName, _button)) { if (_plainHostQr) ClosePlainHostQr(hub); _uiActions.Add(() => _plainWay = JoinWay.Room); } // one code at a time: the friends' now
+            if (GUILayout.Button((_plainWay == JoinWay.Away ? "> " : "") + HostFlow.OnlineName, _button)) { if (_plainHostQr) ClosePlainHostQr(hub); _uiActions.Add(() => _plainWay = JoinWay.Away); }
             GUILayout.EndHorizontal();
-            DrawPlainHostQr(hub);
             if (_plainWay == JoinWay.Away) DrawPlainAway(remote, p);
             else if (_plainWay == JoinWay.Room)
             {

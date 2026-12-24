@@ -61,7 +61,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         private static readonly string[] Rows =
         {
             "A player is pointing here: a bracket and soft light in their colour, with their number. One per player.",
-            "Ping line: the newest ping or suggestion sent from a phone.",
+            "Speech bubble: a ping or suggestion from that player, above their hero.",
             "Turn banner: whose turn it is, and the hero they play.",
         };
         public const float LegendWidth = 560f;
@@ -88,12 +88,18 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                     D.Tex(thing, t.Tex(PanelPixels.White), PanelTheme.Col(0x2A2622FF));
                     Draw(t, thing, new[] { 2 });
                 }
+                else if (i == 1)
+                {
+                    var say = new Rect(cell.x + 8f, cell.y, sample - 16f, 34f);
+                    GUI.Box(say, GUIContent.none, t.Bubble);
+                    D.Tex(new Rect(say.center.x - 9f, say.yMax - 4f, 18f, 16f), t.Tex(PanelPixels.BubbleTail), Color.white);
+                    GUI.Label(say, "Help!", t.BubbleText);
+                }
                 else
                 {
                     var plate = new Rect(cell.x, cell.y + (cell.height - 22f) / 2f, sample, 22f);
                     D.Tex(plate, t.Tex(PanelPixels.White), PanelTheme.Col(T.BannerFill));
-                    if (i == 1) GUI.Label(new Rect(plate.x + 6f, plate.y, plate.width - 6f, plate.height), "Quinn: Help!", t.Tag);
-                    else D.Badge(t, new Rect(plate.x + 4f, plate.y - 3f, T.BadgeSize, T.BadgeSize), 2);
+                    D.Badge(t, new Rect(plate.x + 4f, plate.y - 3f, T.BadgeSize, T.BadgeSize), 2);
                 }
                 GUI.Label(new Rect(textX, cell.y, textW, rowH - 4f), Rows[i], t.Small);
             }

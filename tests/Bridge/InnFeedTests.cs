@@ -40,6 +40,110 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             return answer;
         }
 
+        /// <summary>Ash plays 1 and 2, Max 3 and 4; Max's 4 has died, and two heroes are in reserve.</summary>
+        private void MaxLostAHero()
+        {
+            _session.AssignHero(1, 3, 2);
+            _session.AssignHero(1, 4, 2);
+            _session.NoteParty(new uint[] { 1, 2, 3, 4 });
+            _session.NoteParty(new uint[] { 1, 2, 3 });
+            _game.Places = 1;
+            _game.Reserve.Add(new InnRecruit { Id = 50, DataId = "vestal", Name = "Junia", ClassName = "Vestal" });
+            _game.Reserve.Add(new InnRecruit { Id = 51, DataId = "leper", Name = "Baldwin", ClassName = "Leper" });
+            Step();
+        }
+
+        [Fact]
+        public void Whoever_lost_a_hero_picks_the_new_one_and_plays_them()
+        {
+            Assert.Contains("\"pickers\":[]", _feed.Json);
+            MaxLostAHero();
+            Assert.Contains("\"pickers\":[2]", _feed.Json);
+            Assert.Contains("\"name\":\"Junia\",\"cls\":\"Vestal\"", _feed.Json);
+            string about = _feed.Handle(1, new Dictionary<string, string> { ["verb"] = "about", ["hero"] = "50" });
+            Assert.Contains("\"type\":\"heroinfo\",\"id\":50", about);
+            Assert.Contains("\"name\":\"Wanderer\"", about);
+            Assert.Contains("not free", Ask(2, "recruit", hero: "99"));
+            Assert.Contains("\"ok\":true", Ask(2, "recruit", hero: "50"));
+            Assert.Contains("recruit 50", _game.Bought);
+            Assert.Equal(2, _session.OwnerOf(50));
+            Assert.Equal("Max chose Junia (Vestal)", _session.GetViewFor(1).Notices[^1].Text);
+            Assert.Contains("\"pickers\":[]", _feed.Json);
+            Assert.Contains("\"recruits\":[]", _feed.Json);
+            _session.NoteParty(new uint[] { 1, 2, 3, 50 });
+            Assert.Equal(2, _session.OwnerOf(50));
+        }
+
+        [Fact]
+        public void Everyone_sees_the_places_others_suggest_and_the_host_fills_any_of_them()
+        {
+            var j = _session.ApproveSeat(1, _session.RequestJoin(_session.SessionToken, "Dana").PendingId);
+            _session.Reconnect(j.Token);
+            MaxLostAHero();
+            Assert.Contains("for Max to fill", Ask(3, "recruit", hero: "50"));
+            Assert.Contains("\"ok\":true", Ask(3, "suggest", hero: "50"));
+            Assert.Equal("Dana would like Junia (Vestal) to join", _session.GetViewFor(1).Notices[^1].Text);
+            Assert.Contains("One moment", Ask(3, "suggest", hero: "51"));
+            Ask(1, "recruit", hero: "50");                      // no name given: it is still Max's place
+            Assert.Equal(2, _session.OwnerOf(50));
+            Assert.Equal("Ash chose Junia (Vestal) for Max", _session.GetViewFor(1).Notices[^1].Text);
+        }
+
+        [Fact]
+        public void Places_that_were_empty_before_the_game_started_are_open_to_every_player()
+        {
+            _session.NoteParty(new uint[] { 1, 2 });
+            _game.Places = 2;
+            _game.Reserve.Add(new InnRecruit { Id = 50, DataId = "vestal", Name = "Junia", ClassName = "Vestal" });
+            _game.Reserve.Add(new InnRecruit { Id = 51, DataId = "leper", Name = "Baldwin", ClassName = "Leper" });
+            var log = new List<string>();
+            _feed.Log = log.Add;
+            Step(2);
+            Assert.Contains("\"pickers\":[0,0]", _feed.Json);
+            Assert.Equal("party places: 2 empty, chosen by anyone, anyone, 2 heroes can join", Assert.Single(log));
+            Assert.Contains("\"ok\":true", Ask(2, "recruit", hero: "50"));
+            Assert.Equal(2, _session.OwnerOf(50));
+            _feed.Handle(1, new Dictionary<string, string> { ["verb"] = "recruit", ["hero"] = "51", ["seat"] = "2" });
+            Assert.Equal(2, _session.OwnerOf(51));              // the host gave the last one to Max as well
+        }
+
+        [Fact]
+        public void A_choice_waits_for_the_games_own_screen_and_a_second_tap_changes_nothing()
+        {
+            MaxLostAHero();
+            _game.Covered = 2;
+            Assert.Contains("\"ok\":true", _feed.Handle(2, new Dictionary<string, string> { ["verb"] = "recruit", ["hero"] = "50" }));
+            Assert.Contains("\"ok\":true", _feed.Handle(2, new Dictionary<string, string> { ["verb"] = "recruit", ["hero"] = "50" }));
+            Assert.Contains("One moment", _feed.Handle(2, new Dictionary<string, string> { ["verb"] = "recruit", ["hero"] = "51" }));
+            string problem;
+            Assert.False(_feed.Clear(out problem));             // the party cannot leave half way
+            Step(3);
+            Assert.Equal(2, _session.OwnerOf(50));
+            Assert.Single(_game.Bought.FindAll(x => x.StartsWith("recruit")));
+        }
+
+        [Fact]
+        public void A_choice_that_never_opens_says_where_to_do_it()
+        {
+            MaxLostAHero();
+            _game.Covered = 1000;
+            Ask(2, "recruit", hero: "50");
+            Step(InnFeed.RestWaitMs / 1000 + 1);
+            Assert.Contains("Junia did not join: the choice did not open. Choose the new hero on the Shared Screen", _session.GetViewFor(1).Notices[^1].Text);
+            Assert.Contains("\"pickers\":[2]", _feed.Json);
+        }
+
+        [Fact]
+        public void The_host_picks_for_a_player_who_is_away()
+        {
+            MaxLostAHero();
+            _session.MarkAway(2);
+            Step();
+            Assert.Contains("\"pickers\":[1]", _feed.Json);
+            Ask(1, "recruit", hero: "51");
+            Assert.Equal(1, _session.OwnerOf(51));
+        }
+
         [Fact]
         public void Shop_offers_carry_their_item_id_for_the_wishlist()
         {

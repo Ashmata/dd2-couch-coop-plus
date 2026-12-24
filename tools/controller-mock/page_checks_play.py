@@ -56,7 +56,7 @@ def run(t):
     metrics("my turn, skill list")
     # New players do not know a skill needs a hold (play test 2026-12-11): one short note on the first turn, then a small caption.
     check("first fight turn: a short note says to press and hold, with a plain 'Got it'",
-          cdp.js("(n => !!n && n.innerText.includes('Press and hold a skill to choose it. A tap only shows what it does.') && !document.getElementById('holdcap'))(document.getElementById('holdhint'))")
+          cdp.js("(n => !!n && n.innerText.includes('Tap a skill to see what it does, then hold a target to use it.') && !document.getElementById('holdcap'))(document.getElementById('holdhint'))")
           and cdp.js("!!document.getElementById('holdok')") and not cdp.js("localStorage.getItem('dd2ss.holdhint')"), cdp.js("__t.text()")[:200])
     shot("controller-phone-hold-hint.png")
     cdp.js("document.getElementById('holdok').click()")
@@ -294,17 +294,19 @@ def run(t):
     ctl(takeover=1, goto="partner")
     check("host takeover is labelled 'Acting for Host'", until("__t.scr() === 'turn' && !!document.getElementById('takeover')")
           and cdp.js("document.getElementById('takeover').textContent") == "Acting for Host", cdp.js("__t.text()"))
-    # ---------- the host's phone: Play for Them and Remove (Settings menu, "Players") ----------
+    # ---------- the host's phone: Play for Them and Remove (the player screen) ----------
     ctl(seat3=1)
+    until("!document.getElementById('crewBtn').hidden")
+    cdp.js("document.getElementById('crewBtn').click()")
     box = "document.getElementById('seatsBox')"
     row3 = "document.querySelector('#seatsBox [data-seat=\"3\"]')"
     seen = lambda: len(log()["hostseats"])
-    check("host phone: Settings lists Dana with Play for Them and Remove, not the host seat or myself",
-          until("!%s.hidden && !!%s && %s.textContent.includes('Play for Them') && %s.textContent.includes('Remove')" % (box, row3, row3, row3))
-          and cdp.js("!document.querySelector('#seatsBox [data-seat=\"1\"]') && !document.querySelector('#seatsBox [data-seat=\"2\"]')"), cdp.js("%s.textContent" % box))
+    check("host phone: the player screen lists Dana with Play for Them and Remove; the host seat and myself without",
+          until("!!%s && !!%s && %s.textContent.includes('Play for Them') && %s.textContent.includes('Remove')" % (box, row3, row3, row3))
+          and cdp.js("!document.querySelector('#seatsBox [data-seat=\"1\"] button') && !document.querySelector('#seatsBox [data-seat=\"2\"] button')"), cdp.js("%s.textContent" % box))
     cdp.js("document.querySelector('#seatsBox [data-k=\"pf3\"]').click()")
     check("Play for Them sends playFor on, then the row says 'You play for them' / Give Back and the host's sentence shows",
-          until("%s.textContent.includes('Give Back') && %s.textContent.includes('You play for them') && %s.textContent.includes('You play for Dana now.')" % (row3, row3, box))
+          until("%s.textContent.includes('Give Back') && %s.textContent.includes('you play for them') && document.getElementById('sheet').textContent.includes('You play for Dana now.')" % (row3, row3))
           and log()["hostseats"][-1] == {"type": "playFor", "seat": 3, "on": True}, log()["hostseats"])
     cdp.js("document.querySelector('#seatsBox [data-k=\"pf3\"]').click()")
     check("Give Back sends playFor off", until("%s.textContent.includes('Play for Them')" % row3) and log()["hostseats"][-1] == {"type": "playFor", "seat": 3, "on": False}, log()["hostseats"])
@@ -318,10 +320,11 @@ def run(t):
     until("!!document.querySelector('#seatsBox [data-k=\"rmy3\"]')")
     cdp.js("document.querySelector('#seatsBox [data-k=\"rmy3\"]').click()")
     check("Remove, then Remove again: one remove is sent and Dana's row is gone",
-          until("!%s && %s.textContent.includes('Dana was removed.')" % (row3, box))
+          until("!%s && document.getElementById('sheet').textContent.includes('Dana was removed.')" % row3)
           and seen() == n + 1 and log()["hostseats"][-1] == {"type": "remove", "seat": 3}, log()["hostseats"])
     ctl(takeover=0, seat3=1)                               # seat3 makes the mock send a view; takeover alone does not
-    check("a guest's phone has no Players list", until("%s.hidden" % box), cdp.js("%s.textContent" % box))
+    check("a guest's phone lists everyone, with no Play for Them or Remove", until("!!%s && !document.querySelector('#seatsBox button')" % row3), cdp.js("%s.textContent" % box))
+    cdp.js("document.getElementById('sheetClose').click()")
     ctl(seat3=0)
     # for the checks after this file and the summary at the end of check_page.py
     t.desk_shot = desk_shot

@@ -72,10 +72,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         {
             ulong stamp = Stamp;
             int clicker = Clicker;
-            if (stamp == _derivedStamp && _guardEnabled == _derivedGuardEnabled && clicker == _derivedClicker && _viewerRev == _derivedViewerRev) return;
+            int corner = (HostOnPhone ? 1 : 0) | (Inn != null && Inn.CheckoutStuck ? 2 : 0); // what the corner shows depends on these too
+            if (corner == _derivedCorner && stamp == _derivedStamp && _guardEnabled == _derivedGuardEnabled && clicker == _derivedClicker && _viewerRev == _derivedViewerRev) return;
             _derivedViewerRev = _viewerRev;
             _derivedClicker = clicker;
             _derivedStamp = stamp;
+            _derivedCorner = corner;
             _derivedGuardEnabled = _guardEnabled;
 
             var p = new PanelModel { GuardEnabled = _guardEnabled };
@@ -157,6 +159,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             // An away player holds a vote until the host acts: F8 says who, and what to press.
             string held = _director == null ? null : _director.AwayHoldLine();
             if (held != null) p.Status = held;
+            p.Corner = snap.InCombat || !HostOnPhone ? p.Banner
+                : _director != null && _director.HostNote != null ? _director.HostNote
+                : Inn != null && Inn.CheckoutStuck ? Inn.Waiting
+                : _director == null ? null : _director.AwayHoldLine(true);
             // Group-vote controls the guard could not hook after a game update: the host must know votes are not asked there.
             string gaps = null;
             try { gaps = VoteGaps == null ? null : VoteGaps(); } catch { }

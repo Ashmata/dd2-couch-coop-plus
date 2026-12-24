@@ -58,12 +58,13 @@ per link key id) and sends the newest as `signalSeen` (not on the watch link). A
 ("Host: Careful! · 12 s ago": dim, no animation; toasts never sound or buzz); a `missed` id already shown is skipped.
 Live signals always show. Checked in `check_page.py` ("missed pings").
 
-**Shared Screen.** The hub keeps the newest signal's `text` as `CoopHub.SignalLine` for 3 seconds
-(`SignalLineMs`). `Panel/PingLine.cs` draws it as one small line on the banner's dark plate, just under the fight
-banner and the "Remote play on" marker (and under the "wants to join" notice when that is up), in both the themed and
-the plain panel. The banner itself is unchanged. It fades in and, once the hub lets it go, fades out over 0.6 s
-(`Panel/PingFade.cs`, tested in `tests/Bridge/PingFadeTests.cs`); with reduced motion it simply appears and disappears.
-It is not drawn while the F8 panel is open.
+**Shared Screen.** A ping is a comic speech bubble above the sender's hero (Ashmata, 2026-12-23;
+`Panel/PingBubbles.cs`), for 3 seconds (`SignalLineMs`), then a 0.6 s fade (`Panel/PingFade.cs`). The hub gives the
+words as the player would say them ("Vann, hit Cultist!") and picks the hero: the one whose turn it is if it is the
+sender's, else their frontmost living one (`CoopHub.Speeches`). One bubble per player; overlapping ones stack; none is
+drawn over an open game tooltip or while F8 is open. It works in fights and at encounters (`GameMarks.TryHero`). In a
+fight, a sender with no living hero gets the old line ("Quinn: Help!", `SignalLine`) in the bottom right corner
+instead, and so does the plain panel. On screens where no heroes stand, only the phones show the ping.
 
 ## Dibs on loot (dd2-47)
 

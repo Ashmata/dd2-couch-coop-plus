@@ -1,6 +1,6 @@
 # The host panel and the fight banner
 
-The host's own controls, drawn over the game with Unity IMGUI. F8 shows or hides the panel; while it is hidden, a small banner at the top left says whose turn it is during a fight (the game's torch and flame value fill the top centre there). Outside fights, banners and the remote play marker are at the top centre. Everything is scaled by `Screen.height / 1080`, so sizes below are 1080p pixels.
+The host's own controls, drawn over the game with Unity IMGUI. F8 shows or hides the panel; while it is hidden, a small banner at the bottom right says whose turn it is during a fight. Everything is scaled by `Screen.height / 1080`, so sizes below are 1080p pixels.
 
 No game art is used or bundled. Every picture (frames, buttons, parchment, grain, ornaments) is drawn by arithmetic at start-up and lives in memory only.
 
@@ -16,6 +16,7 @@ No game art is used or bundled. Every picture (frames, buttons, parchment, grain
 | `src/Plugin/Coop/Panel/HostFlow.cs` | no | which tab opens, each guide's steps and which is done or current, the room's QR code, the invite text, the status lines; tested in `tests/Bridge/HostFlowTests.cs` |
 | `src/Plugin/Coop/Panel/PanelBrush.cs` | Unity | brush strokes and controls in the look of the game's shop |
 | `src/Plugin/Coop/Panel/HostPanelModel.cs` | Unity | `HostPanelModel`, `HostPanelActions`, Red Hook's notice |
+| `src/Plugin/Coop/Panel/PingBubbles.cs` | Unity | a ping as a speech bubble above the sender's hero |
 | `src/Plugin/Coop/Panel/HostPanel.cs` | Unity | fight banner, rings, cards and tags over the game |
 | `src/Plugin/Coop/Panel/RemotePanelPresenter.cs` | no | turns the remote library's status and the hub's facts into the Remote play section's words (`RemotePanelModel`); tested in `tests/Bridge/RemotePanelTests.cs` |
 | `src/Plugin/Coop/CoopBridge.cs` (+ `Coop/Bridge/*.cs`) | Unity | gathers what one frame shows, carries out the buttons in `Update`, owns remote play (`RemoteAccess`), keeps the old plain panel as fallback |
@@ -32,20 +33,20 @@ Two tabs, with what needs the host above both. The full flow, every state and ev
 |---|---|---|
 | **Needs You Now** | a vote, or someone waiting | The group decision; "Quinn wants to join" with "Came in over internet (relay), 203.0.x.x"; **Let Them In** / **No** / "This is my own phone"; "Your phone (Pixel 7) wants to be the host controller" with **Yes, That's Me** / **No**; "Sam wants to watch" |
 | Status lines | while on | "Sharing the game · 2 watching" + **Stop**; "Remote play is on (internet play)" + **Stop** (or "not working" + **Fix**) |
-| **Connect** tab (opens while nobody is here) | | "Choose the Co-op Mode" → **Local (Couch Co-op)** or **Online (Online Co-op)** (remembered), then that way's numbered guide: done steps ticked and folded, the current one open. Room: scan the QR code, let them in. Somewhere else: turn on remote play, send the invite (QR code of the watch link, **Copy Invite (Watch Link)**), let them in, optionally share your screen. **More options** under each guide. Above both guides: **Use My Phone as the Host Controller** (the HOST CONTROLLER QR with a one-time code, one confirm; covered while sharing; see host-panel-flow.md) |
+| **Connect** tab (opens while nobody is here) | | "Connect Your Phone" first, then "How Would You Like to Connect?" → **LAN (Couch Co-op)** or **WAN (Online Co-op)** (remembered), then that way's numbered guide: done steps ticked and folded, the current one open. Room: scan the QR code, let them in. Somewhere else: turn on remote play, send the invite (QR code of the watch link, **Copy Invite (Watch Link)**), let them in, optionally share your screen. **More options** under each guide. Above both guides: **Use My Phone as the Host Controller** (the HOST CONTROLLER QR with a one-time code, one confirm; covered while sharing; see host-panel-flow.md) |
 | **Players & Settings** tab (opens once someone is here) | | Who's Here (Play for Them / Give Back / Remove; **Use My Phone** / **Replace Phone** on the host's seat), **Invite Someone (Connect)**, Watching (Remove), Heroes (click to pass); Guests May; My Mouse and Keys; **Remote Play: How It Connects** (the way chooser, its switch, own address, router steps); Same Wi-Fi; About |
 
 At the bottom: whose turn it is, "Remote play on", or a problem in red.
 
 The panel is `PanelDrawer*.cs`: plain rectangles, no GUILayout, so `tools/panel-preview` runs the same code outside the game. It writes a picture of every state (listed in docs/host-panel-flow.md) and lists any text that does not fit: `dotnet run -c Release -- <output folder> <folder with the game's fonts> <logo png>` (the fonts are optional and never belong in this repository).
 
-**Remote play marker** (panel hidden, remote play on): a small "Remote play on" plate at the top centre, under the banner when there is one, on its own when there is not. It is there for as long as the PC is reachable from outside.
-
-**Banner** (panel hidden, hero's turn): a small plate with rule lines, the acting player's seat badge and "Quinn's turn: Vann". If that player is away and the host is not playing for them: red rules and "Quinn is away: press F8 to play for them". It fades in over 0.35 s when the acting player or hero changes (`PanelSettings.ReducedMotion = true` switches the fade off; default off, no key for it yet).
+**Banner** (panel hidden, `PanelModel.Corner`): in a fight, in the bottom right corner, which the game leaves empty: whose turn it is, votes, who is away. **Outside fights the corner stays clear** (Ashmata, 2026-12-23), except for what the host must act on: someone wants to join, a vote held up by an away player, a click that could not count, a checkout stuck behind an open screen. A host who plays at the PC without a phone keeps the whole line, because they have no other place to read it. Outside fights it sits just above the game's money counters (`CornerElsewhere`). Join notices and shop cards stack upwards from it; a long line wraps at `BannerMaxText`. There is no "Remote play on" marker over the game any more (Ashmata, 2026-12-23: only what is needed); F8 shows it. The banner is a small plate with rule lines, the acting player's seat badge and "Quinn's turn: Vann". If that player is away and the host is not playing for them: red rules and "Quinn is away: press F8 to play for them". It fades in over 0.35 s when the acting player or hero changes (`PanelSettings.ReducedMotion = true` switches the fade off; default off, no key for it yet).
 
 **Seat colours** are the Okabe-Ito colour-blind-safe set (orange, sky blue, bluish green, reddish purple, yellow, blue, vermillion, grey; repeating after 8). The seat number is always drawn on the badge, so colour is never the only cue. Likewise toggles carry a tick and a word, and presence has a shape and a word.
 
 ## Keys
+
+Shift, Ctrl and Alt+F8 need "Test keys" in the settings file; for players they are a plain F8 (Shift+F8 also works for them while the plain panel is on). F8 also opens when the mod could not start, and says why.
 
 | Key | Effect | Logged as |
 |---|---|---|
@@ -134,7 +135,7 @@ Writes `tex-<name>.png` for each picture (enlarged), `sheet.png` (all of them), 
 - **Home network (LAN) addresses**: `HomeAddresses` holds what a phone can reach. 127.0.0.1 (loopback: this PC only) is never in it, so no QR code is made from it and **Try Another Address** never cycles to it; the server still answers on it for the mod's own share window. The addresses are read again when F8 opens and every 5 s while it is open (on a worker thread); when they change, the links and the QR code are made again. With none, Same Wi-Fi says "No home network found yet: connect this PC to Wi-Fi or a network cable. This panel looks again every few seconds." and the Local guide's first step is remote play.
 - **Could not start**: instead of the tabs, F8 shows "The mod could not start: <plain reason>. Close other copies of the game and restart it." (`HostFlow.StartFailed`; the technical error is in the log).
 - **Red messages** at the bottom: the bottom line grows to hold the whole text (up to a third of the panel) and stays about 8 s, longer for long text (`HostFlow.FlashMs`: 60 ms a letter plus 2 s, at most 20 s).
-- **Version**: "DD2 Couch Co-op+ 1.0.1" (`HostFlow.VersionLine`, from `Plugin.Version`) under About, and small in the bottom right corner of the main menu (`TitleScreen.DrawVersion`).
+- **Version**: "DD2 Couch Co-op+ 1.0.1" (`HostFlow.VersionLine`, from `Plugin.Version`) under About, and small in the top right corner of the main menu (`TitleScreen.DrawVersion`).
 - **Same Wi-Fi switched off** names the file: `BepInEx\config\ashmatonia.dd2couchcoopplus.cfg`, and that a change needs a game restart.
 - **Remote play** stays on until Stop and starts again with the game next time, whichever way was in view when it was turned on (the own-port way now saves that too).
 - **Screen share window**: the off-screen Edge/Chrome is put in a Windows job object (a group of processes Windows closes together), so it ends with the game even after a crash.
@@ -219,7 +220,6 @@ Remote play and the new wiring, highest risk first:
 - **The settings file**: the plugin's own object is destroyed by the game early on; its `Config` is expected to keep working (it is plain .NET). If not, the log says so and the choice lasts for the session.
 - **Typing into the address field**: legacy input is off; the field relies on IMGUI key events, and the game may react to the same keys. Paste is the fallback.
 - **Height**: with remote play on, the drawer's content is well over one screen at 1080p; it scrolls.
-- **The "Remote play on" marker** over bright scenes.
 - A direct (router) connection has never been made on a real router; this network has no automatic port opening.
 
 The panel itself:

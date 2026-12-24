@@ -218,7 +218,7 @@
     display: flex; align-items: center; justify-content: center; gap: 6px; }
   #tabs button[aria-current] { color: var(--text); background: var(--panel2); border-color: var(--line); box-shadow: inset 0 -3px 0 var(--ember); }
   .tdot { width: 10px; height: 10px; border-radius: 50%; background: var(--ember); box-shadow: 0 0 0 3px rgba(240,138,46,.3); }
-  body { padding-bottom: calc(60px + env(safe-area-inset-bottom)) !important; }
+  body { padding-bottom: calc(68px + env(safe-area-inset-bottom)) !important; }
   #bars { position: sticky; top: calc(var(--tab-h) + 12px); z-index: 30; display: grid; gap: 6px; }
   #bars[hidden], #decbar[hidden] { display: none; }
   #bars button { width: 100%; min-height: 52px; font-size: 1.05rem; box-shadow: 0 4px 14px rgba(0,0,0,.6); }
@@ -447,14 +447,13 @@
 
   #dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; background: linear-gradient(#1d1510, #100c09); border-top: 1px solid var(--iron); color: var(--dim); font-size: .8rem; padding-bottom: env(safe-area-inset-bottom); }
   #dock button { border: 0; border-radius: 0; background: transparent; color: inherit; } #dock > * { max-width: 560px; margin: 0 auto; }
-  .foot { display: flex; align-items: center; gap: 8px; padding-left: 12px; height: 46px; white-space: nowrap; } .foot .gap { flex: 1; } #dot[data-s="live"] + #conn { display: none; }
+  .foot { display: flex; align-items: center; gap: 4px; padding: 0 4px 0 12px; height: 54px; white-space: nowrap; } .foot .gap { flex: 1; } #dot[data-s="live"] + #conn { display: none; }
   #logbar { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 46px; padding: 0; text-align: left; font-size: .82rem; font-weight: 400; } #logbar[hidden] { display: none; } #logbar:not([hidden]) + .gap { display: none; }
   #logbar span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #logbar i { border: 5px solid transparent; border-bottom-color: currentColor; margin-top: -5px; } #logbar[aria-expanded="true"] i { transform: rotate(180deg); margin-top: 6px; }
-  #menuBtn { flex: none; width: 52px; min-height: 46px; padding: 0; display: grid; place-items: center; color: var(--gold); border-left: 1px solid #33271b !important; }
   #menu:not([hidden]) { display: grid; gap: 8px; padding: 12px; } #menu .mline { display: flex; align-items: center; gap: 8px; min-height: 44px; } #menu .who { flex: 1; color: var(--gold); font: 700 1.15rem var(--serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #dock #menu .macts { display: flex; flex-wrap: wrap; gap: 8px; } #dock #menu .macts button { flex: 1 1 104px; line-height: 1.15; } #dock #menu button { min-height: 46px; border: 1px solid var(--iron); border-radius: 6px; background: linear-gradient(#2c221a, #15100c); color: #e6d9c2; font: 700 .95rem var(--serif); padding: 0 8px; } #menu button[hidden] { display: none; }
-  #seatsBox:not([hidden]) { display: grid; gap: 6px; } #seatsBox .srow { display: flex; align-items: center; gap: 8px; } #seatsBox .srow > span { flex: 1; display: grid; min-width: 0; } #seatsBox .srow b { color: #e6d9c2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #seatsBox .srow small { color: var(--dim); } #seatsBox .ask > span { font-size: .9rem; } #seatsBox p { margin: 0; }
+  #seatsBox:not([hidden]) { display: grid; gap: 6px; } #seatsBox .srow { display: flex; align-items: center; gap: 8px; min-height: 48px; border-bottom: 1px solid var(--line); } #seatsBox .srow.off { opacity: .7; } #seatsBox .srow > span:not(.sb) { flex: 1; display: grid; min-width: 0; } #seatsBox .srow b { color: #e6d9c2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #seatsBox .srow small { color: var(--dim); } #seatsBox .ask > span { font-size: .9rem; } #seatsBox p { margin: 0; }
   #sopts { display: grid; gap: 8px; } #sopts button { display: grid; gap: 2px; text-align: left; } #sopts small { font-weight: 400; } #slines p { margin: 0 0 .6em; } .wish.death { border-color: #8a2a22; }
   #menu.roll { max-height: 75vh; } #menu .mhead { display: flex; align-items: center; gap: 8px; color: var(--gold); font: 700 1.05rem var(--serif); }
   #dock #menu #focusBtn, #dock #menu .sw { display: grid; grid-template-columns: 1fr 50px; gap: 2px 12px; align-items: center; width: 100%; padding: 8px 12px; text-align: left; }
@@ -563,7 +562,7 @@
   .uhead { display: flex; min-width: 0; align-items: baseline; gap: 8px; } .uhead b { flex: 1; min-width: 0; font: 700 1.05rem/1.2 var(--serif); color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .uhead span { color: var(--dim); font-size: .76rem; white-space: nowrap; }
   .ustats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; } .ustats span { display: grid; justify-items: center; align-content: center; min-height: 36px; padding: 1px 0 2px; border-radius: 4px; background: #0006; color: var(--dim); font-size: .62rem; line-height: 1.2; } .ustats b { color: var(--text); font-size: .88rem; font-variant-numeric: tabular-nums; }
   #info h3 { margin: 3px 0 0; font: 700 .8rem var(--serif); color: var(--gold); } #info .unit ul { margin: 0; padding-left: 16px; } #info .unit p { color: var(--dim); }
-  @media (min-height: 620px) {
+  @media (min-height: 632px) {
     body.fight { position: fixed; inset: 0; overflow: hidden; } body.fight main { height: 100%; display: flex; flex-direction: column; } body.fight main > * { flex: none; }
     body.fight #screen { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; } body.fight #screen > * { flex: none; } body.fight #screen > #info { flex: 1 1 0; }
   }
@@ -581,7 +580,7 @@
   #dock #menu .seg button[data-pct="100"] { font-size: 15px; } #dock #menu .seg button[data-pct="115"] { font-size: 17.25px; } #dock #menu .seg button[data-pct="130"] { font-size: 19.5px; }
   #dock #menu .seg button[aria-pressed="true"] { border-color: #d08a42; background: linear-gradient(#5a3416, #2a170a); color: #ffdc90; }
   html.tsize .slot .num { font-size: 11.5px; } html.tsize .slot .nm { font-size: 9.6px; }   /* the battlefield's cells are as wide as the phone allows: its numbers keep their size */
-  html.lefty .foot { flex-direction: row-reverse; padding: 0 12px 0 0; } html.lefty #menuBtn { border-left: 0 !important; border-right: 1px solid #33271b !important; }
+  html.lefty .foot { flex-direction: row-reverse; padding: 0 12px 0 4px; }
   html.lefty .fstat, html.lefty .shead, html.lefty .picked { flex-direction: row-reverse; }
   html.hc { --bg: #000; --panel: #000; --panel2: #121212; --line: #d8c398; --iron: #d8c398; --text: #fff; --dim: #efe4cf; --gold: #ffd884; }
   html.hc body { background: #000; } html.hc button { border-color: #d8c398; } html.hc button:disabled { opacity: .62; border-style: dashed; }
@@ -606,13 +605,32 @@
   body.doorbeat::after { content: ''; position: fixed; inset: 0; z-index: 39; pointer-events: none; animation: heartbeat 1.1s ease-in-out infinite; }
   @keyframes heartbeat { 0%, 45%, 100% { box-shadow: inset 0 0 24px 4px #e2604f33; } 12% { box-shadow: inset 0 0 56px 16px #e2604fb0; } 28% { box-shadow: inset 0 0 36px 8px #e2604f77; } }
   /* ---------- table extras: pings, dibs, wishlist (docs/protocol-addons.md) ---------- */
-  #pings { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(58px + env(safe-area-inset-bottom)); z-index: 35; display: grid; gap: 6px; width: min(92vw, 420px); pointer-events: none; }
+  #pings { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 35; display: grid; gap: 6px; width: min(92vw, 420px); pointer-events: none; }
   #pings p { margin: 0; padding: 6px 12px; border: 1px solid #8a6a3c; border-left: 5px solid var(--gold); border-radius: var(--r); background: #120d0af2; box-shadow: 0 4px 14px #000a; font-size: .92rem; animation: rise .3s ease-out; }
   #pings p.tip { display: flex; align-items: center; gap: 10px; pointer-events: auto; } #pings p.tip span { flex: 1; } #pings p.tip button { min-width: 44px; min-height: 44px; padding: 4px 10px; }
   #pings p.to { border-left-color: var(--ember); } #pings p.no { border-left-color: var(--blood); } #pings p.ok { border-left-color: var(--ok); font-size: .82rem; justify-self: center; }
   #pings p.missed { border-color: var(--iron); border-left-color: #6b5a3e; color: var(--dim); font-size: .85rem; animation: none; }
-  #reactBtn { flex: none; width: 52px; min-height: 46px; padding: 0; display: grid; place-items: center; color: var(--gold); background: none; border: 0; border-left: 1px solid #33271b; border-radius: 0; }
-  #legendBtn { flex: none; width: 52px; min-height: 46px; padding: 0; display: grid; place-items: center; color: var(--gold); background: none; border: 0; border-left: 1px solid #33271b; border-radius: 0; } #legendBtn[hidden] { display: none; }
+  /* ---------- the bottom bar: carved plates with a painted sign and its name (Ashmata, 2026-12-23: "more stylised", "easily missed") ----------
+     Each has its own colour, so it is found by colour as well as by shape. The plate is drawn inside a full-height button. */
+  #dock .fb { --a: var(--gold); flex: none; position: relative; isolation: isolate; width: 50px; height: 54px; min-height: 54px; padding: 0 0 5px; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--a); }
+  #dock .fb[hidden] { display: none; }
+  #dock .fb::before { content: ''; position: absolute; z-index: -1; inset: 3px 1px; border: 1px solid #7a5c34; border-bottom: 3px solid var(--a); border-radius: 5px; background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--a) 26%, #1c130c), #120c08 78%); box-shadow: inset 0 1px 0 #a9834a66, 0 2px 4px #000; }
+  #dock .fb svg { filter: drop-shadow(0 1px 0 #000) drop-shadow(0 0 5px color-mix(in srgb, var(--a) 60%, transparent)); }
+  #dock .fb .flab { font: 700 10px/1 system-ui, sans-serif; letter-spacing: .02em; color: #efe0c4; text-shadow: 0 1px 1px #000; }
+  #dock #crewBtn { --a: #7fd0ca; } #dock #tvBtn { --a: #ee7a68; } #dock #legendBtn { --a: #f6a53a; } #dock #reactBtn { --a: #f3cf5e; } #dock #menuBtn { --a: #cbb189; }
+  #dock .fb:active::before, #dock .fb[aria-expanded="true"]::before, #dock .fb[aria-pressed="true"]::before { border-color: var(--a); background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--a) 52%, #1c130c), #1a110a 85%); }
+  #dock .fb .lbadge { position: absolute; top: 0; right: 0; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--ember); color: #000; font: 800 11px/17px system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 2px #120d0a; } #dock .fb .lbadge[hidden] { display: none; }
+  #dock #legendBtn.pulse::before { animation: legendglow 1.6s ease-in-out 3; } @keyframes legendglow { 50% { box-shadow: 0 0 12px 3px var(--a); } }
+  html.hc #dock .fb::before { background: #000; border-color: #d8c398; } html.hc #dock .fb .flab { color: #fff; }
+  /* An empty place in the party: a dashed frame with a plus. */
+  .hole .ic { border: 2px dashed #a9834a !important; background: #0f0b09; color: var(--gold); font-size: 1.7rem; font-weight: 700; } .hpick.hole { opacity: 1; } #emptyplace > span { display: block; }
+  #whoplays, #couldwho { margin: 6px 0; } #whoplays button, #couldwho button { min-width: 0; min-height: 44px; padding: 2px 4px; font-size: .8rem; overflow-wrap: anywhere; } #whoplays .on, #couldwho .on { border-color: #e8b95a; background: radial-gradient(circle at 50% 35%, #6b3d14, #1a110b 80%); }
+  .legend .by { color: var(--dim); font-size: .85rem; } .legend .by b { color: var(--teal); }
+  #thanksBtn { width: 100%; min-height: 44px; margin-top: 6px; } #thanksBtn[hidden] { display: none; }
+  /* special thanks sheet */
+  .thanks .by { display: block; max-width: 220px; max-height: 90px; margin: 4px auto 8px; object-fit: contain; } .thanks p { margin: 6px 0; } .thanks h2 { margin: 12px 0 4px; }
+  .thanks ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .thanks li { min-height: 28px; }
+  .thanks .btnlink { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 14px; flex: 1 1 auto; border: 1px solid var(--iron); border-radius: 6px; background: linear-gradient(#2c221a, #15100c); color: #e6d9c2; font: 700 .95rem var(--serif); text-decoration: none; }
   /* icon legend sheet: a picture, a name, the game's words or the mod's note */
   .legend ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 10px; } .legend li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px; align-items: start; }
   .legend .lpic { display: grid; place-items: center; min-height: 26px; } .legend .lpic .mk { min-width: 24px; height: 24px; font-size: .75rem; } .legend .lpic .mk .ic { width: 24px; height: 24px; }
@@ -637,9 +655,8 @@
   .sellbox p { margin: 0; } .sellbox button { min-height: 48px; } .sellbox button.armed { border-color: var(--ember); background: linear-gradient(#5a2c14, #2a150b); }
   #sellline { margin: 4px 0 6px; } #saleprice .ic { display: inline-grid; width: 24px; height: 24px; vertical-align: middle; border: 0; background: none; font-size: .8rem; } #sellline.stuck { color: var(--ember); }
   /* ---------- screen share: watch the host's game (docs/screen-share.md) ---------- */
-  #tvBtn { flex: none; width: 52px; min-height: 46px; padding: 0; display: grid; place-items: center; color: var(--gold); background: none; border: 0; border-left: 1px solid #33271b; border-radius: 0; }
-  #tvBtn[hidden] { display: none; } #tvBtn[aria-pressed="true"] { color: #fff; background: #4a1d14; }
-  #tv { position: fixed; z-index: 34; right: 8px; bottom: calc(58px + env(safe-area-inset-bottom)); width: min(46vw, 440px); border: 2px solid var(--iron); border-radius: var(--r); background: #000; box-shadow: 0 6px 22px #000c; overflow: hidden; }
+  #crewdo { display: grid; gap: 8px; margin-top: 10px; } #crewdo p { margin: 0; } #crewdo .acts { flex-wrap: wrap; } #crewheroes .sb { max-width: 100%; }
+  #tv { position: fixed; z-index: 34; right: 8px; bottom: calc(64px + env(safe-area-inset-bottom)); width: min(46vw, 440px); border: 2px solid var(--iron); border-radius: var(--r); background: #000; box-shadow: 0 6px 22px #000c; overflow: hidden; }
   #tv[hidden] { display: none; } #tv.left { right: auto; left: 8px; }
   #tv.top { bottom: auto; top: calc(var(--tab-h, 44px) + 14px + env(safe-area-inset-top)); }
   #tv:not(.big) .pic { touch-action: none; cursor: grab; } #tv.dragging { opacity: .85; transition: none; } #tv.dragging .pic { cursor: grabbing; }
@@ -731,7 +748,6 @@
     <div class="mline"><span class="who" id="who"></span><button type="button" id="rename" aria-label="Change your name" hidden>Change name</button></div>
     <button type="button" id="focusBtn" role="switch" aria-checked="true"><span>Auto-Focus</span><small>In a fight, your screen follows the character whose turn it is: their skills, and what the player picks.</small><i aria-hidden="true"></i></button>
     <div id="comfortBox"></div>
-    <div id="seatsBox" hidden></div>
     <div class="macts">
       <button type="button" id="panelBtn" title="Open or close the host panel (F8) on the Shared Screen" hidden>F8 menu</button>
       <button type="button" id="fullBtn" hidden>Full screen</button>
@@ -739,6 +755,7 @@
       <button type="button" id="startBtn" hidden>Join another game</button>
       <button type="button" id="debugBtn" aria-expanded="false" aria-controls="debugPanel">Debug</button>
     </div>
+    <button type="button" id="thanksBtn" class="thanksrow" hidden>Special thanks and support</button>
     <div><span id="ping"></span> <span id="lock" hidden><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5.2" width="8" height="6" rx="1" fill="currentColor"/><path d="M4 5.2V3.6a2 2 0 0 1 4 0v1.6" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
       <span id="lockText"></span></span></div>
     <small class="legal" id="legal">DD2 Couch Co-op+ is not an official Red Hook Studios product or product modification, and Red Hook Studios Inc. is not responsible in any way for changes or damages that may result from using the mod. Furthermore, “Darkest Dungeon” and the Darkest Dungeon logo are trademarks of Red Hook Studios Inc. All content in the game is Copyright Red Hook Studios Inc. All rights reserved.</small>
@@ -750,10 +767,11 @@
     <span id="conn">Starting…</span>
     <button type="button" id="logbar" aria-expanded="false" aria-controls="noticePanel" aria-label="Log" hidden><span id="lastNotice"></span><i aria-hidden="true"></i></button>
     <span class="gap"></span>
-    <button type="button" id="tvBtn" aria-label="Watch the host's screen" aria-pressed="false" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.500" y="4.500" width="19" height="12.500" rx="1.500" fill="none" stroke="currentColor" stroke-width="2.200"/><path d="M8 21h8M12 17v4" stroke="currentColor" stroke-width="2.200"/><path d="M10 8.300v5l4.200-2.500z" fill="currentColor"/></svg></button>
-    <button type="button" id="legendBtn" aria-label="What the icons mean" title="What the icons mean" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="5" height="5" rx="1" fill="currentColor"/><rect x="3" y="15" width="5" height="5" rx="1" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 6.500h10M11 17.500h10" stroke="currentColor" stroke-width="2.200"/></svg></button>
-    <button type="button" id="reactBtn" aria-label="Quick reactions" aria-expanded="false" aria-controls="reactPanel" hidden><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v11H10l-5 4v-4H4z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M8 9.500h8" stroke="currentColor" stroke-width="2.2"/></svg></button>
-    <button type="button" id="menuBtn" aria-label="Settings" aria-expanded="false" aria-controls="menu"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="3.6"/><path d="M12 5V1.6M12 22.4V19M5 12H1.6M22.4 12H19M7.05 7.05 4.65 4.65M19.35 19.35l-2.4-2.4M7.05 16.95l-2.4 2.4M19.35 4.65l-2.4 2.4" fill="none" stroke="currentColor" stroke-width="3.8"/></svg></button>
+    <button type="button" class="fb" id="crewBtn" aria-label="Players and heroes" title="Players and heroes" hidden><svg width="27" height="27" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 2C5.200 4.200 3.300 7.500 3.300 11.500c0 2.100-1 4-2.300 5.500l2 .6-.8 4.400h12.600l-.8-4.400 2-.6c-1.300-1.500-2.300-3.400-2.300-5.500 0-4-1.900-7.300-5.200-9.500zM8.500 7.200c1.900 1 2.900 2.700 2.900 4.800 0 1.900-1.200 3.500-2.900 4.400-1.700-.9-2.900-2.500-2.900-4.400 0-2.100 1-3.800 2.900-4.800z" fill="currentColor" fill-rule="evenodd"/><path d="M15.300 3.300c4.100 1.600 5.700 5 5.700 8.700 0 1.900.9 3.600 2 4.900l-1.800.6.8 4.500h-4.700l-.7-3.700 2-.7c-1.600-1.900-2.300-3.900-2.300-6.100 0-3-.6-5.600-2.300-7.500z" fill="currentColor" opacity=".55"/></svg><span class="flab" aria-hidden="true">Party</span><i class="lbadge" aria-hidden="true" hidden></i></button>
+    <button type="button" class="fb" id="tvBtn" aria-label="Watch the host's screen" title="Watch the host's screen" aria-pressed="false" hidden><svg width="27" height="27" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.600C7.200 5.600 3.400 8.300 1 12.300c2.400 4 6.200 6.700 11 6.700s8.600-2.700 11-6.700c-2.400-4-6.200-6.700-11-6.700zM12 8a4.300 4.300 0 1 1 0 8.600A4.300 4.300 0 0 1 12 8z" fill="currentColor" fill-rule="evenodd"/><path d="M12 9.300 13.500 12.300 12 15.300 10.500 12.300z" fill="currentColor"/><path d="M12 .8l1 3.400h-2zM5 2.600l2.300 2.700-1.700 1zM19 2.600l-2.300 2.700 1.700 1z" fill="currentColor"/></svg><span class="flab" aria-hidden="true">Watch</span></button>
+    <button type="button" class="fb" id="legendBtn" aria-label="What the icons mean" title="What the icons mean" hidden><svg width="27" height="27" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .8 23.200 12 12 23.200.8 12zM12 4 4 12l8 8 8-8z" fill="currentColor" fill-rule="evenodd"/><path d="M9.100 9.900C9.100 8 10.300 6.900 12.100 6.900c1.800 0 3 1.100 3 2.700 0 2.300-2.200 2.400-2.200 4.200h-1.900c0-2.700 2-2.800 2-4 0-.7-.4-1-1-1s-1 .4-1 1.100zM12 14.700l1.300 1.300L12 17.300 10.700 16z" fill="currentColor"/></svg><span class="flab" aria-hidden="true">Icons</span><i class="lbadge" aria-hidden="true" hidden></i></button>
+    <button type="button" class="fb" id="reactBtn" aria-label="Quick reactions" title="Quick reactions" aria-expanded="false" aria-controls="reactPanel" hidden><svg width="27" height="27" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.200l2 3.300 3.700-1.700-.3 3.800 5.100.4-3.100 3 3.600 2.500-4.300 1.300.9 3.500-4.300-.9-1 2.200-2.300-1.500L7 22.800l1.100-5.500-3.900.4 1-3.500L1 12.700l3.600-2.600L1.500 7l5-.4-.2-3.800 3.700 1.700z" fill="currentColor"/><path d="M11 6.500h2.200l-.5 5.300h-1.200zM12.100 12.800l1.200 1.200-1.200 1.200L10.900 14z" fill="#1a110a"/></svg><span class="flab" aria-hidden="true">React</span></button>
+    <button type="button" class="fb" id="menuBtn" aria-label="Settings" title="Settings" aria-expanded="false" aria-controls="menu"><svg width="27" height="27" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.500 1h3l.6 3 1.900.8 2.600-1.700 2.100 2.100-1.700 2.600.8 1.900 3 .6v3.400l-3 .6-.8 1.900 1.700 2.600-2.100 2.100-2.600-1.700-1.900.8-.6 3h-3l-.6-3-1.900-.8-2.600 1.700-2.100-2.100 1.700-2.600-.8-1.900-3-.6v-3.400l3-.6.8-1.900-1.700-2.600 2.100-2.100L8 4.800 9.900 4zM12 7.500a4.500 4.500 0 1 0 0 9 4.500 4.500 0 0 0 0-9z" fill="currentColor" fill-rule="evenodd"/><path d="M12 9.300l2.700 2.700-2.700 2.700L9.300 12z" fill="currentColor"/></svg><span class="flab" aria-hidden="true">Settings</span></button>
   </div>
 </footer>
 <div id="sheet" hidden></div>
@@ -2042,8 +2060,9 @@ var Dd2Code = (function () {
   const iconUrl = x => (typeof x === 'string' && ICON_RE.test(x)) ? AT + x.slice(1) : '';
   const initial = name => (name.match(/[A-Za-z0-9\u00C0-\uFFFF]/) || ['?'])[0];
 
-  function clean(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 24); }
-  const str = (x, max) => (typeof x === 'string' || typeof x === 'number') ? String(x).slice(0, max) : '';
+  function cut(s, max) { return s.slice(0, max).replace(/[\uD800-\uDBFF]$/, ''); }   // never half an emoji at the end
+  function clean(s) { return cut(String(s == null ? '' : s).replace(/\s+/g, ' ').trim(), 24); }
+  const str = (x, max) => (typeof x === 'string' || typeof x === 'number') ? cut(String(x), max) : '';
   const int = (x, d) => (typeof x === 'number' && isFinite(x)) ? Math.round(x) : d;
   const obj = x => (x && typeof x === 'object' && !Array.isArray(x)) ? x : {};
   const arr = x => Array.isArray(x) ? x : [];
@@ -2057,7 +2076,7 @@ var Dd2Code = (function () {
       x = obj(x);
       if (idOrNull(x.id) === null) return null;
       const hpMax = Math.max(0, int(x.hpMax, 0));
-      return { id: x.id, hero, name: str(x.name, 40) || '?', cls: str(x.cls, 40), owner: int(x.owner, 0), rank: int(x.rank, 0), size: Math.max(1, Math.min(4, int(x.size, 1))), icon: iconUrl(x.icon),
+      return { id: x.id, hero, name: str(x.name, 40) || '?', cls: str(x.cls, 40), owner: int(x.owner, 0), next: int(x.next, 0), nextHost: x.nextHost === true, was: int(x.was, 0), rank: int(x.rank, 0), size: Math.max(1, Math.min(4, int(x.size, 1))), icon: iconUrl(x.icon),
         alive: x.alive !== false, hp: Math.max(0, int(x.hp, 0)), hpMax, stress: Math.max(0, int(x.stress, 0)), door: x.deathsDoor === true,
         status: arr(x.status).map(q => { q = obj(q); return { name: str(q.name, 40), n: int(q.n, 1), turns: int(q.turns, 0), tone: str(q.tone, 10), icon: iconUrl(q.icon) }; }).filter(q => q.name).slice(0, 12),
         sheet: hero ? sheet(x.sheet) : null };
@@ -2113,7 +2132,8 @@ var Dd2Code = (function () {
     const y = m.you, t = obj(m.turn);
     return {
       you: { seat: int(y.seat, 0), name: str(y.name, 24), isHost: y.isHost === true },
-      seats: arr(m.seats).map(s => { s = obj(s); return { seat: int(s.seat, 0), name: str(s.name, 24), state: str(s.state, 20), takeover: s.takeover === true }; }),
+      seats: arr(m.seats).map(s => { s = obj(s); return { seat: int(s.seat, 0), name: str(s.name, 24), state: str(s.state, 20), takeover: s.takeover === true, slow: s.slow === true }; }),
+      asks: arr(m.asks).slice(0, 16).map(x => { x = obj(x); return { id: int(x.id, 0), hero: int(x.hero, 0), from: int(x.from, 0), answer: x.answer === true }; }).filter(x => x.id > 0),
       inCombat: m.inCombat === true,
       heroes: arr(m.heroes).map(unit(true)).filter(Boolean),
       enemies: arr(m.enemies).map(unit(false)).filter(Boolean),
@@ -2349,7 +2369,7 @@ var Dd2Code = (function () {
     if (!live) return;
     const n = ++pingN;
     pingSent[n] = performance.now();
-    send({ type: 'ping', n });
+    send(rtt === null ? { type: 'ping', n } : { type: 'ping', n, ms: rtt });
   }
   setInterval(() => {
     if (!live) return;
@@ -2421,8 +2441,9 @@ var Dd2Code = (function () {
       case 'map': onMap(msg); break;
       case 'look': onLook(msg); break;
       case 'unit': onUnit(msg); break;
+      case 'moves': onMoves(msg); break;       // the icon key: what a hero's moves could add
       case 'camp': onCamp(msg); break;
-      case 'hostnote': hs.note = str(msg.text, 200); hs.bad = msg.ok !== true; hs.key = ''; foot(); break;
+      case 'hostnote': case 'heronote': onCrewNote(str(msg.text, 200), msg.ok !== true); break;
       case 'pcnote': pc.may = msg.may === true; pc.front = msg.front === true; pc.panel = msg.panel === true; if (!pc.may) pcLetGo(); render(); break;
       case 'inn': onInn(msg); break;
       case 'loot': onLoot(msg); break;
@@ -2430,7 +2451,7 @@ var Dd2Code = (function () {
       case 'screennote': scr.note = str(msg.text, 200); scr.bad = msg.ok !== true; scr.busy = ''; render(); break;
       case 'lootnote': loot.note = str(msg.text, 160); render(); break;
       case 'at': marks = arr(msg.marks).map(x => ({ seat: int(obj(x).seat, 0), name: str(obj(x).name, 140) })).filter(x => x.seat > 0); { const was = JSON.stringify(rooms); rooms = arr(msg.rooms).map(x => ({ seat: int(obj(x).seat, 0), room: str(obj(x).room, 30) })); picked = str(msg.picked, 80); if (followTurn() && shown === 'wait' || was !== JSON.stringify(rooms) && shown === 'place') render(); else drawMarks(); } break;
-      case 'innnote': inn.note = str(msg.text, 160); render(); break;
+      case 'innnote': inn.note = str(msg.text, 160); inn.good = msg.ok === true; render(); break;
       case 'heroinfo': onHeroInfo(msg); break;
       case 'campnote': camp.note = str(msg.text, 200); camp.bad = msg.ok !== true; camp.busy = 0; render(); break;
       case 'pos': onPos(msg); break;
@@ -2491,6 +2512,7 @@ var Dd2Code = (function () {
       }
     } else { ui.announced = null; el.live.textContent = ''; }
     followTurn();
+    if (prev) heroesMoved(prev);
     try { heroMoments(prev); } catch (e) { dbg('error in hero moments: ' + e.message); }
     if (!render() && prev) { view = prev; render(); }
     // One line per view: what it was, how big, and how long opening, parsing and drawing took.
@@ -2697,7 +2719,7 @@ var Dd2Code = (function () {
   function holdLead(move) {
     if (!myTurn() || move || ui.off || ui.unit != null || !view.turn.skills.some(s => s.targets.length)) return null;
     return holdSeen ? h('p', { class: 'holdcap', id: 'holdcap' }, 'Hold to choose')
-      : h('div', { class: 'holdhint', id: 'holdhint', role: 'status' }, h('p', null, 'Press and hold a skill to choose it. A tap only shows what it does.'),
+      : h('div', { class: 'holdhint', id: 'holdhint', role: 'status' }, h('p', null, 'Tap a skill to see what it does, then hold a target to use it.'),
         btn({ id: 'holdok', 'data-k': 'holdok', click: () => { holdSeenNow(); render(); } }, 'Got it'));
   }
   function infoFrame(move) {
@@ -3121,6 +3143,7 @@ var Dd2Code = (function () {
     if (!ui.sheet) return;
     ui.sheet = null;
     drawSheet(shown);
+    if (followTab) render();   // the tab change that waited for this sheet
     const n = ui.sheetFrom && [...document.querySelectorAll('[data-k]')].find(x => x.getAttribute('data-k') === ui.sheetFrom);
     if (n && !n.disabled) n.focus();
   }
@@ -3162,7 +3185,9 @@ var Dd2Code = (function () {
       btn({ class: 'hpick' + (x.id === u.id ? ' on' : ''), 'data-hero': x.id, 'data-k': 'h' + x.id, 'aria-pressed': x.id === u.id ? 'true' : 'false',
           click: () => { ui.heroSel = x.id; ui.swap = null; render(); } },
         icon('p' + x.id, x.icon, 'un', initial(x.name)), h('span', { class: 'nm' }, x.name),
-        mine(x) ? h('span', { class: 'tag you' }, 'yours') : null))));
+        mine(x) ? h('span', { class: 'tag you' }, 'yours') : null)),
+      Array.from({ length: emptyCount() }, (_, i) => btn({ class: 'hpick hole', 'data-empty': i, 'data-k': 'hole' + i, 'aria-label': 'Empty place: see who can join', click: toFresh }, h('span', { class: 'ic un', 'aria-hidden': 'true' }, '+'), h('span', { class: 'nm' }, 'Empty')))));
+    out.push(emptyPlace());
     const pips = h('span', { class: 'pips', 'aria-hidden': 'true' });
     for (let i = 0; i < 10; i++) pips.appendChild(h('i', { class: i < u.stress ? 'on' : null }));
     out.push(h('div', { class: 'card', id: 'herohead' },
@@ -3273,7 +3298,9 @@ var Dd2Code = (function () {
   // What a sheet shows, from the latest view. Returns null when the thing it was about is gone (the sheet then closes).
   function sheetBody(s) {
     if (s.t === 'gloss') return glossSheet(s);
-    if (s.t === 'legend') return legendSheet();
+    if (s.t === 'legend') return legendSheet(s);
+    if (s.t === 'thanks') return thanksSheet();
+    if (s.t === 'crew') return crewSheet(s);
     const busy = mbusy(), mg = view.manage, closed = mg && !mg.open;
     const whyLine = () => closed ? h('p', { class: 'why' }, (mg.why || 'Not right now') + ': changes have to wait.')
       : itemsHeld() ? h('p', { class: 'why' }, itemsWhy()) : null;
@@ -3373,7 +3400,9 @@ var Dd2Code = (function () {
         h('div', { class: 'shead' }, c.icon, h('h1', { id: 'sheetTitle' }, c.title), btn({ id: 'sheetClose', 'data-k': 'sheetClose', click: closeSheet }, 'Close')),
         ui.mpend ? h('p', { class: 'state', id: 'sheetState', role: 'status' }, 'Sending…') : null,
         mBanner('sbanner'), c.body);
+      const was = ui.sheetNew ? null : el.sheet.querySelector('.panel'), top = was ? was.scrollTop : 0;   // a redraw keeps the reader's place
       el.sheet.replaceChildren(h('div', { class: 'veil', click: closeSheet }), panel);
+      if (top) panel.scrollTop = top;
       ui.sheetNew = false;
     }
     el.sheet.hidden = !on;
@@ -3789,7 +3818,7 @@ var Dd2Code = (function () {
     if (d.state === 'roll' && s.told !== toldKey) {
       s.told = toldKey;
       const me = view.you.seat, others = d.tied.filter(n => n !== me), wait = d.held.length ? ' The dice wait for ' + d.held.map(seatName).join(' and ') + '.' : '';
-      say((!d.rolled.length ? 'The picks differ. Anyone can roll the dice.' : d.part ? '' : d.tied.indexOf(me) >= 0 ? 'Tie! Roll again.' : 'Tie! ' + others.map(seatName).join(' and ') + ' roll again.') + wait);
+      say((!d.rolled.length ? 'It’s a tie. Anyone can roll the dice.' : d.part ? '' : d.tied.indexOf(me) >= 0 ? 'Tie! Roll again.' : 'Tie! ' + others.map(seatName).join(' and ') + ' roll again.') + wait);
       buzz(30);
     }
     s.d = d; s.gone = false;
@@ -3826,6 +3855,8 @@ var Dd2Code = (function () {
     const label = optLabel(d, r.option), no = refusal(r);
     if (no) return ['The game refused this choice', label, no];
     if (r.how === 'agreed') return ['Agreed', label];
+    if (r.how === 'majority') { const n = d.picks.filter(p => p.option === r.option).length; return ['Most votes', label, n + ' of ' + d.picks.length + ' picked it']; }
+    if (r.how === 'split') return ['Not everyone agreed', label];
     if (r.how === 'host') return ['Host decided', label];
     if (r.how === 'single') return [(r.winnerSeat === me || r.winnerSeat === null ? 'You' : seatName(r.winnerSeat)) + ' chose', label];
     return ['Decided', label];
@@ -4063,7 +4094,7 @@ var Dd2Code = (function () {
         open && i < 9 ? h('span', { class: 'kh', 'aria-hidden': 'true' }, i + 1) : null), () => lookOption(o.id), () => { s.peek = o.id; pick(o.id); }, () => s.peek === o.id);
     }))];
     if (toRoll && roll && roll.rounds) out.push(diceBox(s, picks), pressBox(s, picks));
-    else if (toRoll) out.push(rollCard(picks.map(q => q.seat), 'The picks differ. Highest roll wins.', d.id + ':0', { type: 'roll', decision: d.id }, d.held));
+    else if (toRoll) out.push(rollCard(picks.map(q => q.seat), 'It’s a tie. Highest roll wins.', d.id + ':0', { type: 'roll', decision: d.id }, d.held));
     else if (roll) out.push(diceBox(s, picks));
     else if (settled || d.state === 'cancelled') { const t = plateText(s); out.push(plate(t[0], t[1], 'plate', false, t[2])); }
     else {
@@ -4148,7 +4179,7 @@ var Dd2Code = (function () {
           seatPill(n, done && n === winner ? '★' : ''));
       }),
       h('p', { class: 'dstatus', id: 'dstatus' },
-        tumbling ? 'The picks differ. Highest roll wins…' : r.stage === 'part' ? (lying.length ? 'The dice wait for ' + lying.map(n => waitName(n, 'you')).join(' and ') : 'The picks differ. Highest roll wins…') : r.stage === 'tie' ? (!r.waiting ? 'Tie! Rolling again' : !s.d.tied.length ? 'Tie!' : s.d.tied.indexOf(me) >= 0 ? 'Tie! Roll again' : 'Tie! ' + s.d.tied.filter(n => n !== me).map(n => waitName(n)).join(' and ') + ' roll again') : (winner === me ? 'You win' : seatName(winner) + ' wins') + ' the roll' + (label ? ': ' + label : '')),
+        tumbling ? 'It’s a tie. Highest roll wins…' : r.stage === 'part' ? (lying.length ? 'The dice wait for ' + lying.map(n => waitName(n, 'you')).join(' and ') : 'It’s a tie. Highest roll wins…') : r.stage === 'tie' ? (!r.waiting ? 'Tie! Rolling again' : !s.d.tied.length ? 'Tie!' : s.d.tied.indexOf(me) >= 0 ? 'Tie! Roll again' : 'Tie! ' + s.d.tied.filter(n => n !== me).map(n => waitName(n)).join(' and ') + ' roll again') : (winner === me ? 'You win' : seatName(winner) + ' wins') + ' the roll' + (label ? ': ' + label : '')),
       done && refusal(d.result) ? h('p', { class: 'why', id: 'platewhy', role: 'status' }, 'The game refused this choice. ' + refusal(d.result)) : null);
   }
   function readyBody(s) {
@@ -4232,13 +4263,15 @@ var Dd2Code = (function () {
   }
   function onHeroInfo(m) {
     const list = (x, f) => arr(x).slice(0, 30).map(q => f(obj(q)));
-    if (camp.hero && int(m.id, 0) !== camp.hero) return;   // pictures for a hero this player has left
-    camp.info = { id: int(m.id, 0), hpMax: int(m.hpMax, 0), slots: int(m.slots, 0), facts: readFacts(m), quote: str(m.quote, 200),
+    const id = int(m.id, 0), recruit = shown === 'innroom' && inn.look === 'r' + id;
+    if (!recruit && camp.hero && id !== camp.hero) return;   // pictures for a hero this player has left
+    const info = { id: int(m.id, 0), hpMax: int(m.hpMax, 0), slots: int(m.slots, 0), facts: readFacts(m), quote: str(m.quote, 200),
       quirks: list(m.quirks, x => ({ name: str(x.name, 60), good: x.good === true, desc: str(x.desc, 220) })),
       skills: list(m.skills, x => Object.assign(readSkill(x), { id: str(x.id, 100), name: str(x.name, 60), on: x.on === true, locked: x.locked === true, desc: str(x.desc, 420), icon: iconUrl(x.icon) || null })),
       paths: list(m.paths, x => ({ id: str(x.id, 100), name: str(x.name, 60), on: x.on === true, locked: x.locked === true, lines: arr(x.lines).slice(0, 12).map(q => str(q, 300)).filter(Boolean) })) };
     // The game's text starts with the path's own name and "Vestal Path": the card says that already.
-    camp.info.paths.forEach(x => { while (x.lines.length > 1 && (x.lines[0] === x.name || / Path$/.test(x.lines[0]))) x.lines.shift(); });
+    info.paths.forEach(x => { while (x.lines.length > 1 && (x.lines[0] === x.name || / Path$/.test(x.lines[0]))) x.lines.shift(); });
+    if (recruit) inn.info = info; else camp.info = info;
     render();
   }
   function askCamp(verb, extra) { camp.note = ''; if (!send(Object.assign({ type: 'camp', verb }, extra))) { camp.note = 'Not connected. Try again in a moment.'; camp.bad = true; } render(); }
@@ -4380,7 +4413,7 @@ var Dd2Code = (function () {
   function showPick() {
     if (camp.seek && shown === 'choose' && $('heroinfo')) { camp.seek = false; $('herohead').scrollIntoView(); }
     const tip = $('tip'), n = tip && el.screen.querySelector('.gi.sel[data-sale], .gi.sel[data-master], .gi.sel[data-coach], .gi.sel[data-rest], .trk.sel, .dia.sel, .offer.sel'), key = n ? n.getAttribute('data-k') : '';
-    if (key && key !== seenPick) { const low = n.getBoundingClientRect().bottom - (window.innerHeight - 56 - tip.offsetHeight); if (low > 0) window.scrollBy(0, low + 10); }
+    if (key && key !== seenPick) { const low = n.getBoundingClientRect().bottom - (window.innerHeight - 62 - tip.offsetHeight); if (low > 0) window.scrollBy(0, low + 10); }
     seenPick = key;
   }
   function pointAt(e) {
@@ -4395,32 +4428,6 @@ var Dd2Code = (function () {
   }
   el.screen.addEventListener('pointerdown', pointAt, true);
   el.screen.addEventListener('click', e => { if (e.detail === 0) pointAt(e); }, true);
-
-  // ---------- the host's phone: Play for Them and Remove, the F8 panel's "Who's Here" jobs (Coop/Hub/HostPhoneSeats.cs) ----------
-  // In the Settings menu. Remove asks once more, in place; the answer comes back as a 'hostnote'.
-  const hs = { ask: 0, note: '', bad: false, key: '' };
-  function hostSeats() {
-    const box = $('seatsBox'), me = view && view.you;
-    const guests = live && status === 'seated' && me && me.isHost ? view.seats.filter(s => s.seat !== 1 && s.seat !== me.seat) : [];
-    if (!guests.some(s => s.seat === hs.ask)) hs.ask = 0;
-    if (!me || !me.isHost) hs.note = '';
-    const key = JSON.stringify([guests, hs.ask, hs.note, hs.bad]);
-    if (key === hs.key) return;   // foot() runs often: do not rebuild buttons under a finger for nothing
-    hs.key = key;
-    box.hidden = !guests.length && !hs.note;   // the last answer stays readable after the last guest was removed
-    const say = (m, k) => { hs.note = ''; if (!send(m)) { hs.note = 'Not connected. Try again in a moment.'; hs.bad = true; } hs.ask = 0; foot(); };
-    box.replaceChildren(...(box.hidden ? [] : [h('div', { class: 'mhead' }, 'Players'),
-      ...guests.map(s => {
-        const nm = s.name || 'Seat ' + s.seat, away = s.state !== 'connected';
-        if (hs.ask === s.seat) return h('div', { class: 'srow ask', 'data-seat': s.seat }, h('span', null, 'Remove ' + nm + '? Their phone is disconnected and their heroes go to you. They can join again as a new player.'),
-          btn({ 'data-k': 'rmy' + s.seat, click: () => say({ type: 'remove', seat: s.seat }) }, 'Remove'),
-          btn({ 'data-k': 'rmn' + s.seat, click: () => { hs.ask = 0; foot(); } }, 'Keep'));
-        return h('div', { class: 'srow', 'data-seat': s.seat }, h('span', null, h('b', null, nm), h('small', null, s.takeover ? 'You play for them' : away ? 'Away' : 'Connected')),
-          btn({ 'data-k': 'pf' + s.seat, click: () => say({ type: 'playFor', seat: s.seat, on: !s.takeover }) }, s.takeover ? 'Give Back' : 'Play for Them'),
-          btn({ 'data-k': 'rm' + s.seat, click: () => { hs.ask = s.seat; hs.note = ''; foot(); } }, 'Remove'));
-      }),
-      hs.note ? h('p', { class: hs.bad ? 'why' : 'dim', role: 'status' }, hs.note) : null]));
-  }
 
   // ---------- the host's phone: let people in, and the PC's mouse and driving keys ----------
   const joinCards = () => view && view.you.isHost ? view.joins.map(x => h('div', { class: 'wish', 'data-join': x.id }, h('b', null, (x.name || 'Someone') + ' wants to join'),
@@ -4495,9 +4502,94 @@ var Dd2Code = (function () {
       h('div', { class: 'pcnav' }, pcKey('esc', 'Esc'), pcKey('enter', 'Enter'), pcKey('space', 'Space')),
       h('div', { class: 'reins' }, pcKey('a', [pcArt('left'), 'Left']), pcKey('d', [pcArt('right'), 'Right']), pcKey('w', [pcArt('wheel'), 'Drive']), pcKey('s', [pcArt('back'), 'Back'])))];
   }
+  // ---------- the player screen (Ashmata, 2026-12-23): who is here, who plays which hero, passing heroes on and asking for them ----------
+  // Opened with Party in the bottom bar. The rules are the PC's (Core/Session.Heroes.cs): a player passes their own hero
+  // on, or asks for one and its player says yes or no; the host moves any hero at once and answers for someone who is away.
+  // A hero in the middle of a turn goes over when the turn is done.
+  const crew = { ask: 0, note: '', bad: false, sig: '', body: null };
+  const nameOf = n => { const x = seatInfo(n); return (x && x.name) || 'Seat ' + n; };
+  function crewSay(m) {
+    crew.note = ''; crew.ask = 0;
+    if (!send(m)) { crew.note = 'Not connected. Try again in a moment.'; crew.bad = true; }
+    render();
+  }
+  function onCrewNote(text, bad) {
+    crew.note = text; crew.bad = bad;
+    if (ui.sheet && ui.sheet.t === 'crew') render(); else if (text) toast(text);
+  }
+  function crewFoot() {
+    const b = $('crewBtn'), on = !!(live && status === 'seated' && view), n = on ? view.asks.filter(x => x.answer).length : 0, badge = b.querySelector('.lbadge');
+    b.hidden = !on;
+    badge.hidden = !n; badge.textContent = n ? String(n) : '';
+  }
+  $('crewBtn').addEventListener('click', () => { if (view) { crew.note = ''; crew.ask = 0; crew.sig = ''; openSheet({ t: 'crew', hero: 0 }); } });
+  const heroNamed = id => (view.heroes.find(x => x.id === id) || { name: 'this hero' }).name;
+  // Someone asks for a hero I speak for: a card on the game screens, like a player who wants to join. Not in a fight, where it
+  // would push the skills from under a finger: there a line pops up and Party in the bottom bar shows a number.
+  function askCards() {
+    if (!view || view.inCombat || ui.sheet && ui.sheet.t === 'crew') return null;
+    return view.asks.filter(x => x.answer).map(askCard);
+  }
+  function askCard(x) {
+    const u = view.heroes.find(q => q.id === x.hero), away = u && u.owner !== view.you.seat;
+    return h('div', { class: 'wish', 'data-ask': x.id }, h('b', null, nameOf(x.from) + ' asks for ' + heroNamed(x.hero)), away ? h('span', { class: 'dim' }, nameOf(u.owner) + (seatHere(u.owner) ? ' lets you play' : ' is away') + ', so you decide.') : null,
+      h('div', { class: 'acts' }, btn({ class: 'primary', 'data-k': 'ay' + x.id, click: () => crewSay({ type: 'hero', verb: 'answer', id: x.id, yes: true }) }, 'Hand over'), btn({ 'data-k': 'an' + x.id, click: () => crewSay({ type: 'hero', verb: 'answer', id: x.id, yes: false }) }, 'No')));
+  }
+  // A hero changed hands: said once, on the phones it matters to.
+  function heroesMoved(prev) {
+    for (const x of view.asks) if (x.answer && !prev.asks.some(q => q.id === x.id && q.answer)) { toast(nameOf(x.from) + ' asks for ' + heroNamed(x.hero) + (view.inCombat ? '. Tap Party below to answer' : ''), '', 9000); buzz(40); }
+    for (const u of view.heroes) {
+      const p = prev.heroes.find(x => x.id === u.id), me = view.you.seat;
+      if (!p || p.owner === u.owner || prev.you.seat !== me) continue;
+      if (u.owner === me) { toast('You play ' + u.name + ' now'); buzz(40); }
+      else if (p.owner === me) toast(nameOf(u.owner) + ' plays ' + u.name + ' now');
+    }
+  }
+  function crewSheet(s) {
+    // The view arrives often: the same picture keeps the same buttons, so none is pulled from under a finger.
+    const sig = JSON.stringify([s.hero, crew.ask, crew.note, crew.bad, view.you, view.seats, view.asks, shown === 'choose', rtt === null ? 0 : Math.round(rtt / 25), emptyCount(), !!inn.d, view.heroes.map(u => [u.id, u.name, u.cls, u.owner, u.rank, u.alive, u.icon, u.next, u.nextHost, u.was])]);
+    if (sig !== crew.sig || !crew.body) { crew.sig = sig; crew.body = [view.asks.filter(x => x.answer).map(askCard), crewHeroes(s), crewPlayers()]; }
+    return { title: 'Players and heroes', body: crew.body };
+  }
+  const crewNote = () => crew.note ? h('p', { class: crew.bad ? 'why' : 'state', id: 'crewnote', role: 'status' }, crew.note) : null;
+  function crewHeroes(s) {
+    if (shown === 'choose') return h('p', { class: 'dim', id: 'crewpick' }, 'Heroes are being chosen now: claim and give places on the Play tab.');
+    const list = view.heroes.filter(u => u.rank > 0).sort((a, b) => b.rank - a.rank).slice(0, 4), u = list.find(x => x.id === s.hero && x.alive);
+    if (!list.length) return h('p', { class: 'dim', id: 'crewpick' }, 'No expedition is running, so there are no heroes to hand out yet.');
+    return [h('p', { class: 'dim' }, view.you.isHost ? 'Tap a hero to give them to someone.' : 'Tap your hero to pass them on, or someone else\u2019s to ask for them.'),
+      h('div', { class: 'places', id: 'crewheroes' }, Array.from({ length: Math.min(emptyCount(), 4 - list.filter(x => x.alive).length) }, (_, i) => h('div', null,
+        btn({ class: 'hole', 'data-crewempty': i, 'data-k': 'ce' + i, 'aria-label': 'Empty place: see who can join', click: () => { if (inn.d && inn.d.place === 'inn') closeSheet(); toFresh(); } }, h('span', { class: 'ic un', 'aria-hidden': 'true' }, '+'), h('b', { class: 'dim', 'aria-hidden': 'true' }, '\u00a0'), h('span', null, 'Empty')))), list.map(x => h('div', null,
+        btn({ class: x === u ? 'on' : '', disabled: !x.alive, 'data-crew': x.id, 'data-k': 'cw' + x.id, 'aria-pressed': x === u ? 'true' : 'false', 'aria-label': x.name + ', ' + x.cls + ', played by ' + seatName(x.owner), click: () => { s.hero = x === u ? 0 : x.id; crew.note = ''; render(); } },
+          icon('cw' + x.id, x.icon, 'un', initial(x.name)), h('b', { class: 'dim', 'aria-hidden': 'true' }, x.rank), h('span', null, x.alive ? x.name : 'Dead')),
+        seatPill(x.owner, '', x.owner === view.you.seat ? ' you' : ''),
+        x.next ? h('small', { class: 'dim' }, 'then ' + seatName(x.next)) : null))),
+      u ? crewChoices(u) : null, crewNote()];
+  }
+  function crewChoices(u) {
+    const me = view.you.seat, mine = u.owner === me, asked = view.asks.find(x => x.hero === u.id && x.from === me);
+    const give = view.seats.filter(x => x.seat !== u.owner), move = seat => crewSay({ type: 'hero', verb: 'move', hero: u.id, seat });
+    if (u.next) return h('div', { class: 'about', id: 'crewdo' }, h('p', null, u.name + ' goes to ' + seatName(u.next) + ' once this turn is over.' + (u.nextHost && !view.you.isHost ? ' The host decided that.' : '')), mine && !u.nextHost || view.you.isHost ? btn({ class: 'wide', 'data-k': 'crewkeep', id: 'crewkeep', click: () => move(u.owner) }, 'Leave ' + u.name + ' with ' + (mine ? 'me' : nameOf(u.owner))) : null);
+    if (mine || view.you.isHost) return h('div', { class: 'about', id: 'crewdo' }, h('p', null, 'Give ' + u.name + ' to:'), give.length ? h('div', { class: 'acts' }, give.map(x => btn({ 'data-give': x.seat, 'data-k': 'gv' + x.seat, disabled: x.state !== 'connected' && !view.you.isHost, click: () => move(x.seat) }, x.seat === me ? 'Me' : nameOf(x.seat) + (x.state === 'connected' ? '' : ' (away)'))))
+      : h('p', { class: 'dim' }, 'Nobody else is here yet.'));
+    return h('div', { class: 'about', id: 'crewdo' }, asked ? [h('p', null, 'You asked ' + nameOf(u.owner) + ' for ' + u.name + '.' + (seatHere(u.owner) ? '' : ' They are away, so the host decides.')), btn({ class: 'wide', id: 'crewback', 'data-k': 'crewback', click: () => crewSay({ type: 'hero', verb: 'withdraw', id: asked.id }) }, 'Take it back')]
+      : [u.was === me ? h('p', null, 'You played ' + u.name + ' before.') : null, btn({ class: 'primary wide', id: 'crewask', 'data-k': 'crewask', click: () => crewSay({ type: 'hero', verb: 'ask', hero: u.id }) }, u.was === me ? 'Ask for ' + u.name + ' back' : 'Ask ' + nameOf(u.owner) + ' for ' + u.name)]);
+  }
+  // Everyone at the table. On the host's phone: Play for Them and Remove, the F8 panel's jobs (Coop/Hub/HostPhoneSeats.cs).
+  function crewPlayers() {
+    const me = view.you, state = s => s.state !== 'connected' ? 'Away' : s.slow ? 'Online, slow connection' : 'Online';
+    return [h('h2', null, 'Players'), h('div', { id: 'seatsBox' }, view.seats.map(s => {
+      const nm = nameOf(s.seat), guest = me.isHost && s.seat !== me.seat && s.seat !== 1;
+      if (guest && crew.ask === s.seat) return h('div', { class: 'srow ask', 'data-seat': s.seat }, h('span', null, 'Remove ' + nm + '? Their phone is disconnected and their heroes go to you. They can join again as a new player.'),
+        btn({ 'data-k': 'rmy' + s.seat, click: () => crewSay({ type: 'remove', seat: s.seat }) }, 'Remove'), btn({ 'data-k': 'rmn' + s.seat, click: () => { crew.ask = 0; render(); } }, 'Keep'));
+      return h('div', { class: 'srow' + (s.state === 'connected' ? '' : ' off'), 'data-seat': s.seat }, h('span', { class: 'sb ' + seatCls(s.seat) }, h('b', null, s.seat)), h('span', null, h('b', null, nm + (s.seat === me.seat ? ' (you)' : '')),
+        h('small', null, [s.seat === 1 ? 'Host' : '', s.takeover ? (me.isHost ? 'you play for them' : 'the host plays for them') : '', state(s) + (s.seat === me.seat && live && rtt !== null ? ', ' + rtt + ' ms' : '')].filter(Boolean).join(' \u00b7 '))),
+        guest ? btn({ 'data-k': 'pf' + s.seat, click: () => crewSay({ type: 'playFor', seat: s.seat, on: !s.takeover }) }, s.takeover ? 'Give Back' : 'Play for Them') : null,
+        guest ? btn({ 'data-k': 'rm' + s.seat, click: () => { crew.ask = s.seat; crew.note = ''; render(); } }, 'Remove') : null);
+    })), view.heroes.length && shown !== 'choose' ? null : crewNote()];
+  }
 
   // ---------- after a fight: the spoils (docs/inn-screens.md) ----------
-  const loot = { d: null, look: null, note: '', sure: '' };
+  const loot = { d: null, look: null, note: '', sure: '', at: 0 };
   function onLoot(m) {
     const log = !!loot.d && loot.d.title === 'Travelogue';
     loot.d = m.open !== true ? null : { title: str(m.title, 40), text: str(m.text, 160), gains: arr(m.gains).slice(0, 6).map(x => str(x, 60)),
@@ -4507,14 +4599,27 @@ var Dd2Code = (function () {
     render();
   }
   function askLoot(verb, key) { loot.note = send({ type: 'loot', verb, key: key || '' }) ? '' : 'Not connected. Try again in a moment.'; render(); }
+  // Twice within 4 seconds, like Pass; a bounced double tap is not a confirmation.
+  function leaveRest(what) {
+    const now = Date.now(), since = now - loot.at;
+    if (loot.sure === what && since < 4000) {
+      if (since < 250) return;
+      loot.sure = '';
+      askLoot('leave', what);
+      return;
+    }
+    loot.sure = what; loot.at = now;
+    setTimeout(() => { if (loot.at === now && loot.sure) { loot.sure = ''; render(); } }, 4050);
+    render();
+  }
   function lootScreen() {
-    const d = loot.d, it = d.items.find(x => x.key === loot.look), what = d.items.length ? d.items.length + ':' + d.items[0].key : '', sure = !!what && loot.sure === what;   // things are lost for good, so the same player taps twice
+    const d = loot.d, it = d.items.find(x => x.key === loot.look), what = d.items.length ? d.items.length + ':' + d.items[0].key : '', sure = !!what && loot.sure === what && Date.now() - loot.at < 4000;   // things are lost for good, so the same player taps twice
     return [h('h1', null, d.title), d.gains.length ? h('p', { id: 'gains' }, d.gains.join(' · ')) : null,
       d.items.length ? h('div', { class: 'wall', id: 'spoils' }, d.items.map(x => btn({ class: 'gi' + (x === it ? ' sel' : ''), 'data-loot': x.key, 'data-k': 'lo' + x.key, click: () => { loot.look = x === it ? null : x.key; loot.note = ''; render(); } },
         icon('lo' + x.key, x.icon, 'it', initial(x.name)), x.qty > 1 ? h('span', { class: 'qty' }, '×' + x.qty) : null, h('span', { class: 'nm' }, x.name)))) : h('p', { class: 'dim' }, d.text || 'Nothing left to take.'),
       loot.note ? h('p', { class: 'why', id: 'lootnote', role: 'status' }, loot.note) : null,
       d.items.length ? [btn({ class: 'primary wide', id: 'takeall', 'data-k': 'takeall', click: () => askLoot('all') }, 'Take all'),
-        btn({ class: 'wide', id: 'lootleave', 'data-k': 'lootleave', click: () => { if (sure) askLoot('leave', what); else { loot.sure = what; render(); } } }, sure ? 'Sure? Tap again to leave it' : 'Leave the rest'),
+        btn({ class: 'wide', id: 'lootleave', 'data-k': 'lootleave', click: () => leaveRest(what) }, sure ? 'Sure? Tap again to leave it' : 'Leave the rest'),
         d.items.some(x => !x.fits) ? h('p', { class: 'dim' }, 'The bag has no room for some of it.') : null] : btn({ class: 'primary wide', id: 'lootleave', 'data-k': 'lootleave', click: () => askLoot('leave') }, 'Continue'),
       it ? tip(icon('tip' + it.key, it.icon, 'it', initial(it.name)), it.name, h('p', null, it.desc),
         btn({ class: 'primary wide', id: 'takeone', 'data-k': 'takeone', disabled: !it.fits, click: () => askLoot('take', it.key) }, it.fits ? 'Take' + (it.qty > 1 ? ' ' + it.qty : '') : 'No room in the bag')) : null];
@@ -4560,7 +4665,7 @@ var Dd2Code = (function () {
     h('div', { class: 'acts' }, btn({ 'data-k': 'dk' + c.hero, click: () => askScreen(c, 'ok') }, c.button)))) : null;
 
   // ---------- the Inn (docs/inn-screens.md): one purse, one shopping cart, and a vote to check out ----------
-  const inn = { d: null, at: '', look: null, note: '', sort: '', hero: null, heroes: [], told: '' };
+  const inn = { d: null, at: '', look: null, note: '', sort: '', hero: null, heroes: [], told: '', plays: 0 };
   let rooms = [];
   function onInn(m) {
     const shares = x => arr(obj(x).shares).map(s => { s = obj(s); return { seat: int(s.seat, 0), n: int(s.n, 0) }; }), c = obj(m.cart);
@@ -4569,15 +4674,16 @@ var Dd2Code = (function () {
       heroes: arr(m.heroes).slice(0, 8).map(x => ({ id: int(obj(x).id, 0), name: str(obj(x).name, 40) })),
       offers: arr(m.offers).slice(0, 80).map(x => { x = obj(x); return { id: str(x.id, 128), kind: str(x.kind, 10), sort: str(x.sort, 12), name: str(x.name, 80), desc: str(x.desc, 320), hero: int(x.hero, 0), qty: int(x.qty, 1), cost: int(x.cost, 0), cur: str(x.cur, 80), icon: iconUrl(x.icon) || null, n: int(x.n, 0), itemId: str(x.itemId, 80) }; }),
       armor: int(m.armor, 0), armorMax: int(m.armorMax, 0), wheels: int(m.wheels, 0), wheelsMax: int(m.wheelsMax, 0),
+      pickers: arr(m.pickers).map(x => int(x, 0)), joining: int(m.joining, 0), recruits: arr(m.recruits).slice(0, 40).map(x => { x = obj(x); return { id: int(x.id, 0), name: str(x.name, 40), cls: str(x.cls, 40), icon: iconUrl(x.icon) || null }; }),
       rest: arr(m.rest).slice(0, 40).map(x => { x = obj(x); return { key: str(x.key, 128), name: str(x.name, 80), desc: str(x.desc, 420), qty: int(x.qty, 1), targets: int(x.targets, 0), icon: iconUrl(x.icon) || null }; }),
       coach: arr(m.coach).slice(0, 60).map(x => { x = obj(x); return { key: str(x.key, 128), kind: str(x.kind, 12), name: str(x.name, 80), desc: str(x.desc, 420), fixed: x.fixed === true, locked: x.locked === true, icon: iconUrl(x.icon) || null }; }),
       skills: arr(m.skills).slice(0, 80).map(x => { x = obj(x); return { hero: int(x.hero, 0), id: str(x.id, 100), name: str(x.name, 80), desc: str(x.desc, 320), cost: int(x.cost, 1), icon: iconUrl(x.icon) || null }; }) };
     if (!inn.d) { inn.look = null; inn.note = ''; inn.at = ''; inn.heroes = []; }
     render();
   }
-  function askInn(verb, extra) { inn.note = ''; if (!send(Object.assign({ type: 'inn', verb }, extra))) inn.note = 'Not connected. Try again in a moment.'; render(); }
+  function askInn(verb, extra) { inn.note = ''; inn.good = false; if (!send(Object.assign({ type: 'inn', verb }, extra))) inn.note = 'Not connected. Try again in a moment.'; render(); }
   const shareOf = (list, seat) => list.find(x => x.seat === seat) || { n: 0 };
-  const ROOM = { item: 'Provisioner', skill: 'Trainer', coach: 'Wainwright', rest: 'Inn items', list: 'Shopping cart' }, SORTS = [['', 'All'], ['combat', 'Combat items'], ['inn', 'Inn items'], ['trinket', 'Trinkets'], ['stagecoach', 'Coach items'], ['flame', 'Flames'], ['pet', 'Pets']];
+  const ROOM = { item: 'Provisioner', skill: 'Trainer', coach: 'Wainwright', rest: 'Inn items', list: 'Shopping cart', fresh: 'New hero' }, SORTS = [['', 'All'], ['combat', 'Combat items'], ['inn', 'Inn items'], ['trinket', 'Trinkets'], ['stagecoach', 'Coach items'], ['flame', 'Flames'], ['pet', 'Pets']];
   // The shop's filters as pictures, in the game's order: [filled shape, lines].
   const SORTART = { '': ['M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z'],
     combat: ['M10 5.6C14 3 18 2.8 21.2 4.8 22.2 11.500 20 16.800 15.200 20.200L13.600 18.200C17.400 15.400 19 11.600 18.700 6.700 16.500 5.900 14 6.400 11.600 7.900ZM2 2 5.600 3.500 13.200 13 11 14.800 3.300 6ZM7.800 16.500 14.600 10.900 16 12.600 9.200 18.200ZM12.400 16.800 14.200 15.300 17.200 19 15.400 20.500Z'],
@@ -4599,7 +4705,7 @@ var Dd2Code = (function () {
   // The party's purse, and what the cart leaves of it.
   const purse = c => h('div', { class: 'purse', 'data-money': c.id }, h('span', { class: 'have' }, money(c.have, c.id)), c.cart ? [h('span', { class: 'dim' }, 'Cart ', money(c.cart, c.id)), h('span', { class: c.cart > c.have ? 'no' : 'dim' }, c.cart > c.have ? ['Short ', money(c.cart - c.have, c.id)] : ['Left ', money(c.have - c.cart, c.id)])] : null);
   const purses = () => h('div', { class: 'purses' }, inn.d.money.map(purse));   // side by side
-  const innNote = () => inn.note ? h('p', { class: 'why', id: 'innnote', role: 'status' }, inn.note) : null;
+  const innNote = () => inn.note ? h('p', { class: inn.good ? 'state' : 'why', id: 'innnote', role: 'status' }, inn.note) : null;
   function goRoom(id) { inn.from = id === 'list' ? inn.at : ''; inn.at = id; inn.look = null; inn.note = ''; inn.heroes = []; render(); try { window.scrollTo(0, 0); } catch (e) {} }
   const leaveRoom = () => goRoom(inn.at === 'list' ? inn.from || '' : '');
   // From the Bag tab at the Inn: to the room where this thing is used (Inn items, or the Wainwright for coach items),
@@ -4703,10 +4809,45 @@ var Dd2Code = (function () {
         need ? h('div', { class: 'faces' }, d.heroes.map(u => face(heroPic(u.id), inn.heroes.indexOf(u.id) >= 0, () => toggle(u.id), null, { 'data-resthero': u.id }))) : h('p', { class: 'dim' }, 'For the whole party.'),
         btn({ class: 'primary wide', id: 'dorest', 'data-k': 'dorest', disabled: inn.heroes.length !== need, click: () => askInn('rest', { offer: it.key, heroes: inn.heroes.join(' ') }) }, inn.heroes.length !== need ? 'Pick ' + need + (need === 1 ? ' hero' : ' heroes') : 'Use')) : null];
   }
+  // Empty places in the party, for every player (Ashmata, play test 2026-12-23): whoever lost the hero picks the new one; a loss
+  // nobody saw (0 in pickers) is open to everyone; the host fills any place for anyone; the others can look and suggest.
+  const mayFill = () => !!inn.d && inn.d.pickers.length > 0 && (view.you.isHost || inn.d.pickers.indexOf(0) >= 0 || inn.d.pickers.indexOf(view.you.seat) >= 0);
+  const whoFills = () => { const p = inn.d.pickers, me = view.you.seat, others = [...new Set(p.filter(n => n && n !== me))].map(nameOf);
+    return [p.indexOf(me) >= 0 ? 'You lost a hero, so you choose who comes next.' : '', others.length ? others.join(' and ') + (others.length > 1 ? ' choose' : ' chooses') + ' for a lost hero.' : '', p.indexOf(0) >= 0 ? 'Anyone can choose a new hero.' : ''].filter(Boolean).join(' '); };
+  // How many places are empty, for the Heroes tab and the player screen too. 0 while heroes are being chosen for a new expedition.
+  const emptyCount = () => !view || camp.d || !view.heroes.length ? 0 : inn.d && inn.d.place === 'inn' ? Math.min(4, inn.d.pickers.length) : view.inCombat ? 0 : Math.max(0, 4 - view.heroes.length);
+  function toFresh() {
+    if (!(inn.d && inn.d.place === 'inn')) { toast('A new hero can join at the next Inn'); return; }
+    setTab('battle'); goRoom('fresh');
+  }
+  function emptyPlace() {
+    const d = inn.d, n = d ? d.pickers.length : 0, joins = n && d.recruits.find(x => x.id === d.joining);
+    if (!n || d.place !== 'inn') return null;
+    return h('div', { class: 'wish', id: 'emptyplace' }, h('b', null, joins ? joins.name + ' is joining\u2026' : n === 1 ? 'A place in the party is empty' : n + ' places in the party are empty'),
+      h('span', { class: 'dim' }, d.recruits.length ? whoFills() : 'No hero is free to join now.'),
+      d.recruits.length && !joins ? h('div', { class: 'acts' }, btn({ class: mayFill() ? 'primary' : '', id: 'gorecruit', 'data-k': 'gorecruit', click: toFresh }, mayFill() ? 'Choose a new hero' : 'See who can join')) : null);
+  }
+  function recruitRoom() {
+    const d = inn.d, x = d.recruits.find(q => 'r' + q.id === inn.look), inf = x && inn.info && inn.info.id === x.id ? inn.info : null, joins = d.recruits.find(q => q.id === d.joining);
+    const look = q => { inn.look = 'r' + q.id; inn.info = null; askInn('about', { hero: q.id }); }, path = inf && inf.paths.find(p => p.on);
+    if (!d.pickers.length) return [backBar('New hero'), h('p', { class: 'dim', id: 'partyfull' }, 'The party is complete.')];
+    // The host says who plays them; at first whoever the place belongs to.
+    const me = view.you.seat, may = mayFill(), host = view.you.isHost && view.seats.length > 1, own = d.pickers.indexOf(me) >= 0 || d.pickers.indexOf(0) >= 0;
+    const plays = host && view.seats.some(q => q.seat === inn.plays) ? inn.plays : own || !may ? me : d.pickers[0];
+    return [backBar('New hero'), h('p', { class: 'dim', id: 'whofills' }, (d.recruits.length ? '' : 'No hero is free to join now. ') + whoFills() + (may ? '' : ' You can suggest one, and ask for them later on the player screen.')), h('p', { class: 'dim' }, 'Free heroes: unlocked, not in the party, and alive.'), joins ? h('p', { class: 'state', role: 'status' }, joins.name + ' is joining\u2026') : x ? null : innNote(),
+      h('div', { class: 'camp', id: 'recruits' }, d.recruits.map(q => btn({ class: q === x ? 'on' : '', 'data-recruit': q.id, 'data-k': 'rc' + q.id, 'aria-label': q.cls || q.name, click: () => look(q) }, icon('ch' + q.id, q.icon, 'un', initial(q.cls || q.name)), h('span', { class: 'nm' }, q.cls || q.name)))),
+      x ? tip(icon('tiprc' + x.id, x.icon, 'un', initial(x.name)), x.name + (x.cls && x.cls !== x.name ? ', ' + x.cls : ''), innNote(),
+        host ? h('div', { class: 'faces', id: 'whoplays', role: 'group', 'aria-label': 'Who plays them' }, view.seats.map(q => btn({ class: 'small' + (q.seat === plays ? ' on' : ''), 'data-plays': q.seat, 'data-k': 'pl' + q.seat, 'aria-pressed': q.seat === plays ? 'true' : 'false', click: () => { inn.plays = q.seat; render(); } }, q.seat === me ? 'Me' : nameOf(q.seat)))) : null,
+        may ? btn({ class: 'primary wide', id: 'dorecruit', 'data-k': 'dorecruit', disabled: !!d.joining, click: () => { inn.plays = 0; askInn('recruit', host ? { hero: x.id, seat: plays } : { hero: x.id }); } }, plays === me ? 'Take ' + x.name : 'Take ' + x.name + ' for ' + nameOf(plays))
+          : btn({ class: 'wide', id: 'dosuggest', 'data-k': 'dosuggest', disabled: !!d.joining, click: () => askInn('suggest', { hero: x.id }) }, 'Suggest ' + x.name),
+        !inf ? h('p', { class: 'dim' }, 'Loading\u2026') : [heroFacts(inf.facts, inf.quote), path ? h('p', null, h('b', null, 'Path: '), path.name) : null,
+          h('p', null, h('b', null, 'Skills: '), inf.skills.filter(k => k.on).map(k => k.name).join(', ')),
+          inf.quirks.length ? h('ul', { class: 'list' }, inf.quirks.map(k => h('li', null, h('b', null, (k.good ? '+ ' : '- ') + k.name), k.desc ? ': ' + k.desc : ''))) : null]) : null];
+  }
   // The Inn itself: four rooms. Everyone walks around on their own; the tags show who is where.
   function innHub() {
     const d = inn.d, me = view.you, room = (id, line, things) => btn({ 'data-inn': id, 'data-k': 'in' + id, click: () => goRoom(id) }, pcArt(id), h('b', null, ROOM[id]), h('small', null, line), things && things.some(x => x.icon) ? h('span', { class: 'glimpse', 'aria-hidden': 'true' }, things.filter(x => x.icon).slice(0, 3).map((x, i) => icon('gl' + id + i, x.icon, 'it', ''))) : null, h('span', { class: 'here' }, there(ROOM[id]).map(x => seatPill(x.seat)))), pts = shareOf(d.points, me.seat).n, goods = d.offers.filter(o => o.kind === 'item' || o.kind === 'coach');
-    return [innRoll(), innNote(), purses(), h('div', { class: 'rooms', id: 'innrooms' },
+    return [innRoll(), emptyPlace(), innNote(), purses(), h('div', { class: 'rooms', id: 'innrooms' },
       room('item', goods.length + (goods.length === 1 ? ' thing' : ' things') + ' for sale', goods), room('skill', pts ? pts + (pts === 1 ? ' point' : ' points') + ' to spend' : 'No points left'),
       room('coach', 'Armor ' + d.armor + '/' + d.armorMax + ', wheels ' + d.wheels + '/' + d.wheelsMax), room('rest', d.rest.length ? d.rest.reduce((a, x) => a + x.qty, 0) + ' to use' : 'None in the bag', d.rest)), listBtn()];
   }
@@ -4721,6 +4862,7 @@ var Dd2Code = (function () {
     if (inn.at === 'coach') return wainwright();
     if (inn.at === 'rest') return restRoom();
     if (inn.at === 'list') return listRoom();
+    if (inn.at === 'fresh') return recruitRoom();
     if (inn.at !== 'item') return innHub();
     return [backBar('Provisioner'), purses(), listBtn(), inn.look ? null : innNote(), shelf(d.offers.filter(o => o.kind === 'item' || o.kind === 'coach')), saleCard()];
   }
@@ -4938,9 +5080,11 @@ var Dd2Code = (function () {
     $('ping').textContent = live ? 'Connected' + (rtt !== null ? ', ' + rtt + ' ms' : '') : 'Not connected';
     $('fullBtn').hidden = !canFull || !!document.fullscreenElement;
     $('panelBtn').hidden = !live || status !== 'seated' || !view || !view.you.isHost;   // the host's panel: only for the host's own phone
-    hostSeats();
+    crewFoot();
     $('reactBtn').hidden = !live || status !== 'seated' || !view;
     legendFoot();
+    thanksFoot();
+    thanksMaybe();
     tvFoot();
     el.rename.hidden = !name || mode === 'none' || shown === 'name';
     appFoot();
@@ -4985,7 +5129,8 @@ var Dd2Code = (function () {
     if (!followTab) return;
     const wait = ui.tab === 'heroes' || ui.tab === 'bag' || ui.tab === 'map' && view.inCombat ? touchedAt + IDLE_MS - Date.now() : 0;
     clearTimeout(followTimer);
-    if (ui.mpend || ui.sheet && !now || wait > 0) { followTimer = setTimeout(render, Math.max(300, wait)); return; }
+    if (ui.sheet && !now) return;   // someone is reading: closeSheet comes back to this
+    if (ui.mpend || wait > 0) { followTimer = setTimeout(render, Math.max(300, wait)); return; }
     if (ui.tab !== followTab) { ui.tab = followTab; ui.swap = null; ui.sheet = null; try { window.scrollTo(0, 0); } catch (e) {} }
     followTab = null;
   }
@@ -5005,7 +5150,7 @@ var Dd2Code = (function () {
     const game = GAME_SCREENS.indexOf(kind) >= 0;
     // The watch page keeps its one root (with the playing video) in place: moving a playing video can make it stutter.
     if (!(kind === 'watch' && el.screen.childNodes.length === 1 && el.screen.firstChild === node))
-      el.screen.replaceChildren(...[].concat(game ? joinCards() : null, game ? deathCards() : null, node).flat(4).filter(Boolean));
+      el.screen.replaceChildren(...[].concat(game ? joinCards() : null, game ? askCards() : null, game ? deathCards() : null, node).flat(4).filter(Boolean));
     el.screen.setAttribute('data-screen', kind);
     document.body.classList.toggle('title', el.screen.contains(logo));
     document.body.classList.toggle('fight', kind === 'turn' || kind === 'wait');
@@ -5023,7 +5168,7 @@ var Dd2Code = (function () {
     showPick();
     if (fk) {
       const n = [...document.querySelectorAll('[data-k]')].find(x => x.getAttribute('data-k') === fk);
-      if (n && !n.disabled) n.focus();
+      if (n && !n.disabled) n.focus({ preventScroll: true });   // a redraw never moves what is being read
     }
     if (kind === 'decision' && ui.dec && ui.dec.focused !== ui.dec.id) {      // a ready check: Space or Enter should work at once
       ui.dec.focused = ui.dec.id;
@@ -5170,20 +5315,130 @@ var Dd2Code = (function () {
   // now: the game's own words when a unit answer carried them, else the glossary note, marked as the mod's. Then the
   // phone's own marks, all marked as Couch Co-op+'s.
   const legendBtn = $('legendBtn');
-  legendBtn.addEventListener('click', () => { if (view) openSheet({ t: 'legend' }); });
-  function legendFoot() { legendBtn.hidden = !live || status !== 'seated' || !view || !view.inCombat; }
+  // Made easier to notice (Ashmata, 2026-12-22: "easily missed, looks like part of the game config"): a "?" with the word
+  // Icons, a count of the effects on the field that this phone has never opened the key for, a short glow while there are
+  // some (three pulses, none under less motion), and one hint the first time a fight is seen.
+  const LEGEND_SEEN = 'dd2ss.legendseen', LEGEND_TIP = 'dd2ss.legendtip';
+  let legendSeen = new Set(), legendTold = false;
+  try { legendSeen = new Set(JSON.parse(store(LEGEND_SEEN) || '[]')); } catch (e) {}
+  function legendNames() {
+    const s = new Set();
+    if (view && view.inCombat) view.heroes.concat(view.enemies).filter(u => u.alive).forEach(u => u.status.forEach(q => s.add(q.name.toLowerCase())));
+    return s;
+  }
+  legendBtn.addEventListener('click', () => {
+    if (!view) return;
+    legendNames().forEach(n => legendSeen.add(n));
+    store(LEGEND_SEEN, JSON.stringify([...legendSeen].slice(-200)));
+    const t = $('legendtip'); if (t) t.remove();
+    legendFoot();
+    openSheet({ t: 'legend' });
+  });
+  function legendHint() {
+    if ($('legendtip')) return;
+    const p = h('p', { class: 'tip', id: 'legendtip', role: 'note' }, h('span', null, 'Not sure what a mark means? Tap ', h('b', null, 'Icons'), ' below.'),
+      btn({ id: 'legendtipx', 'aria-label': 'Close', click: () => p.remove() }, '×'));
+    $('pings').appendChild(p);
+    setTimeout(() => p.remove(), 14000);
+  }
+  function legendFoot() {
+    const on = !!(live && status === 'seated' && view && view.inCombat);
+    legendBtn.hidden = !on;
+    if (!on) return;
+    const fresh = [...legendNames()].filter(n => !legendSeen.has(n)).length, b = legendBtn.querySelector('.lbadge');
+    b.hidden = !fresh; b.textContent = fresh ? String(fresh) : '';
+    legendBtn.classList.toggle('fresh', fresh > 0);
+    legendBtn.classList.toggle('pulse', fresh > 0 && !calm());
+    legendBtn.title = fresh ? 'What the icons mean (' + fresh + ' new)' : 'What the icons mean';
+    if (!legendTold && !store(LEGEND_TIP)) { store(LEGEND_TIP, '1'); legendHint(); }
+    legendTold = true;
+  }
+
+  // ---------- special thanks (Ashmata, 2026-12-22) ----------
+  // Shown once per game when a phone joins, in a quiet moment (not the host's own phone; see thanksCalm), and any time
+  // from Settings. If a fight or a vote starts while the automatic card is up, it closes by itself. Thanks first; the tip link is one soft line. Nexus's rules forbid hinting that
+  // development depends on donations, so the words only thank and say it is never needed.
+  const TIP_URL = 'https://ko-fi.com/ashmatonia';
+  const THANKS = [['Maxamillion', 'Supporting staff and playtest'], ['Clay G.', 'Dev ops'], ['Cosmo M.', 'Supporter and playtest'], ['Wynnie', 'Supporter and playtest']];
+  let thanksTimer = 0, thanksDone = false, thanksAuto = false;
+  function thanksSheet() {
+    return { title: 'Thank you for playing', icon: null, body: h('div', { class: 'thanks', id: 'thanks' },
+      h('img', { class: 'by', src: AT + 'icon/brand/studio.png', alt: 'Ashmatonia Studios', draggable: 'false' }),
+      h('p', null, 'DD2 Couch Co-op+ is free, made by Ashmatonia Studios. We are glad you are here.'),
+      h('h2', null, 'Special thanks'),
+      h('ul', { id: 'thanksList' }, THANKS.map(x => h('li', null, h('b', null, x[0]), ' ', h('span', { class: 'dim' }, x[1])))),
+      h('p', { class: 'dim', id: 'thanksAsk' }, 'If you enjoyed your evening and would like to say thanks, you are welcome to leave a tip. It is never needed: the mod stays free and works the same for everyone.'),
+      h('div', { class: 'xbtns' },
+        h('a', { class: 'btnlink', id: 'thanksTip', href: TIP_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Leave a tip on Ko-fi'),
+        btn({ id: 'thanksOk', 'data-k': 'thanksOk', click: closeSheet }, 'Continue'))) };
+  }
+  // A quiet moment only: nothing the group is waiting on (a fight, a vote or dice, loot, the Inn, a card to answer),
+  // nothing under a finger, and not behind the big Watch view.
+  function thanksCalm() {
+    return !!(live && status === 'seated' && view && !view.you.isHost && !view.inCombat && !ui.dec && !loot.d && !camp.d && !inn.d
+      && !blockCard() && !holdActive && !tv.big && ['lobby', 'place', 'map'].indexOf(shown) >= 0);
+  }
+  // Once per game: the game's key id is remembered, so a reload, a reconnect or scanning the code again does not repeat it,
+  // and next evening's game (a new key) shows it once more. With storage blocked it is once per page load.
+  const thanksGame = () => linkKid || 'plain';
+  function thanksMaybe() {
+    if (thanksAuto && !(ui.sheet && ui.sheet.t === 'thanks')) thanksAuto = false;
+    if (thanksAuto && !thanksCalm()) { thanksAuto = false; closeSheet(); return; }   // the game moved on: get out of the way
+    if (thanksDone || thanksTimer || ui.sheet || !thanksCalm()) return;
+    if (store('dd2ss.thanked') === thanksGame()) { thanksDone = true; return; }
+    thanksTimer = setTimeout(() => {
+      thanksTimer = 0;
+      if (thanksDone || ui.sheet || !thanksCalm()) return;
+      thanksDone = true; store('dd2ss.thanked', thanksGame());
+      thanksAuto = true; openSheet({ t: 'thanks' });
+    }, 2500);
+  }
+  $('thanksBtn').addEventListener('click', () => { if (!$('menu').hidden) roll('menu'); if (view) openSheet({ t: 'thanks' }); });
+  function thanksFoot() { $('thanksBtn').hidden = !live || status !== 'seated' || !view; }
   function gameWords(name) {
     const low = name.toLowerCase();
     for (const q of infos.values()) for (const line of q.lines) { const g = glossFind(line); if (g.game && g.name.toLowerCase().replace(/\s+x\d+$/, '') === low) return g.game; }
     return '';
   }
-  function legendSheet() {
+  // What the moves could add (Ashmata, 2026-12-23: "the ones that COULD be added that turn by looking at all available moves").
+  // Read by the PC from the game's own skill data when the key is open: on a hero's turn the moves they can use now, else all
+  // they have equipped. Asked again when the turn moves on, and a few times more while a picture is still on its way.
+  const could = { key: '', hero: 0, turn: false, list: null, tries: 0, timer: 0 };
+  function couldHero(s) {
+    const ok = view.heroes.filter(u => u.alive), by = f => ok.find(f);
+    return by(u => u.id === s.hero) || by(u => u.id === view.turn.actor) || by(mine) || ok[0] || null;
+  }
+  function askMoves(s) {
+    const u = couldHero(s), key = u ? u.id + '|' + view.turn.v + '|' + view.turn.actor : '';
+    if (key === could.key) return u;
+    could.key = key; could.tries = 0; clearTimeout(could.timer);
+    if (u && could.hero !== u.id) could.list = null;
+    if (u) send({ type: 'look', moves: u.id });
+    return u;
+  }
+  function onMoves(m) {
+    could.hero = int(m.hero, 0); could.turn = m.turn === true;
+    could.list = arr(m.effects).slice(0, 40).map(x => { x = obj(x); return { name: str(x.name, 60), tone: str(x.tone, 8), desc: str(x.desc, 300), icon: iconUrl(x.icon) || null, by: arr(x.by).slice(0, 12).map(b => ({ skill: str(obj(b).skill, 60), on: str(obj(b).on, 20) })) }; }).filter(x => x.name);
+    clearTimeout(could.timer);
+    if (could.list.some(x => !x.icon) && could.tries++ < 3) could.timer = setTimeout(() => { if (ui.sheet && ui.sheet.t === 'legend' && view && view.inCombat) send({ type: 'look', moves: could.hero }); }, 1300);
+    if (ui.sheet && ui.sheet.t === 'legend') render();
+  }
+  function couldList(s, row, mk) {
+    const u = askMoves(s), list = u && could.hero === u.id ? could.list : null, now = u && u.id === view.turn.actor;
+    if (!u) return null;
+    return [h('h2', { id: 'couldhead' }, now ? 'What ' + u.name + ' could add this turn' : 'What ' + u.name + '\u2019s moves could add'),
+      h('div', { class: 'faces', id: 'couldwho' }, view.heroes.filter(x => x.alive).map(x => btn({ class: 'small' + (x === u ? ' on' : ''), 'data-could': x.id, 'data-k': 'cl' + x.id, 'aria-pressed': x === u ? 'true' : 'false', click: () => { s.hero = x.id; render(); } }, x.name))),
+      !list ? h('p', { class: 'dim' }, 'Loading\u2026') : !list.length ? h('p', { class: 'dim', id: 'couldnone' }, now ? 'No move they can use now adds a token or effect.' : 'None of their moves adds a token or effect.')
+        : h('ul', { id: 'legendCould' }, list.map(x => row(mk(x), x.name, x.desc, glossFind(x.name).note, 'mv:' + x.name.toLowerCase(), 0,
+          h('p', { class: 'by' }, x.by.map((b, i) => [i ? ', ' : '', h('b', null, b.skill), b.on ? ' (' + b.on + ')' : ''])))))];
+  }
+  function legendSheet(s) {
     if (!view.inCombat) return null;
     const seen = new Map(), alive = view.heroes.concat(view.enemies).filter(u => u.alive);
     alive.forEach(u => u.status.forEach(q => { const k = q.name.toLowerCase(); if (!seen.has(k)) seen.set(k, q); }));
     const MOD = 'Couch Co-op+ note, not the game’s text.';
-    const row = (pic, name, game, note, key, own) => h('li', key ? { 'data-legend': key } : null, h('span', { class: 'lpic', 'aria-hidden': 'true' }, pic), h('div', null, h('b', null, name),
-      game ? h('p', { class: 'lgame' }, game) : null, !game && note ? [h('p', null, note), own ? null : h('p', { class: 'whose' }, MOD)] : null));
+    const row = (pic, name, game, note, key, own, extra) => h('li', key ? { 'data-legend': key } : null, h('span', { class: 'lpic', 'aria-hidden': 'true' }, pic), h('div', null, h('b', null, name),
+      game ? h('p', { class: 'lgame' }, game) : null, !game && note ? [h('p', null, note), own ? null : h('p', { class: 'whose' }, MOD)] : null, extra || null));
     const mk = q => h('span', { class: 'mk ' + (q.tone === 'good' || q.tone === 'bad' || q.tone === 'dot' ? q.tone : '') + (q.icon ? ' pic' : '') }, q.icon ? icon('lg' + q.name, q.icon, 'mkp', short(q.name)) : short(q.name));
     const toks = [...seen.values()].map(q => { const g = glossFind(q.name); return row(mk(q), q.name, gameWords(q.name), g.note || (q.tone === 'good' ? 'A good token or effect.' : q.tone === 'bad' ? 'A bad token or effect.' : q.tone === 'dot' ? 'Damage (or healing) at the start of each of their turns.' : ''), 'st:' + q.name.toLowerCase()); });
     if (alive.some(u => u.door)) toks.push(row(h('span', { class: 'lsw door' }, '0'), 'Death’s Door', '', GLOSS["death's door"], 'door'));
@@ -5202,6 +5457,7 @@ var Dd2Code = (function () {
       seatName(x.seat) + (x.seat === view.you.seat ? ' point' : ' points') + ' at things in this colour, here and on the Shared Screen.', 'seat' + x.seat, 1)));
     return { title: 'What the icons mean', icon: null, body: h('div', { class: 'legend', id: 'legend' },
       h('h2', null, 'Tokens and effects in this fight'), toks.length ? h('ul', { id: 'legendTokens' }, toks) : h('p', { class: 'dim', id: 'legendNone' }, 'Nobody has a token or effect right now.'),
+      couldList(s, row, mk),
       h('h2', null, 'Marks on this phone'), h('p', { class: 'whose' }, 'These are Couch Co-op+’s own marks, not the game’s.'), h('ul', { id: 'legendMarks' }, mine)) };
   }
 
@@ -5846,8 +6102,8 @@ var Dd2Code = (function () {
     const copy = q ? btn({ id: 'copyJoin', click: () => { try { navigator.clipboard.writeText(q.link).then(() => toast('Link copied.', 'ok', 1600), () => {}); } catch (e) {} } }, 'Copy the player link') : null;
     watchJoin.replaceChildren(
       q ? qrCanvas(q) : h('div', { class: 'spin', 'aria-hidden': 'true' }),
-      h('div', null, h('h2', null, 'CONTROLLER QR (player link)'),
-        h('p', null, 'This page is the screen share. To play, scan this controller QR with your phone: it turns the phone into your game controller. The host then lets you in.'),
+      h('div', null, h('h2', null, 'To play: scan this with your phone or tablet'),
+        h('p', null, 'It becomes your controller. The host then lets you in.'),
         q ? h('p', { class: 'link', id: 'joinlink' }, q.link) : h('p', { class: 'dim' }, 'Getting the code…'), copy));
     if (!q && live) send({ type: 'qr', base: location.origin + AT });
     tvApply();
@@ -5939,6 +6195,7 @@ var Dd2Code = (function () {
       h('p', { id: 'saleprice' }, moneyIcon(o), ' Sells for ', h('b', null, o.price + ' ' + o.money), o.qty > 1 ? ' (the whole stack of ' + o.qty + ')' : ''),
       sell.may ? btn({ class: 'wide' + (armed ? ' armed' : ''), id: 'sellBtn', 'data-k': 'sellBtn', click: () => {
         if (!armed) { sell.armed = o.key; sell.at = Date.now(); render(); setTimeout(() => { if (sell.armed === o.key && Date.now() - sell.at >= 5000) { sell.armed = ''; render(); } }, 5100); return; }
+        if (Date.now() - sell.at < 250) return;   // a bounced double tap is not a confirmation
         sell.armed = '';
         if (!send({ type: 'sell', key: o.key, qty: o.qty, price: o.price })) toast('Not connected. Try again in a moment.', 'no');
         render();

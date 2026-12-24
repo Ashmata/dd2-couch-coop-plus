@@ -57,6 +57,8 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.CombatDetail
         private static readonly Dictionary<string, StaticSkillText> s_skillTexts = new Dictionary<string, StaticSkillText>();
         private static readonly Dictionary<string, KeyValuePair<float, string>> s_resistTexts = new Dictionary<string, KeyValuePair<float, string>>();
 
+        private static readonly Dictionary<string, List<MoveEffect>> s_moveEffects = new Dictionary<string, List<MoveEffect>>();
+
         private sealed class StaticSkillText
         {
             public List<string> Lines = new List<string>();
@@ -72,6 +74,7 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.CombatDetail
             s_enemySkillLines.Clear();
             s_skillTexts.Clear();
             s_resistTexts.Clear();
+            s_moveEffects.Clear();
         }
 
         // ================================================================ actor detail
@@ -416,6 +419,94 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.CombatDetail
             if (s_enemySkillLines.Count > MaxCacheEntries) s_enemySkillLines.Clear();
             s_enemySkillLines[data.Id] = lines;
             return lines;
+        }
+
+        // ================================================================ what the moves could add
+
+        /// <summary>
+        /// Every token and damage over time these moves could put on someone, from the skills' own data (the same data the
+        /// game's tooltips are written from). <paramref name="skills"/> null = the skills the hero has equipped. Changes nothing.
+        /// </summary>
+        public static bool TryReadMoveEffects(uint actorId, List<string> skills, out List<MoveEffect> effects)
+        {
+            effects = new List<MoveEffect>();
+            try
+            {
+                ActorInstance actor = FindActor(actorId);
+                if (actor == null) return false;
+                if (skills == null)
+                {
+                    IReadOnlyList<string> own = actor.GetEquippedCharacterSheetCombatSkillIds();
+                    skills = own == null ? new List<string>() : new List<string>(own);
+                }
+                foreach (string id in skills) effects.AddRange(EffectsOf(id));
+                return true;
+            }
+            catch (Exception e) { LogErrorOnce("TryReadMoveEffects", Describe(e)); return false; }
+        }
+
+        private static List<MoveEffect> EffectsOf(string skillId)
+        {
+            List<MoveEffect> list;
+            if (string.IsNullOrEmpty(skillId)) return new List<MoveEffect>();
+            if (s_moveEffects.TryGetValue(skillId, out list)) return list;
+            list = new List<MoveEffect>();
+            ActorDataSkill data = FindSkillData(skillId);
+            if (data == null) return list;
+            try
+            {
+                // The sum over the skill's parts: what the game's own tooltip reads.
+                ActorDataEffects all = data.GetDataContainerSum<ActorDataEffects>();
+                var seen = new HashSet<string>();
+                if (all != null && all.EffectGroups != null)
+                    foreach (EffectGroup<ActorDataEffectType> group in all.EffectGroups)
+                    {
+                        if (group == null || group.SourceEffects == null) continue;
+                        string on = Whom(group.m_EffectType == null ? "" : group.m_EffectType.GetName(), data.m_IsFriendly);
+                        foreach (var source in group.SourceEffects)
+                        {
+                            EffectDefinition def = source == null ? null : source.Definition;
+                            if (def == null || !def.m_IsVisible) continue;
+                            IReadOnlyList<TokenDefinition> tokens = null;
+                            Quiet(() => tokens = def.GetPotentialAddedTokens());
+                            for (int i = 0; tokens != null && i < tokens.Count; i++)
+                            {
+                                TokenDefinition t = tokens[i];
+                                if (t == null || t.IsHidden || string.IsNullOrEmpty(t.Id) || !seen.Add("t" + t.Id + "|" + on)) continue;
+                                string[] texts = TokenTexts(t);
+                                list.Add(new MoveEffect { Icon = "token_" + t.Id, Name = texts[0], Description = texts[1], Tone = t.IsPositive ? "good" : t.IsNegative ? "bad" : "neutral", On = on, SkillId = skillId, SkillName = SkillName(skillId) });
+                            }
+                            if (string.IsNullOrEmpty(def.m_DotAddId)) continue;
+                            DotDefinition dot = FindDot(def.m_DotAddId);
+                            if (dot == null || string.IsNullOrEmpty(dot.m_Type) || !seen.Add("d" + dot.m_Type + "|" + on)) continue;
+                            list.Add(new MoveEffect { Icon = "dot_" + dot.m_Type, Name = DotName(dot.m_Type), Description = "", Tone = dot.IsHoT ? "good" : "dot", On = on, SkillId = skillId, SkillName = SkillName(skillId) });
+                        }
+                    }
+            }
+            catch (Exception e) { LogErrorOnce("skill.effects", Describe(e)); }
+            if (s_moveEffects.Count > MaxCacheEntries) s_moveEffects.Clear();
+            s_moveEffects[skillId] = list;
+            return list;
+        }
+
+        private static DotDefinition FindDot(string id)
+        {
+            if (!SingletonMonoBehaviour<Library<string, DotDefinition>>.HasInstance(false)) return null;
+            DotDefinition def;
+            return SingletonMonoBehaviour<Library<string, DotDefinition>>.Instance.TryGetLibraryElement(id, out def) ? def : null;
+        }
+
+        /// <summary>Who an effect lands on, in plain words, from the game's name for it (TARGET, PERFORMER_TEAM, ...).</summary>
+        internal static string Whom(string type, bool friendly)
+        {
+            string t = (type ?? "").ToUpperInvariant();
+            if (t.EndsWith("_TO_PERFORMER", StringComparison.Ordinal)) return "themselves";
+            if (t.EndsWith("_TO_TARGET", StringComparison.Ordinal)) return friendly ? "an ally" : "the target";
+            if (t.StartsWith("PERFORMER_TEAM", StringComparison.Ordinal) || t.StartsWith("PERFORMER_NEIGHBOR", StringComparison.Ordinal) || t.StartsWith("FRIENDLY_TEAM", StringComparison.Ordinal)) return "the party";
+            if (t.StartsWith("PERFORMER", StringComparison.Ordinal) || t == "TARGET_SELF") return "themselves";
+            if (t.StartsWith("ENEMY_TEAM", StringComparison.Ordinal)) return "the enemies";
+            if (t.StartsWith("TARGET_TEAM", StringComparison.Ordinal) || t.StartsWith("TARGET_NEIGHBOR", StringComparison.Ordinal)) return friendly ? "the party" : "the enemies";
+            return t == "TARGET" ? friendly ? "an ally" : "the target" : "";
         }
 
         // ================================================================ skill preview

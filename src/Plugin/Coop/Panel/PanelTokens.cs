@@ -43,6 +43,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public const uint PlateShade = 0xC9B88EFF;   // parchment towards its edge
         public const uint PlateEdge = 0x5A4628FF;
         public const uint QrDark = 0x120E0AFF;       // dark colour of the QR code
+        public const uint BubbleFill = 0xF1E8D0FF;   // a ping's speech bubble
         public const uint BannerFill = 0x0B0A0CE6;
         public const uint RowOnFill = 0xB8934A24;    // wash behind a player's row while the host plays for them
         public const uint RowOnBar = 0xB8934AFF;     // the bar at the left of that row
@@ -85,14 +86,16 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public const float HelpSize = 22f;        // the "?" beside the Players heading (its pressable area is ControlHeight tall)
         public const float OwnerWidth = 164f;
         public const float KickWidth = 112f, ChoiceWidth = 186f, PasteWidth = 84f;
-        public const float TagHeight = 24f, TagPadX = 10f; // the small "Remote play on" marker under (or instead of) the fight banner
-        public const float BannerHeight = 44f, BannerTop = 10f, BannerPadX = 26f, BannerMinWidth = 300f;
-        /// <summary>In a fight the game's torch and flame value fill the top centre, and the round and turn order the right: the banner goes right of the game's menu button.</summary>
-        public const float FightLeft = 110f;
-        public static float BannerX(float screenWidth, float width, bool fight) { return fight ? FightLeft : (float)Math.Floor((screenWidth - width) / 2f); }
+        public const float LineTop = 10f; // the thin lines at the top centre (who is in which shop, the Altar's ready count)
+        public const float BannerHeight = 44f, BannerPadX = 26f, BannerMaxText = 480f; // a longer line wraps, so it stays clear of the game's skill bar
+        /// <summary>The banner sits in the bottom right corner (Ashmata, 2026-12-23): the game leaves it empty in a fight. Elsewhere its money counters are there, and the banner goes just above them.</summary>
+        public const float CornerRight = 16f, CornerFight = 16f, CornerElsewhere = 76f, CornerGap = 6f;
+        public static float BannerX(float screenWidth, float width) { return (float)Math.Floor(screenWidth - CornerRight - width); }
+        /// <summary>Where the lowest thing in the corner ends. Everything else there stacks upwards from it.</summary>
+        public static float CornerBottom(float screenHeight, bool fight) { return screenHeight - (fight ? CornerFight : CornerElsewhere); }
 
         // ---------------------------------------------------------------- text
-        public const int FontTitle = 21, FontHeading = 12, FontBody = 15, FontSmall = 13, FontButton = 14, FontBanner = 19, FontBadge = 14;
+        public const int FontTitle = 21, FontHeading = 12, FontBody = 15, FontSmall = 13, FontButton = 14, FontBanner = 19, FontBadge = 14, FontBubble = 18;
         public const int NameMaxChars = 22;
         /// <summary>
         /// The game's own faces, by exact name (case ignored), first one loaded wins. Display face: title, section headings,

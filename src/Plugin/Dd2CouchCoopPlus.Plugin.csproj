@@ -5,6 +5,8 @@
     <RootNamespace>Dd2CouchCoopPlus.Plugin</RootNamespace>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
+  <!-- Tools for developing the mod, where this copy of the source has them. -->
+  <Import Project="DevTools.targets" Condition="Exists('DevTools.targets')" />
   <Target Name="CheckGameDir" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="'$(GameDir)' == '' Or !Exists('$(ManagedDir)\IronCrown.dll')" Text="Set GameDir in local.props (see local.props.example)." />
   </Target>

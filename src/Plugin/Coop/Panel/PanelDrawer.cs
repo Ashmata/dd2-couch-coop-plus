@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using B = Dd2CouchCoopPlus.Plugin.Coop.Panel.PanelBrush;
 using D = Dd2CouchCoopPlus.Plugin.Coop.Panel.PanelDraw;
@@ -42,9 +43,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public void ReleaseFocus() { _releaseFocus = true; TextFocused = false; }
 
         /// <summary>For the preview pictures: the tab (null = picked by itself), the way, More options, Copy invite pressed, a scroll, a finished step opened again, the "Advanced" fold of the connection ways.</summary>
-        public void Show(PanelTab? tab, JoinWay? way, bool more, bool invited = false, float scroll = -1f, StepKind? open = null, bool hostQr = false, bool anyway = false, bool notes = false, bool advanced = false)
+        public void Show(PanelTab? tab, JoinWay? way, bool more, bool invited = false, float scroll = -1f, StepKind? open = null, bool hostQr = false, bool anyway = false, bool notes = false, bool advanced = false, bool screenQr = false)
         {
-            _next = () => { _advanced = advanced; _notes = notes; _tab = tab; _way = way; _more = _seeMore = more; _inviteShown = invited; _scrollTo = scroll; _open = open; _openedAt = -10f; _hostQr = hostQr; _hostAnyway = anyway; };
+            _next = () => { _screenQr = screenQr; _later = false; _phoneSeen = way != null; _hostReplace = false; _advanced = advanced; _notes = notes; _tab = tab; _way = way; _more = _seeMore = more; _inviteShown = invited; _scrollTo = scroll; _open = open; _openedAt = -10f; _hostQr = hostQr; _hostAnyway = anyway; };
         }
 
         public void Draw(PanelTheme t, HostPanelModel m, HostPanelActions a, Texture2D mark)
@@ -74,11 +75,18 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             }
             PanelTab tab = HostFlow.Pick(_tab, HostFlow.AnyoneHere(p, m.Viewers));
 
+            _shown = tab;
+            if (m.HostOnPhone) _phoneSeen = true;
+            // The host's own code comes up by itself (Ashmata, 2026-12-23). Not behind What's New, where nobody would see it, and
+            // not while a phone that used the last one still waits for the host's yes.
+            if (ev.type == EventType.Layout && !HostQrShowing && !NotesOpen(m) && m.HostQrState != HostQrState.Waiting && HostFlow.AskForPhone(tab, _way != null, _phoneSeen, _later)) OpenHostQr(m, a);
+            _askPhone = !HostQrShowing && HostFlow.AskForPhone(tab, _way != null, _phoneSeen, _later);
+
             y = NeedsYou(t, p, m, a, x, y);
             y = StatusLines(t, m, a, x, y);
             y = UpdateLine(t, m, a, x, y);                                                         // PanelDrawer.Update.cs
             y = Tabs(t, x, y, tab) + 14f;
-            y = HostLine(t, m, a, x, y - 6f) + (m.HostOnPhone || _hostQr || _hostAsk ? 6f : 8f);   // PanelDrawer.HostQr.cs
+            y = HostLine(t, m, a, x, y - 6f) + (m.HostOnPhone || HostQrShowing || _askPhone ? 6f : 8f);   // PanelDrawer.HostQr.cs
 
             float end = T.ReferenceHeight - FootFor(t, m, p);
             var box = new Rect(x, y, Wide + 16f, end - y);
@@ -112,10 +120,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 _scroll = Vector2.zero;
                 _tab = null;
                 _open = null;
-                _more = _steps = _advanced = _roomHome = _notes = false; // "Advanced" (the direct ways) is closed at every opening
+                _more = _steps = _advanced = _roomHome = _notes = _screenQr = false; // "Advanced" (the direct ways) is closed at every opening
                 _hostQr = _hostAsk = _hostAnyway = false; // the host code never outlives the panel
             }
-            if (!m.RemoteOn) { _inviteShown = false; _inviteAsked = _inviteCopied = null; } // a new remote play session needs a new invite
+            if (!m.RemoteOn) { _screenQr = false; _inviteShown = false; _inviteAsked = _inviteCopied = null; } // a new remote play session needs a new invite
             // "Invite copied" only once the clipboard really has it (the bridge says so through CopiedText).
             if (_inviteAsked != null && m.CopiedText == _inviteAsked) { _inviteCopied = _inviteAsked; _inviteAsked = null; }
             if (_releaseFocus) { _releaseFocus = false; GUIUtility.keyboardControl = 0; }
@@ -132,7 +140,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 if (way.HasValue) _way = way;
                 _more = false;
                 _open = null;
-                _hostQr = false;
+                _hostQr = _screenQr = false;
                 _notes = false;
                 _scroll = Vector2.zero;
                 GUIUtility.keyboardControl = 0;
@@ -171,32 +179,64 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                     y += High;
                 }
                 y += 12f;
+                B.Glow(new Rect(x - 12f, top, Wide + 24f, y + 4f - top));
+                y += p.Pending.Count > 0 ? 26f : 0f;
             }
-            y = Joining(t, p, m, a, x, y);
-            B.Glow(new Rect(x - 12f, top, Wide + 24f, y + 4f - top));
-            return y + 22f;
+            return Joining(t, p, m, a, x, y) + (p.Pending.Count > 0 ? 6f : 22f);
         }
 
-        private static float Joining(PanelTheme t, PanelModel p, HostPanelModel m, HostPanelActions a, float x, float y)
+        private static bool IsClaim(HostPanelModel m, PanelPending one)
         {
-            int shown = 0;
-            foreach (PanelPending one in p.Pending)
+            return m.PendingDetails != null && m.PendingDetails.Exists(q => q != null && q.Id == one.Id && q.HostClaim);
+        }
+
+        private const float SettleSeconds = 0.6f;
+        private string _requests = ""; // who waited last frame, in the order drawn
+        private float _requestsAt = -10f;
+
+        /// <summary>
+        /// The boxes just moved (someone came, went, or jumped to the top): a click already on its way was meant for what
+        /// stood there before, so for a moment it counts for nobody. Else it could give a stranger the host seat.
+        /// </summary>
+        private bool Settled(HostPanelModel m, List<PanelPending> order)
+        {
+            string now = m.ReadyCheck == null ? "" : "?" + m.ReadyCheck.HostIsReady + ","; // a group question above them moves them too
+            foreach (PanelPending one in order) now += one.Id + ",";
+            if (now != _requests) { _requests = now; _requestsAt = Time.unscaledTime; }
+            return Time.unscaledTime - _requestsAt >= SettleSeconds;
+        }
+
+        private float Joining(PanelTheme t, PanelModel p, HostPanelModel m, HostPanelActions a, float x, float y)
+        {
+            // While the host's own code is up it needs the room: two boxes, else three.
+            int shown = 0, most = HostQrShowing && m.HostQrState != HostQrState.Waiting ? 2 : 3;
+            // The host's own phone first: it must never be hidden behind "and 1 more".
+            var order = new List<PanelPending>(p.Pending.Count);
+            foreach (PanelPending one in p.Pending) if (one != null && IsClaim(m, one)) order.Add(one);
+            foreach (PanelPending one in p.Pending) if (one != null && !IsClaim(m, one)) order.Add(one);
+            if (!Settled(m, order)) a = new HostPanelActions(); // drawn as always, but no press counts yet
+            foreach (PanelPending one in order)
             {
-                if (one == null) continue;
-                if (shown++ == 3) { y = Say(x, y, Wide, "and " + (p.Pending.Count - 3) + " more", t.PanelSmall); break; }
+                if (shown++ == most) { y = Say(x, y, Wide, "and " + (order.Count - most) + " more", t.PanelSmall); break; }
                 PendingDetail d = m.PendingDetails == null ? null : m.PendingDetails.Find(q => q != null && q.Id == one.Id);
-                if (d != null && d.HostClaim) { y = ClaimRequest(t, one, d, a, x, y); continue; } // the HOST CONTROLLER QR: one confirm
+                bool claim = d != null && d.HostClaim;
+                // Each request in a lit box of its own, so it is plain that something must be pressed (Ashmata, 2026-12-23).
+                float high = claim ? ClaimHeight(t, d) : 28f + (d != null ? 22f : 0f) + 6f + High + (one.Watch ? 0f : 34f);
+                B.Card(new Rect(x - 14f, y, Wide + 28f, high + 24f));
+                float next = y + high + 24f + 20f;
+                y += 12f;
+                if (claim) { ClaimRequest(t, one, d, a, x, y); y = next; continue; }
                 GUI.Label(new Rect(x, y, Wide, 26f), T.ElideEnd(one.Name, 18) + (one.Watch ? " wants to watch" : " wants to join"), t.PanelName);
                 y += 28f;
                 // How and from where it came is a hint, not proof: the host knows who they invited.
                 if (d != null) { GUI.Label(new Rect(x, y, Wide, 22f), "Came in over " + RemotePanelPresenter.WhereText(d.How, d.From), t.PanelSub); y += 22f; }
                 y += 6f;
                 float yes = Mathf.Floor(Wide * 0.62f);
-                if (B.Press(t, new Rect(x, y, yes, High), "Let Them In", true, true) && a.Accept != null) a.Accept(one.Id);
+                if (B.Act(t, new Rect(x, y, yes, High), "Let Them In") && a.Accept != null) a.Accept(one.Id);
                 if (B.Press(t, new Rect(x + yes + 12f, y, Wide - yes - 12f, High), "No", true, false) && a.Refuse != null) a.Refuse(one.Id);
-                y += High + 4f;
+                y += High + 8f;
                 if (!one.Watch && B.Link(t, new Rect(x, y, Wide, 26f), "This is my own phone: I play on it as the host") && a.ClaimHost != null) a.ClaimHost(one.Id);
-                y += one.Watch ? 8f : 34f;
+                y = next;
             }
             return y;
         }
@@ -235,7 +275,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             if (string.IsNullOrEmpty(m.Flash))
             {
                 // A long status (the "Group votes are off for: ..." warning after a game update) gets the room it needs.
-                float usual = m.RemoteOn ? 26f : 48f;
+                const float usual = 48f;
                 float need = p == null || string.IsNullOrEmpty(p.Status) || p.Status.Length < 60 ? 0f : Height(t.PanelText, p.Status, Wide);
                 return need <= usual ? Foot : Mathf.Min(Foot + need - usual, T.ReferenceHeight / 3f);
             }
@@ -247,9 +287,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             D.Tex(new Rect(x, y + 4f, Wide, 1f), Texture2D.whiteTexture, B.Rule);
             bool bad = !string.IsNullOrEmpty(m.Flash);
             float foot = FootFor(t, m, p), more = bad ? 0f : foot - Foot;
-            float room = bad ? foot - 14f : (m.RemoteOn ? 26f : 48f) + more;
+            float room = bad ? foot - 14f : 48f + more;
             GUI.Label(new Rect(x, y + 12f, Wide, room), bad ? m.Flash : p.Status ?? "", bad ? t.PanelBad : t.PanelText);
-            if (m.RemoteOn && !bad) D.MarkerAt(t, new Rect(x, y + 38f + more, Wide, 22f), RemotePanelPresenter.MarkerText, t.PanelGood);
         }
 
         private static float Group(PanelTheme t, float x, float y, string title)

@@ -98,10 +98,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             _partyOk = true;
             _partyErrorLogged = null;
             _partySnap = snap;
+            _session.NoteParty(LivingHeroIds(snap)); // every time: the core may have been told to forget the last party meanwhile
             string sig = string.Join("\n", snap.ToLines());
             if (sig != _partySig)
             {
-                _session.NoteParty(LivingHeroIds(snap));
                 _partySig = sig;
                 _partyRev++;
                 _trimLevel = 0;

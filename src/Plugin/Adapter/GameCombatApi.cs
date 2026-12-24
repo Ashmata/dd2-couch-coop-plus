@@ -439,7 +439,16 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter
             private Action<EventSkillFinalizeResults> _final;
             private Action<EventCombatInputStateChanged> _input;
 
-            public bool Subscribed { get; private set; }
+            private object _bus; // the game's event bus we listen on; a new one means listening again
+
+            public bool Subscribed
+            {
+                get
+                {
+                    try { return _bus != null && Singleton<EventManager>.HasInstance() && ReferenceEquals(_bus, Singleton<EventManager>.Instance); }
+                    catch { return false; }
+                }
+            }
 
             public bool TrySubscribe(out string error)
             {
@@ -454,7 +463,7 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter
                     EventManager.AddListener(_round, false, EventManager.PRIORITY_VERY_LOW);
                     EventManager.AddListener(_final, false, EventManager.PRIORITY_VERY_LOW);
                     EventManager.AddListener(_input, false, EventManager.PRIORITY_VERY_LOW);
-                    Subscribed = true;
+                    _bus = Singleton<EventManager>.Instance;
                     return true;
                 }
                 catch (Exception e)
@@ -467,7 +476,7 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter
 
             public void Unsubscribe()
             {
-                Subscribed = false;
+                _bus = null;
                 if (!EventBusReady()) return; // the bus is already gone (game shutting down); nothing to remove from
                 Quiet(() => { if (_state != null) EventManager.RemoveListener(_state); });
                 Quiet(() => { if (_begin != null) EventManager.RemoveListener(_begin); });
@@ -658,7 +667,7 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter
         {
             if (!s_loggedErrors.Add(key + "|" + message)) return;
             if (s_loggedErrors.Count > 200) return; // keep the log bounded if something goes badly wrong
-            Plugin.Log?.LogWarning($"{CombatProbe.Prefix} error (logged once) in {key}: {message}");
+            Plugin.Log?.LogWarning($"{GameHooks.CombatPrefix} error (logged once) in {key}: {message}");
         }
     }
 }

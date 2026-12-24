@@ -482,8 +482,8 @@
     const copy = q ? btn({ id: 'copyJoin', click: () => { try { navigator.clipboard.writeText(q.link).then(() => toast('Link copied.', 'ok', 1600), () => {}); } catch (e) {} } }, 'Copy the player link') : null;
     watchJoin.replaceChildren(
       q ? qrCanvas(q) : h('div', { class: 'spin', 'aria-hidden': 'true' }),
-      h('div', null, h('h2', null, 'CONTROLLER QR (player link)'),
-        h('p', null, 'This page is the screen share. To play, scan this controller QR with your phone: it turns the phone into your game controller. The host then lets you in.'),
+      h('div', null, h('h2', null, 'To play: scan this with your phone or tablet'),
+        h('p', null, 'It becomes your controller. The host then lets you in.'),
         q ? h('p', { class: 'link', id: 'joinlink' }, q.link) : h('p', { class: 'dim' }, 'Getting the code…'), copy));
     if (!q && live) send({ type: 'qr', base: location.origin + AT });
     tvApply();
@@ -575,6 +575,7 @@
       h('p', { id: 'saleprice' }, moneyIcon(o), ' Sells for ', h('b', null, o.price + ' ' + o.money), o.qty > 1 ? ' (the whole stack of ' + o.qty + ')' : ''),
       sell.may ? btn({ class: 'wide' + (armed ? ' armed' : ''), id: 'sellBtn', 'data-k': 'sellBtn', click: () => {
         if (!armed) { sell.armed = o.key; sell.at = Date.now(); render(); setTimeout(() => { if (sell.armed === o.key && Date.now() - sell.at >= 5000) { sell.armed = ''; render(); } }, 5100); return; }
+        if (Date.now() - sell.at < 250) return;   // a bounced double tap is not a confirmation
         sell.armed = '';
         if (!send({ type: 'sell', key: o.key, qty: o.qty, price: o.price })) toast('Not connected. Try again in a moment.', 'no');
         render();

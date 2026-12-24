@@ -193,7 +193,7 @@
     if (!live) return;
     const n = ++pingN;
     pingSent[n] = performance.now();
-    send({ type: 'ping', n });
+    send(rtt === null ? { type: 'ping', n } : { type: 'ping', n, ms: rtt });
   }
   setInterval(() => {
     if (!live) return;
@@ -265,8 +265,9 @@
       case 'map': onMap(msg); break;
       case 'look': onLook(msg); break;
       case 'unit': onUnit(msg); break;
+      case 'moves': onMoves(msg); break;       // the icon key: what a hero's moves could add
       case 'camp': onCamp(msg); break;
-      case 'hostnote': hs.note = str(msg.text, 200); hs.bad = msg.ok !== true; hs.key = ''; foot(); break;
+      case 'hostnote': case 'heronote': onCrewNote(str(msg.text, 200), msg.ok !== true); break;
       case 'pcnote': pc.may = msg.may === true; pc.front = msg.front === true; pc.panel = msg.panel === true; if (!pc.may) pcLetGo(); render(); break;
       case 'inn': onInn(msg); break;
       case 'loot': onLoot(msg); break;
@@ -274,7 +275,7 @@
       case 'screennote': scr.note = str(msg.text, 200); scr.bad = msg.ok !== true; scr.busy = ''; render(); break;
       case 'lootnote': loot.note = str(msg.text, 160); render(); break;
       case 'at': marks = arr(msg.marks).map(x => ({ seat: int(obj(x).seat, 0), name: str(obj(x).name, 140) })).filter(x => x.seat > 0); { const was = JSON.stringify(rooms); rooms = arr(msg.rooms).map(x => ({ seat: int(obj(x).seat, 0), room: str(obj(x).room, 30) })); picked = str(msg.picked, 80); if (followTurn() && shown === 'wait' || was !== JSON.stringify(rooms) && shown === 'place') render(); else drawMarks(); } break;
-      case 'innnote': inn.note = str(msg.text, 160); render(); break;
+      case 'innnote': inn.note = str(msg.text, 160); inn.good = msg.ok === true; render(); break;
       case 'heroinfo': onHeroInfo(msg); break;
       case 'campnote': camp.note = str(msg.text, 200); camp.bad = msg.ok !== true; camp.busy = 0; render(); break;
       case 'pos': onPos(msg); break;
@@ -335,6 +336,7 @@
       }
     } else { ui.announced = null; el.live.textContent = ''; }
     followTurn();
+    if (prev) heroesMoved(prev);
     try { heroMoments(prev); } catch (e) { dbg('error in hero moments: ' + e.message); }
     if (!render() && prev) { view = prev; render(); }
     // One line per view: what it was, how big, and how long opening, parsing and drawing took.

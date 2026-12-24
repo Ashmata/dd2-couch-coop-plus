@@ -25,7 +25,7 @@
   function showPick() {
     if (camp.seek && shown === 'choose' && $('heroinfo')) { camp.seek = false; $('herohead').scrollIntoView(); }
     const tip = $('tip'), n = tip && el.screen.querySelector('.gi.sel[data-sale], .gi.sel[data-master], .gi.sel[data-coach], .gi.sel[data-rest], .trk.sel, .dia.sel, .offer.sel'), key = n ? n.getAttribute('data-k') : '';
-    if (key && key !== seenPick) { const low = n.getBoundingClientRect().bottom - (window.innerHeight - 56 - tip.offsetHeight); if (low > 0) window.scrollBy(0, low + 10); }
+    if (key && key !== seenPick) { const low = n.getBoundingClientRect().bottom - (window.innerHeight - 62 - tip.offsetHeight); if (low > 0) window.scrollBy(0, low + 10); }
     seenPick = key;
   }
   function pointAt(e) {
@@ -40,32 +40,6 @@
   }
   el.screen.addEventListener('pointerdown', pointAt, true);
   el.screen.addEventListener('click', e => { if (e.detail === 0) pointAt(e); }, true);
-
-  // ---------- the host's phone: Play for Them and Remove, the F8 panel's "Who's Here" jobs (Coop/Hub/HostPhoneSeats.cs) ----------
-  // In the Settings menu. Remove asks once more, in place; the answer comes back as a 'hostnote'.
-  const hs = { ask: 0, note: '', bad: false, key: '' };
-  function hostSeats() {
-    const box = $('seatsBox'), me = view && view.you;
-    const guests = live && status === 'seated' && me && me.isHost ? view.seats.filter(s => s.seat !== 1 && s.seat !== me.seat) : [];
-    if (!guests.some(s => s.seat === hs.ask)) hs.ask = 0;
-    if (!me || !me.isHost) hs.note = '';
-    const key = JSON.stringify([guests, hs.ask, hs.note, hs.bad]);
-    if (key === hs.key) return;   // foot() runs often: do not rebuild buttons under a finger for nothing
-    hs.key = key;
-    box.hidden = !guests.length && !hs.note;   // the last answer stays readable after the last guest was removed
-    const say = (m, k) => { hs.note = ''; if (!send(m)) { hs.note = 'Not connected. Try again in a moment.'; hs.bad = true; } hs.ask = 0; foot(); };
-    box.replaceChildren(...(box.hidden ? [] : [h('div', { class: 'mhead' }, 'Players'),
-      ...guests.map(s => {
-        const nm = s.name || 'Seat ' + s.seat, away = s.state !== 'connected';
-        if (hs.ask === s.seat) return h('div', { class: 'srow ask', 'data-seat': s.seat }, h('span', null, 'Remove ' + nm + '? Their phone is disconnected and their heroes go to you. They can join again as a new player.'),
-          btn({ 'data-k': 'rmy' + s.seat, click: () => say({ type: 'remove', seat: s.seat }) }, 'Remove'),
-          btn({ 'data-k': 'rmn' + s.seat, click: () => { hs.ask = 0; foot(); } }, 'Keep'));
-        return h('div', { class: 'srow', 'data-seat': s.seat }, h('span', null, h('b', null, nm), h('small', null, s.takeover ? 'You play for them' : away ? 'Away' : 'Connected')),
-          btn({ 'data-k': 'pf' + s.seat, click: () => say({ type: 'playFor', seat: s.seat, on: !s.takeover }) }, s.takeover ? 'Give Back' : 'Play for Them'),
-          btn({ 'data-k': 'rm' + s.seat, click: () => { hs.ask = s.seat; hs.note = ''; foot(); } }, 'Remove'));
-      }),
-      hs.note ? h('p', { class: hs.bad ? 'why' : 'dim', role: 'status' }, hs.note) : null]));
-  }
 
   // ---------- the host's phone: let people in, and the PC's mouse and driving keys ----------
   const joinCards = () => view && view.you.isHost ? view.joins.map(x => h('div', { class: 'wish', 'data-join': x.id }, h('b', null, (x.name || 'Someone') + ' wants to join'),

@@ -14,11 +14,15 @@ namespace Dd2CouchCoopPlus.Core
             for (int i = 1; i <= MaxSeats; i++)
             {
                 var s = _seats[i];
-                if (s != null) v.Seats.Add(new SeatView { Seat = i, Name = s.Name, State = s.State, IsHost = i == HostSeat, Takeover = s.Takeover });
+                if (s != null) v.Seats.Add(new SeatView { Seat = i, Name = s.Name, State = s.State, IsHost = i == HostSeat, Takeover = s.Takeover, Slow = s.Slow });
             }
 
             foreach (var kv in _owners)
                 v.Ownership.Add(new OwnershipView { HeroId = kv.Key, Seat = kv.Value, Yours = seated && kv.Value == seat, YouMayAct = CanAct(seat, kv.Key) });
+
+            foreach (var kv in _moves) v.HeroMoves.Add(new HeroMoveView { HeroId = kv.Key, Seat = kv.Value.Seat, ByHost = kv.Value.ByHost });
+            foreach (var kv in _before) if (OwnerOf(kv.Key) != kv.Value && GetSeat(kv.Value) != null) v.HeroesBefore.Add(new HeroMoveView { HeroId = kv.Key, Seat = kv.Value });
+            foreach (var a in _asks) v.HeroAsks.Add(new HeroAskView { Id = a.Id, HeroId = a.HeroId, FromSeat = a.From, YouAnswer = seated && MayAnswer(seat, a) });
 
             if (_hero != null)
             {

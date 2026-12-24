@@ -57,7 +57,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (_conns.ContainsKey(info.Id)) return; // both server events were subscribed: the first one wins
             Where w = Describe(info.PeerAddress, info.ViaProxy, info.DisplayRemote);
             w.How = RouteHow(info, w.How);
-            var c = new Conn { Id = info.Id, OpenedMs = _clock.NowMs, How = w.How, From = w.From };
+            var c = new Conn { Id = info.Id, OpenedMs = _clock.NowMs, How = w.How, From = w.From, Place = w.Place };
             _conns[info.Id] = c;
             if (info.ShareTool) { OpenShare(c); return; }       // the host's screen share page: Hub/ScreenShare.cs
             if (!info.Sealed)
@@ -85,6 +85,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             {
                 string frame;
                 try { frame = c.Channel.Seal(json); }
+                catch (System.Text.EncoderFallbackException e)
+                {
+                    // A bug on our side: some text holds half a character. MiniJson.Quote should make this impossible.
+                    _log("ERROR conn " + c.Id + " message not sent, text that cannot be encoded: " + e.Message + " in " + json.Substring(0, Math.Min(60, json.Length)));
+                    return false;
+                }
                 catch (ArgumentException)
                 {
                     // Too large for a sealed frame. Nothing was sealed, so the channel is still in step; skip this one.
@@ -169,6 +175,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     if (c.Seat == 0) break;
                     uint unit;
                     if (TryId(m, "actor", out unit)) { if (m.ContainsKey("quiet")) c.ReadActor = unit; else c.LookActor = unit; break; } // 0 = stop looking; quiet = only the stats, nothing on the Shared Screen
+                    if (TryId(m, "moves", out unit)) { c.ReadMoves = unit; break; }
                     if (m.TryGetValue("skill", out looked) && looked != null && looked.Length <= 80)
                     {
                         c.Look = looked;
@@ -219,6 +226,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     if (c.Seat != Session.HostSeat || c.Channel == null || !TryId(m, "id", out waiting) || !m.TryGetValue("ok", out yes)) break;
                     if (yes == "true") ApprovePending((int)waiting); else RejectPending((int)waiting);
                     break;
+                case "hero": HeroMessage(c, m); break;             // pass a hero on, ask for one: Hub/Heroes.cs
                 case "playFor":
                 case "remove": HostSeatCommand(c, type, m); break; // the host's phone: Hub/HostPhoneSeats.cs
                 case "screen": ScreenMessage(c, m); break;          // run end, tutorials, memories: Hub/ScreenCards.cs
@@ -291,7 +299,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (j == null)
             {
                 // A new device: it waits for the host. Holding a token for a seat or a waiting place (above) is the only other way in.
-                if (_session.PendingJoins().Count >= MaxPendingJoins)
+                if (NoRoomToWait(c))
                 {
                     SendWelcome(c, "rejected", "", 0, "", PendingFull);
                     return;
@@ -318,13 +326,69 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             }
         }
 
+        /// <summary>
+        /// Too many are waiting already, in all or from this device's address. Never asked for a device that is let in.
+        /// Counts requests, not connections: one whose phone sleeps still holds its place, so asking and leaving again and
+        /// again gains nothing. When full, the oldest sleeping request from the same address makes room (a phone that lost its token),
+        /// else the oldest sleeping one from whichever address holds the most places, if that is more than one.
+        /// </summary>
+        private bool NoRoomToWait(Conn c)
+        {
+            int all = 0, here = 0;
+            var held = new Dictionary<string, int>();                    // address -> places it holds
+            var oldest = new Dictionary<string, KeyValuePair<long, int>>(); // address -> since when its oldest sleeper sleeps, and which
+            foreach (var p in _session.PendingJoins())
+            {
+                if (p.PendingId == c.PendingId) continue;
+                all++;
+                Where w;
+                if (!_pendingWhere.TryGetValue(p.PendingId, out w) || string.IsNullOrEmpty(w.Place)) continue;
+                int n;
+                held.TryGetValue(w.Place, out n);
+                held[w.Place] = n + 1;
+                if (w.Place == c.Place) here++;
+                long slept;
+                KeyValuePair<long, int> first;
+                if (_pendingAlone.TryGetValue(p.PendingId, out slept) && !_claimWaiting.ContainsKey(p.PendingId) && (!oldest.TryGetValue(w.Place, out first) || slept < first.Key))
+                    oldest[w.Place] = new KeyValuePair<long, int>(slept, p.PendingId);
+            }
+            foreach (var v in _viewers.Values)
+            {
+                if (v.Approved || v.Conn == c || v.Conn.Closed) continue;
+                all++;
+                if (!string.IsNullOrEmpty(c.Place) && v.Conn.Place == c.Place) here++;
+            }
+            if (all < MaxWaiting && here < MaxWaitingPerPlace) return false;
+            KeyValuePair<long, int> goes;
+            if (string.IsNullOrEmpty(c.Place) || !oldest.TryGetValue(c.Place, out goes))
+            {
+                if (here >= MaxWaitingPerPlace) return true;
+                int most = 1;
+                goes = new KeyValuePair<long, int>(0, 0);
+                foreach (var kv in oldest) if (held[kv.Key] > most) { most = held[kv.Key]; goes = kv.Value; }
+                if (goes.Value == 0) return true;
+            }
+            DropPending(goes.Value, "its phone was gone and another device asks");
+            return false;
+        }
+
+        /// <summary>The same device opened a new connection: the old one goes, so one device never holds two places.</summary>
+        private void Retire(Conn old, string message, string why)
+        {
+            old.PendingId = 0;
+            Send(old, new JsonOut().Obj().Str("type", "bye").Str("message", message).EndObj().ToString());
+            CloseConn(old, 1000, why);
+        }
+
         /// <summary>The device waits in "Needs You Now" for the host.</summary>
         private void Wait(Conn c, JoinResult j, string message, bool hostClaim = false)
         {
             c.Token = j.Token;
             c.Seat = 0;
             c.PendingId = j.PendingId;
-            _pendingWhere[j.PendingId] = new Where { How = c.How, From = c.From };
+            foreach (var old in new List<Conn>(_conns.Values))
+                if (old != c && old.PendingId == j.PendingId && !old.Closed) Retire(old, "This page was opened again on this device.", "waiting moved");
+            _pendingWhere[j.PendingId] = new Where { How = c.How, From = c.From, Place = c.Place };
             if (_pendingAlone.Remove(j.PendingId)) _viewerRev++; // back from sleep
             _pendingDetails = null;
             string shown = "";
@@ -365,6 +429,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             // The client's connection id as we saw it: the page checks it is its own, so our frames cannot be an old recording either.
             if (c.Channel != null) o.Str("echo", c.Channel.PeerId ?? "");
             if (hostClaim) o.Bool("hostClaim", true);
+            c.RefusedMs = status == "rejected" ? _clock.NowMs : -1; // closed in Pump, after the phone has read why
             Send(c, o.EndObj().ToString());
         }
 
@@ -376,6 +441,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (m.TryGetValue("n", out raw) && double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out d) &&
                 d > long.MinValue && d < long.MaxValue) n = (long)d;
             if (c.Seat != 0) _session.Touch(c.Seat);
+            int ms;
+            if (c.Seat != 0 && m.TryGetValue("ms", out raw) && int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out ms)) _session.NoteDelay(c.Seat, ms);
             Send(c, "{\"type\":\"pong\",\"n\":" + n.ToString(CultureInfo.InvariantCulture) + "}");
         }
     }

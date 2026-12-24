@@ -77,9 +77,9 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
-        public void Every_qr_is_labelled_screen_share_or_controller()
+        public void A_screen_qr_says_it_is_no_controller()
         {
-            Assert.StartsWith("SCREEN SHARE", HostFlow.QrTitle(QrLink.Watch));
+            Assert.Equal("SCREEN ONLY, NOT A CONTROLLER", HostFlow.QrTitle(QrLink.Watch));
             Assert.StartsWith("CONTROLLER", HostFlow.QrTitle(QrLink.Player));
             Assert.StartsWith("CONTROLLER", HostFlow.QrTitle(QrLink.Home));
         }
@@ -162,11 +162,11 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.True(HostFlow.InviteCopied(invite, invite));
             Assert.NotEqual(invite, afterNewLink);
             Assert.False(HostFlow.InviteCopied(invite, afterNewLink));         // New Link: the new invite has not been copied
-            Assert.Equal("Send each player the watch link", HostFlow.AwayGuide(true, false, false, false, true)[2].Title);
+            Assert.Equal("Send your friends the link", HostFlow.AwayGuide(true, false, false, false, true)[2].Title);
             var steps = HostFlow.AwayGuide(true, false, false, false, true);
             Assert.Equal("Invite copied", steps[2].DoneTitle);
             Assert.Equal(HostFlow.LetInTitle, steps[3].Title);
-            Assert.Equal("Press Let Them In at the top of this panel", HostFlow.LetInTitle);
+            Assert.Equal("Press Let Them In above", HostFlow.LetInTitle);
             Assert.Equal("Player let in", steps[3].DoneTitle);
         }
 
@@ -217,7 +217,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         public void New_link_says_what_stops_and_what_the_host_does_next()
         {
             Assert.Equal("New Link", HostFlow.NewLink);
-            Assert.StartsWith("Use it if the link got out.", HostFlow.NewLinkAbout);
+            Assert.StartsWith("If the link got out.", HostFlow.NewLinkAbout);
             Assert.Contains("Old links and QR codes stop working at once", HostFlow.NewLinkAbout);
             Assert.Contains("every phone drops out", HostFlow.NewLinkAbout);
             Assert.Contains("back in their seats without asking again", HostFlow.NewLinkAbout);   // the page keeps its device token at the same address (start.js, adoptKey)

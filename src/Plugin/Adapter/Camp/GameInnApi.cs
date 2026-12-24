@@ -10,6 +10,7 @@ using Assets.Code.Inn.Presentation;
 using Assets.Code.Item;
 using Assets.Code.Library;
 using Assets.Code.Player;
+using Assets.Code.Roster;
 using Assets.Code.Run;
 using Assets.Code.Skill;
 using Assets.Code.Source;
@@ -122,6 +123,7 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
                 string repairs = Guard("repairs", () => { ReadRepairs(s, inn); return null; });
                 Guard("rest items", () => { ReadRest(s); return null; });
                 Guard("coach", () => { ReadCoach(s); return null; });
+                Guard("recruits", () => { ReadRecruits(s); return null; });
                 string mastery = Guard("mastery", () => { ReadMastery(s, inn); return null; });
                 return shop != null && repairs != null && mastery != null ? shop : null; // one broken part must not hide the others
             });
@@ -388,6 +390,90 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Camp
                 if (!used) strip.ClearStagingItemAndEndDragging();
                 Say("inn item " + key + " on " + heroes.Count + ": " + (used ? "used" : "refused"));
                 return used ? null : "the game did not accept it";
+            });
+            return error != null ? InnBuy.Failed : wait ? InnBuy.Wait : InnBuy.Done;
+        }
+
+        private static readonly FieldInfo s_recruit = typeof(Assets.Code.UI.InnReplacementActorBhv).GetField("m_ReplacementActorGuid", Private);
+        private static readonly FieldInfo s_place = typeof(RestItemSlotBhv).GetField("m_InnPosition", Private);
+        private float _recruitAt; // when the mod may open the game's choice again
+
+        /// <summary>
+        /// The game's own list for an empty place: during an expedition the heroes in reserve, so never one who is locked,
+        /// in the party or dead. The last two are checked again here.
+        /// </summary>
+        private static void ReadRecruits(InnSnapshot s)
+        {
+            RosterManager roster = Singleton<GameTypeMgr>.Instance.RosterManager;
+            s.Places = Math.Max(0, RosterManager.FULL_PARTY_SIZE - roster.GetActorGuids(RosterStatusType.PARTY).Count);
+            if (s.Places == 0) return;
+            foreach (uint id in roster.GetReplacementActorGuids())
+            {
+                ActorInstance a = SingletonMonoBehaviour<Library<uint, ActorInstance>>.Instance.GetLibraryElement(id);
+                IReadOnlyRosterEntry entry = roster.GetReadOnlyRosterEntryByActorGuid(id);
+                if (a == null || entry == null || ReferenceEquals(entry.GetRosterStatus(), RosterStatusType.DEAD) || roster.GetIsActorInParty(id)) continue;
+                s.Recruits.Add(new InnRecruit { Id = id, DataId = a.ActorDataId, Name = a.ActorName, ClassName = ActorDescription.GetClassName(a) });
+            }
+        }
+
+        public bool TryReadRecruit(uint hero, out HeroSheet sheet, out List<PickPath> paths)
+        {
+            HeroSheet h = null;
+            var list = new List<PickPath>();
+            Guard("read recruit", () =>
+            {
+                ActorInstance a = SingletonMonoBehaviour<Library<uint, ActorInstance>>.Instance.GetLibraryElement(hero);
+                if (a != null) h = GameCampApi.ReadHero(a, list);
+                return null;
+            });
+            sheet = h;
+            paths = list;
+            return h != null;
+        }
+
+        /// <summary>
+        /// Goes the way of a player at the PC: opens the game's own choice for the first empty place, then clicks the
+        /// hero there. The game itself puts them in the party, spawns them at the Inn and closes the choice.
+        /// </summary>
+        public InnBuy Recruit(uint hero, out string error)
+        {
+            bool wait = false;
+            error = Guard("recruit", () =>
+            {
+                if (!Open()) return "The party is not at an Inn";
+                RosterManager roster = Singleton<GameTypeMgr>.Instance.RosterManager;
+                if (roster.GetIsActorInParty(hero)) return null;
+                if (roster.GetActorGuids(RosterStatusType.PARTY).Count >= RosterManager.FULL_PARTY_SIZE) return "the party is full";
+                bool free = false;
+                foreach (uint id in roster.GetReplacementActorGuids()) free |= id == hero;
+                if (!free) return "that hero is not free any more";
+                var ui = SingletonMonoBehaviour<Assets.Code.UI.Managers.CommonUiBhv>.Instance;
+                wait = true;
+                if (ui.IsInnHeroReplacementScreenActive())
+                {
+                    foreach (var face in UnityEngine.Object.FindObjectsOfType<Assets.Code.UI.InnReplacementActorBhv>())
+                    {
+                        if ((uint)s_recruit.GetValue(face) != hero) continue;
+                        using (NativeInputGuard.Trusted()) face.OnPointerClick(new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current));
+                        wait = !roster.GetIsActorInParty(hero);
+                        Say("new hero " + hero + ": " + (wait ? "clicked, not in the party yet" : "in the party"));
+                        break;
+                    }
+                    return null;
+                }
+                bool clear;
+                string busy = ClearScreen(out clear);
+                if (busy != null) return busy;
+                var strip = UnityEngine.Object.FindObjectOfType<RestWidgetBhv>();
+                if (!clear || UnityEngine.Time.unscaledTime < _recruitAt || strip != null && strip.TryGetStagingItem() != null) return null;
+                RestItemSlotBhv place = null;
+                foreach (RestItemSlotBhv r in UnityEngine.Object.FindObjectsOfType<RestItemSlotBhv>())
+                    if (!(r.IsActive && roster.GetIsActorInParty(r.GetTargetActorGuid())) && (place == null || (int)s_place.GetValue(r) < (int)s_place.GetValue(place))) place = r;
+                if (place == null) return null;
+                _recruitAt = UnityEngine.Time.unscaledTime + 3f;
+                Say("opening the game's choice of a new hero for place " + s_place.GetValue(place));
+                ui.StartCoroutine(ui.ToggleInnReplacementScreen(place.IsActive ? place.GetTargetActorGuid() : 0u, (int)s_place.GetValue(place)));
+                return null;
             });
             return error != null ? InnBuy.Failed : wait ? InnBuy.Wait : InnBuy.Done;
         }

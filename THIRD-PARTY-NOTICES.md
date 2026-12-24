@@ -39,8 +39,13 @@ X25519 in `Curve25519.cs` and `sealed.js` is ported from TweetNaCl / TweetNaCl.j
 
 ## In the download package only
 
-- **BepInEx 5** (MIT), unchanged, with its own parts: Unity Doorstop (LGPL-2.1), HarmonyX (MIT), MonoMod (MIT), Mono.Cecil (MIT).
-  Source: https://github.com/BepInEx/BepInEx
+- **BepInEx 5.4.23.6** (MIT), unchanged. Source: https://github.com/BepInEx/BepInEx. Its own parts, also unchanged:
+  - Unity Doorstop 4.6.0 (LGPL-2.1), the file `winhttp.dll`. Source: https://github.com/NeighTools/UnityDoorstop/tree/v4.6.0
+  - HarmonyX 2.9.0 (MIT), which builds on Harmony (MIT). Source: https://github.com/BepInEx/HarmonyX
+  - MonoMod 22.01.29.01 (MIT). Source: https://github.com/MonoMod/MonoMod
+  - Mono.Cecil 0.10.4 (MIT). Source: https://github.com/jbevain/cecil
+
+The licence texts are in the `licences` folder of the download (`tools/package/licences` in the source).
 
 Not in the package any more: **cloudflared** (Apache-2.0, https://github.com/cloudflare/cloudflared) was bundled
 until 2026-12-08, when the relay replaced it. Since 1.0.2 the mod has no Cloudflare tunnel way at all and never

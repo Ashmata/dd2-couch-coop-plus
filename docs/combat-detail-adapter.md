@@ -1,5 +1,7 @@
 # Combat detail adapter: inspector, skill preview, fight feed and totals (game side)
 
+> Since 1.0.4 the experiment components (`*Probe.cs`, their hotkeys and `CombatFeed.cs`) are gone from the mod. Their calls went straight to the `Game…Api` classes; what had to keep running (guards, travel events, coach hold, start-up check in the log) is in `src/Plugin/Adapter/GameHooks.cs`. Where this page names a probe, read the API class.
+
 Code: `src/Plugin/Adapter/CombatDetail/` (`GameCombatDetailApi.cs`, `CombatFeed.cs`, `CombatDetailModels.cs`, `CombatDetailProbe.cs`, `DetailInput.cs`). Game types stay in `GameCombatDetailApi.cs` and `CombatFeed.cs`; `CombatDetailModels.cs` has no game or Unity types.
 
 **State on 2026-12-06:** written and compiled against the real game files (build 24911282), 0 errors, 0 warnings. Every game call is a direct, compile-checked call, so names and types are confirmed. **Nothing here has run inside the game yet.** Tester steps: `docs/experiments/s17-combat-detail.md`.

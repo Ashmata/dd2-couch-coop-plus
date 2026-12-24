@@ -37,6 +37,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             y = Group(t, 0f, y + 24f, "About");
             y = Say(0f, y, Wide, HostFlow.VersionLine(m.Version) + ", an Ashmatonian Mod by Ashmatonia Studios.", t.PanelText) + 8f;
             y = UpdateSwitch(t, m, a, y + 6f);
+            // Ashmata, 2026-12-22: a quiet, always-findable way to say thanks. Thanks first; the words never hint at future work.
+            y = Say(0f, y + 10f, Wide, "DD2 Couch Co-op+ is free. If you enjoy it and would like to say thanks, a tip is welcome and never needed.", t.PanelSmall) + 4f;
+            if (B.Link(t, new Rect(0f, y, Wide, 26f), "Say thanks: the studio's Ko-fi page") && a.OpenSupport != null) a.OpenSupport();
+            y += 34f;
             return Say(0f, y, Wide, HostPanelModel.Legal, t.PanelSmall);
         }
 

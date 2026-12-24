@@ -45,6 +45,7 @@ namespace UnityEngine
         public float xMax { get { return x + width; } }
         public float yMax { get { return y + height; } }
         public Vector2 center { get { return new Vector2(x + width / 2f, y + height / 2f); } }
+        public bool Overlaps(Rect o) { return o.xMax > x && o.x < xMax && o.yMax > y && o.y < yMax; }
         public bool Contains(Vector2 p) { return p.x >= x && p.x < xMax && p.y >= y && p.y < yMax; }
     }
     public struct Color
@@ -155,6 +156,13 @@ namespace UnityEngine
     public sealed class GUIStyle
     {
         public static readonly GUIStyle none = new GUIStyle();
+        public GUIStyle() { }
+        public GUIStyle(GUIStyle o)
+        {
+            normal = new GUIStyleState { background = o.normal.background, textColor = o.normal.textColor };
+            font = o.font; fontSize = o.fontSize; fontStyle = o.fontStyle; wordWrap = o.wordWrap; richText = o.richText;
+            alignment = o.alignment; clipping = o.clipping; margin = o.margin; padding = o.padding; border = o.border;
+        }
         public GUIStyleState normal = new GUIStyleState(), hover = new GUIStyleState(), active = new GUIStyleState(), focused = new GUIStyleState(),
             onNormal = new GUIStyleState(), onHover = new GUIStyleState(), onActive = new GUIStyleState(), onFocused = new GUIStyleState();
         public Font font; public int fontSize = 13; public FontStyle fontStyle; public bool wordWrap, richText, stretchWidth, stretchHeight;
@@ -233,7 +241,7 @@ namespace UnityEngine
             To.DrawText(f, new Point(x, y));
             To.Pop();
         }
-        public static bool Button(Rect r, GUIContent c, GUIStyle s) { return false; }
+        public static bool Button(Rect r, GUIContent c, GUIStyle s) { return Event.current.type == EventType.MouseDown && r.Contains(Event.current.mousePosition); }
         public static bool Button(Rect r, string text, GUIStyle s) { Label(r, text, s); return false; }
         public static string TextField(Rect r, string text, int max, GUIStyle s) { Box(r, null, s); Label(r, text, s); return text; }
         public static void SetNextControlName(string n) { }

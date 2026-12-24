@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
+    <Compile Include="ExperimentSession.cs" />
     <Compile Include="V3Checks.cs" />
     <Compile Include="ServeV3.cs" />
     <Compile Include="ServeJourney.cs" />
@@ -18,8 +19,8 @@
     <Compile Include="..\..\tests\Bridge\ScriptedCamp.cs" Link="Testing\ScriptedCamp.cs" />
     <Compile Include="..\..\tests\Bridge\ScriptedInn.cs" Link="Testing\ScriptedInn.cs" />
     <Compile Include="..\..\tests\Bridge\ScriptedLoot.cs" Link="Testing\ScriptedLoot.cs" />
-    <!-- The SAME source files the plugin compiles, minus the one Unity-facing file. -->
-    <Compile Include="..\..\src\Plugin\Web\*.cs" Exclude="..\..\src\Plugin\Web\WebHost.cs" Link="Web\%(Filename)%(Extension)" />
+    <!-- The SAME source files the plugin compiles. -->
+    <Compile Include="..\..\src\Plugin\Web\*.cs" Link="Web\%(Filename)%(Extension)" />
     <!-- Protocol version 3: the real hub, its game-free helpers and the sealed channel, as the bridge tests link them. -->
     <Compile Include="..\..\src\Plugin\Coop\Contracts.cs" Link="Coop\Contracts.cs" />
     <Compile Include="..\..\src\Plugin\Coop\JsonOut.cs" Link="Coop\JsonOut.cs" />

@@ -68,7 +68,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     if (!_framePlain) return; // themed drawing just failed: nothing more this frame
                     EnsureStyles();
                     if (_showPanel) DrawPanel(hub);
-                    else if (hub != null) DrawBanner(PlainBannerText(_frame.Hub), Screen.width / scale, _frame.RemoteOn, hub.InFight);
+                    else if (hub != null) DrawBanner(PlainBannerText(_frame.Hub), new Vector2(Screen.width, Screen.height) / scale, hub.InFight);
                 }
                 finally
                 {
@@ -142,10 +142,24 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             f.Flash = _message != null && now < _messageUntilMs ? _message : null;
             f.Remote = RemoteModelFor(hub);
             f.Update = _updater == null ? null : _updater.View();
-            _ping.Take(hub == null ? null : hub.SignalLine);
+            _bubbles.Take(hub == null ? null : hub.Speeches());
+            _ping.Take(CornerPing(hub));
             _framePlain = PanelSettings.PlainPanel;
             _frameSkip = false;
             _frameReady = true;
+        }
+
+        private readonly PingBubbles _bubbles = new PingBubbles();
+
+        /// <summary>The newest ping as a line in the corner: only in a fight, and only when no speech bubble can show it (no living hero, or the plain panel).</summary>
+        private static string CornerPing(CoopHub hub)
+        {
+            string line = hub == null || !hub.InFight ? null : hub.SignalLine;
+            if (line == null || PanelSettings.PlainPanel) return line;
+            Rect at;
+            foreach (Speech s in hub.Speeches())
+                if (line.StartsWith(hub.Session.NameOf(s.Seat), StringComparison.Ordinal) && s.Hero != 0 && Adapter.GameMarks.TryHero(s.Hero, out at)) return null;
+            return line;
         }
 
         /// <summary>
@@ -169,11 +183,13 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     _nextFontAsked = false;
                     _panel.NextFont();
                 }
+                float corner = PanelTokens.CornerBottom(screenWidth * Screen.height / Mathf.Max(1, Screen.width), hub != null && hub.InFight); // the bottom right corner fills upwards from here
                 if (_showPanel) _panel.Draw(_frame, PanelActions());
                 else if (hub != null)
                 {
-                    _panel.DrawBanner(_frame.Hub, screenWidth, _frame.RemoteOn, hub.InFight);
-                    _ping.Draw(_panel.Theme, screenWidth, PingLine.ThemedTop(_frame.Hub, _frame.RemoteOn), hub.InFight);
+                    corner = _panel.DrawBanner(_frame.Hub, new Vector2(screenWidth, screenWidth * Screen.height / Mathf.Max(1, Screen.width)), hub.InFight);
+                    _ping.Draw(_panel.Theme, screenWidth, corner);
+                    corner -= PingLine.Height;
                 }
                 var picks = hub == null ? null : hub.RegionPicks();
                 if (picks != null && picks.Count > 0)
@@ -188,7 +204,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     }
                     _panel.DrawPicks(picks, tops, seat => hub.Session.NameOf(seat));
                 }
-                if (hub != null && Event.current != null && Event.current.type == EventType.Repaint) DrawRooms(hub, screenWidth);
+                if (hub != null && Event.current != null && Event.current.type == EventType.Repaint) DrawRooms(hub, screenWidth, corner);
                 if (hub != null && Event.current != null && Event.current.type == EventType.Repaint)
                 {
                     // Player highlights never cover the game's tooltips. IMGUI always draws over the game's canvases, so
@@ -206,6 +222,15 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                         var at = new Rect(spot.x * k, spot.y * k, spot.width * k, spot.height * k);
                         if (Touches(tips, PanelHighlight.Bounds(at, mark.Value.Count), k)) continue;
                         _panel.DrawPointers(at, mark.Value);
+                    }
+                    if (!_showPanel)
+                    {
+                        float k = screenWidth / Mathf.Max(1, Screen.width);
+                        _bubbles.Draw(_panel.Theme, new Vector2(screenWidth, Screen.height * k), id =>
+                        {
+                            Rect spot;
+                            return Adapter.GameMarks.TryHero(id, out spot) ? new Rect(spot.x * k, spot.y * k, spot.width * k, spot.height * k) : (Rect?)null;
+                        }, r => Touches(Adapter.GameMarks.Tooltips(), r, k));
                     }
                     if (!_showPanel && CtrlHeld()) _panel.DrawLegend(new Vector2(screenWidth, screenWidth * Screen.height / Mathf.Max(1, Screen.width)), 150f);
                 }
@@ -281,7 +306,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private readonly Dictionary<string, Texture2D> _roomIcons = new Dictionary<string, Texture2D>();
 
         /// <summary>The "split screen": a guest's shop as a card. When the same thing is open on the PC, the coloured ring on it says it all and the card goes.</summary>
-        private void DrawRooms(CoopHub hub, float screenWidth)
+        private void DrawRooms(CoopHub hub, float screenWidth, float corner)
         {
             int cards = 0, lines = 0;
             string count = hub.Camp == null ? null : hub.Camp.AltarWaiting;
@@ -302,7 +327,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 if (at != null && !(hub.Inn != null && hub.Inn.Describe(at, out name, out detail, out icon)) && hub.Camp != null) hub.Camp.Describe(at, out name, out detail, out icon);
                 Texture2D tex = RoomIcon(icon);
                 bool small = name == null || room.Value == "Altar of Hope"; // the Altar fills the whole screen: no card over it
-                _panel.DrawRoom(small ? lines++ : cards++, small, room.Key, hub.Session.NameOf(room.Key) + ": " + room.Value, name, detail, tex, new Vector2(screenWidth, screenWidth * Screen.height / Mathf.Max(1, Screen.width)));
+                _panel.DrawRoom(small ? lines++ : cards++, small, room.Key, hub.Session.NameOf(room.Key) + ": " + room.Value, name, detail, tex, new Vector2(screenWidth, screenWidth * Screen.height / Mathf.Max(1, Screen.width)), corner);
             }
         }
 
@@ -370,6 +395,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             {
                 Update = c => _uiActions.Add(() => RunUpdateChoice(c)),
                 SetCheckUpdates = on => UpdateAction(u => u.SetCheckOn(on)),
+                OpenSupport = () => _uiActions.Add(() => { try { Application.OpenURL("https://ko-fi.com/ashmatonia"); } catch (Exception e) { Debug.Log("support link did not open: " + e.Message); } }),
                 Copy = text => _uiActions.Add(() => CopyToClipboard(text)),
                 NextAddress = () => _uiActions.Add(NextAddress),
                 Accept = id => _uiActions.Add(() =>
@@ -422,9 +448,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     if (hub != null && hub.Camp != null) hub.Camp.GuestsMaySpend = on;
                     if (_cfgSpend != null) _cfgSpend.Value = on;
                 }),
-                SetGuard = on => _uiActions.Add(() => { var hub = _hub; if (hub != null) hub.GuardEnabled = on; }),
+                SetGuard = on => _uiActions.Add(() => { var hub = _hub; if (hub != null) hub.GuardEnabled = on; if (_cfgWait != null) _cfgWait.Value = on; }),
                 SetManageGuard = on => _uiActions.Add(() => SetManageGuard(on)),
-                SetShield = on => _uiActions.Add(() => NativeInputGuard.ShieldEnabled = on),
+                SetShield = on => _uiActions.Add(() => { NativeInputGuard.ShieldEnabled = on; if (_cfgShield != null) _cfgShield.Value = on; }),
                 ShowQr = which => _uiActions.Add(() => _qrPick = which),
                 RemoteStart = () => _uiActions.Add(() => { RememberAuto(true); StartRemote(); }),
                 RemoteStop = () => _uiActions.Add(() => { RememberAuto(false); StopRemote(); }),
@@ -565,6 +591,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private void SetManageGuard(bool on)
         {
             NativeInputGuard.ManagementGuardEnabled = on;
+            if (_cfgOwn != null) _cfgOwn.Value = on;
             Log("\"Only change my own heroes\" switched " + (on ? "on" : "off"));
         }
 

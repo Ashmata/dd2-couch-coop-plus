@@ -109,6 +109,7 @@
     if (!ui.sheet) return;
     ui.sheet = null;
     drawSheet(shown);
+    if (followTab) render();   // the tab change that waited for this sheet
     const n = ui.sheetFrom && [...document.querySelectorAll('[data-k]')].find(x => x.getAttribute('data-k') === ui.sheetFrom);
     if (n && !n.disabled) n.focus();
   }
@@ -150,7 +151,9 @@
       btn({ class: 'hpick' + (x.id === u.id ? ' on' : ''), 'data-hero': x.id, 'data-k': 'h' + x.id, 'aria-pressed': x.id === u.id ? 'true' : 'false',
           click: () => { ui.heroSel = x.id; ui.swap = null; render(); } },
         icon('p' + x.id, x.icon, 'un', initial(x.name)), h('span', { class: 'nm' }, x.name),
-        mine(x) ? h('span', { class: 'tag you' }, 'yours') : null))));
+        mine(x) ? h('span', { class: 'tag you' }, 'yours') : null)),
+      Array.from({ length: emptyCount() }, (_, i) => btn({ class: 'hpick hole', 'data-empty': i, 'data-k': 'hole' + i, 'aria-label': 'Empty place: see who can join', click: toFresh }, h('span', { class: 'ic un', 'aria-hidden': 'true' }, '+'), h('span', { class: 'nm' }, 'Empty')))));
+    out.push(emptyPlace());
     const pips = h('span', { class: 'pips', 'aria-hidden': 'true' });
     for (let i = 0; i < 10; i++) pips.appendChild(h('i', { class: i < u.stress ? 'on' : null }));
     out.push(h('div', { class: 'card', id: 'herohead' },
@@ -261,7 +264,9 @@
   // What a sheet shows, from the latest view. Returns null when the thing it was about is gone (the sheet then closes).
   function sheetBody(s) {
     if (s.t === 'gloss') return glossSheet(s);
-    if (s.t === 'legend') return legendSheet();
+    if (s.t === 'legend') return legendSheet(s);
+    if (s.t === 'thanks') return thanksSheet();
+    if (s.t === 'crew') return crewSheet(s);
     const busy = mbusy(), mg = view.manage, closed = mg && !mg.open;
     const whyLine = () => closed ? h('p', { class: 'why' }, (mg.why || 'Not right now') + ': changes have to wait.')
       : itemsHeld() ? h('p', { class: 'why' }, itemsWhy()) : null;
@@ -361,7 +366,9 @@
         h('div', { class: 'shead' }, c.icon, h('h1', { id: 'sheetTitle' }, c.title), btn({ id: 'sheetClose', 'data-k': 'sheetClose', click: closeSheet }, 'Close')),
         ui.mpend ? h('p', { class: 'state', id: 'sheetState', role: 'status' }, 'Sending…') : null,
         mBanner('sbanner'), c.body);
+      const was = ui.sheetNew ? null : el.sheet.querySelector('.panel'), top = was ? was.scrollTop : 0;   // a redraw keeps the reader's place
       el.sheet.replaceChildren(h('div', { class: 'veil', click: closeSheet }), panel);
+      if (top) panel.scrollTop = top;
       ui.sheetNew = false;
     }
     el.sheet.hidden = !on;

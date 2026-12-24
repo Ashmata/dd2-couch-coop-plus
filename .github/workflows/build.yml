@@ -75,18 +75,22 @@ jobs:
         run: |
           dotnet build src/Plugin/Dd2CouchCoopPlus.Plugin.csproj -c Release -nologo -t:Rebuild -p:DebugType=none -p:DebugSymbols=false "-p:GameDir=$env:GITHUB_WORKSPACE\refs"
           if ($LASTEXITCODE) { throw "build failed" }
+          foreach ($dll in Get-ChildItem src/Plugin/bin/Release/Dd2CouchCoopPlus.*.dll) {
+            if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($dll.FullName)) -cmatch 'Test[R]obot') { throw "developer tools are in $($dll.Name)" }
+            if ($dll.VersionInfo.ProductVersion -ne $env:VER) { throw "$($dll.Name) says version $($dll.VersionInfo.ProductVersion), the mod says $env:VER" }
+          }
       - name: Package (zip and Setup)
         shell: pwsh
         run: |
           $out = "dist/$env:NAME"; $game = "$out/COPY CONTENTS INTO GAME FOLDER"; $mod = "$game/BepInEx/plugins/Dd2CouchCoopPlus"
           New-Item -ItemType Directory -Force $mod, "$out/licences" | Out-Null
           Expand-Archive dl/bep.zip -DestinationPath $game
-          Move-Item "$game/changelog.txt" "$out/licences/BepInEx-changelog.txt"
+          Move-Item "$game/changelog.txt" "$out/BepInEx-changelog.txt"
           Copy-Item src/Plugin/bin/Release/Dd2CouchCoopPlus.Plugin.dll, src/Plugin/bin/Release/Dd2CouchCoopPlus.Core.dll $mod
-          Copy-Item dl/BepInEx-LICENSE.txt "$out/licences/"
+          Copy-Item dl/BepInEx-LICENSE.txt, tools/package/licences/*.txt "$out/licences/"
           Copy-Item LICENSE "$out/licences/Dd2CouchCoopPlus-LICENSE.txt"
           Copy-Item THIRD-PARTY-NOTICES.md "$out/licences/Dd2CouchCoopPlus-third-party-notices.txt"
-          $readme = [IO.File]::ReadAllText("tools/package/README.txt") -replace "`r?`n", "`r`n"
+          $readme = [IO.File]::ReadAllText("tools/package/README.txt") -replace "`r?`n", "`r`n" -replace "@VERSION@", $env:VER
           [IO.File]::WriteAllText("$PWD/$out/README.txt", $readme, (New-Object Text.UTF8Encoding $false))
           Push-Location dist
           python -c "import shutil, sys; shutil.make_archive(sys.argv[1], 'zip', '.', sys.argv[1])" $env:NAME

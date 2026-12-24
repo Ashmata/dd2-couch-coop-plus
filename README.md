@@ -7,7 +7,7 @@
 Couch co-op for **Darkest Dungeon II**, Local or Online. One person runs the game. Everyone else uses a phone, tablet or browser to control their own heroes and vote on where to go.
 
 - **Your heroes, your turn.** Everyone picks their own heroes and plays them from their own screen.
-- **Decide together.** Forks, encounters and regions go to a vote. If you disagree, dice decide. A vote waits for every player; if someone is away, the host can press Play for Them or remove that player in the F8 panel. Quit and menu questions are the host's alone.
+- **Decide together.** Forks, encounters and regions go to a vote. The most votes win, and dice settle a tie. A vote waits for every player; if someone is away, the host can press Play for Them or remove that player in the F8 panel. Quit and menu questions are the host's alone.
 - **Shop together.** One purse, one shopping cart. Everyone adds to it, then you vote to check out.
 - **Nothing to install for guests.** They scan a code, and the host lets them in.
 - **Local or Online.** Far-away friends join with a private link and watch through the built-in screen share, which sends only the game window and its sound, straight from your PC to theirs.
@@ -16,7 +16,7 @@ Couch co-op for **Darkest Dungeon II**, Local or Online. One person runs the gam
 **Host:** Windows. **Guests:** any phone or computer with a browser. **Players:** up to 4 (the host plus 3 guests; 1–2 guests tested so far).
 Hosting from Linux or Steam Deck is not supported yet.
 
-> **Version 1.0.3.** Back up your saves first. Only one or two guests have been tested so far, and Kingdoms mode is untested.
+> **Version 1.0.4.** Back up your saves first. Only one or two guests have been tested so far, and Kingdoms mode is untested.
 
 ## Install and host: step by step
 
@@ -24,10 +24,10 @@ Only the host installs anything: a Windows PC with Darkest Dungeon II (made and 
 
 ### 1. Download
 
-Get version 1.0.3 from [GitHub Releases](https://github.com/Ashmata/dd2-couch-coop-plus/releases/latest). There are two files:
+Get version 1.0.4 from [GitHub Releases](https://github.com/Ashmata/dd2-couch-coop-plus/releases/latest). There are two files:
 
-- `DD2-Couch-Co-op-Plus-1.0.3-Setup.exe`: the Setup program (recommended).
-- `DD2-Couch-Co-op-Plus-1.0.3.zip`: the same mod to copy by hand. Its `README.txt` explains how.
+- `DD2-Couch-Co-op-Plus-1.0.4-Setup.exe`: the Setup program (recommended).
+- `DD2-Couch-Co-op-Plus-1.0.4.zip`: the same mod to copy by hand. Its `README.txt` explains how.
 
 ### 2. Run Setup
 
@@ -54,35 +54,35 @@ Other mods are left alone. If the game has no mod loader yet, Setup adds BepInEx
 
 ### 3. Start the game and press F8
 
-When the main menu first appears after the game starts, the mod's panel opens on the left by itself. **F8** opens and closes it at any time. It asks **Choose the Co-op Mode**:
+When the main menu first appears after the game starts, the mod's panel opens on the left by itself. **F8** opens and closes it at any time. It starts with your own QR code, under **HOST ONLY** (you need a phone or tablet to host; see step 4), then asks **How Would You Like to Connect?**
 
 <p>
-<a href="img/panel-question.webp"><img src="img/panel-question.webp" width="270" alt="The F8 panel: Choose the Co-op Mode, with Local (Couch Co-op) and Online (Online Co-op)"></a>
-<a href="img/panel-local-scan.webp"><img src="img/panel-local-scan.webp" width="270" alt="The Local guide, step 1: scan the controller QR code (blurred here), then let them in"></a>
-<a href="img/panel-online-share-controls.webp"><img src="img/panel-online-share-controls.webp" width="270" alt="The Online guide, step 2 while sharing: Restart, Stop, the quality, and one line per watcher"></a>
+<a href="img/panel-question.webp"><img src="img/panel-question.webp" width="270" alt="The F8 panel: How Would You Like to Connect?, with LAN (Couch Co-op) and WAN (Online Co-op)"></a>
+<a href="img/panel-local-scan.webp"><img src="img/panel-local-scan.webp" width="270" alt="The LAN guide, step 1: scan the controller QR code (blurred here), then let them in"></a>
+<a href="img/panel-online-share-controls.webp"><img src="img/panel-online-share-controls.webp" width="270" alt="The WAN guide, step 2 while sharing: Restart, Stop, the quality, and one line per watcher"></a>
 </p>
 
 <sub>F8 panel pictures from the panel preview tool: stand-in font (the game draws it in its own fonts), made-up players and links, QR codes blurred.</sub>
 
-**Local (Couch Co-op): everyone watches the Shared Screen.**
+**LAN (Couch Co-op): everyone watches the Shared Screen.**
 
-1. **Scan this QR code with your phone's camera.** Each player scans the CONTROLLER QR. With remote play on, it is the remote play link (any network, no extra permission on the phone). With remote play off, it is the same-Wi-Fi link: the phone must be on this PC's Wi-Fi, and Chrome asks it to find devices on the local network. Tap **Allow**.
-2. **Press Let Them In at the top of this panel.** Their request appears under *Needs You Now*.
+1. **Friends scan the QR code with their phones.** With remote play on, it is the remote play link (any network, no extra permission on the phone). With remote play off, it is the same-Wi-Fi link: the phone must be on this PC's Wi-Fi, and Chrome asks it to find devices on the local network. Tap **Allow**.
+2. **Press Let Them In** at the top of the panel. Their request appears under *Needs You Now*.
 
-**Online (Online Co-op): players in another place.**
+**WAN (Online Co-op): players in another place.**
 
-1. **Turn on remote play (internet play).** Press **Turn On Remote Play**. It goes through our relay; nothing on your router changes. It stays on until you press Stop, and starts again with the game next time.
-2. **Start screen share of the game window.** Press **Share My Screen** (or *Skip screen share* if your friends watch on Discord or a call). See *Screen share* below.
-3. **Send each player the watch link.** The SCREEN SHARE QR is shown; **Copy Invite (Watch Link)** puts a ready-to-paste message on your clipboard. Treat the link like a password. *More Options* has *Copy Player Link Only*, *Code to Type* (a short code friends type at `play.ashmatonia.dev`), *New Link* (use it if the link got out: old links and QR codes stop working at once, and players already in keep their seats) and *Stop Remote Play*.
-4. **Press Let Them In at the top of this panel.**
+1. **Turn on remote play.** Press **Turn On Remote Play**. It goes through our relay; nothing on your router changes. It stays on until you press Stop, and starts again with the game next time.
+2. **Share your screen.** Press **Share My Screen** (or *Skip* if your friends watch on Discord or a call). See *Screen share* below.
+3. **Send your friends the link.** **Copy Invite Link** puts a ready-to-paste message on your clipboard. (Someone watching on a tablet can scan it: *Show a QR*. That one glows red, because it is the screen and not a controller.) Treat the link like a password. *More Options* has *Copy Player Link Only*, *Code to Type* (a short code friends type at `play.ashmatonia.dev`), *New Link* (use it if the link got out: old links and QR codes stop working at once, and players already in keep their seats) and *Stop Remote Play*.
+4. **Press Let Them In** at the top of the panel.
 
-**Players & Settings** lists who is here, **Play for Them** (control a player's heroes while they step away), **Remove** (take a player out; their heroes go to you), which player owns each hero, and all settings.
+**Players & Settings** lists who is here, **Play for Them** (control a player's heroes while they step away), **Remove** (take a player out; their heroes go to you), which player owns each hero, and all settings. On the phone, **Party** at the bottom opens the same list for everyone: pass your hero on, or ask for someone else's.
 
 ### 4. Your own phone as the host controller
 
-<a href="img/panel-host-qr.webp"><img src="img/panel-host-qr.webp" width="270" align="right" alt="The host controller view: HOST CONTROLLER QR (blurred), works once for 5 minutes, then press Yes, That's Me"></a>
+<a href="img/panel-host-qr.webp"><img src="img/panel-host-qr.webp" width="270" align="right" alt="Connect Your Phone: the host's own QR code (blurred), works once for 5 minutes, then press Yes, That's Me"></a>
 
-The gold line **Use My Phone as the Host Controller** sits right under the panel's tabs on every tab until a phone is connected. It shows the HOST CONTROLLER QR, only for your own phone:
+The host needs a phone or tablet. The **HOST ONLY** QR code comes up by itself until one is connected; after *Later*, the gold **Connect Your Phone** line under the tabs brings it back. The QR code in the orange frame is only for you:
 
 - no name to type; it works once, for 5 minutes;
 - the phone says *Confirm on the PC*: press **Yes, That's Me** at the top of the panel;
@@ -113,7 +113,7 @@ Guests install nothing, need no account and do not need to own the game.
 <p>
 <a href="img/lan-tip.webp"><img src="img/lan-tip.webp" width="300" alt="The phone page on the same-Wi-Fi link: Your name, Play, and the line Chrome may ask to find devices on your local network: tap Allow"></a>
 <a href="img/fight.webp"><img src="img/fight.webp" width="300" alt="The phone controller in a fight: the turn order, both parties, the hero's skills and sheet"></a>
-<a href="img/vote-roads.webp"><img src="img/vote-roads.webp" width="300" alt="Which road? The picks differ, so the dice decide: Roll the dice"></a>
+<a href="img/vote-roads.webp"><img src="img/vote-roads.webp" width="300" alt="Which road? One vote each is a tie, so the dice decide: Roll the dice"></a>
 </p>
 
 <sub>The fight and road pictures are real screenshots from a play-test of the real game; the joining pictures show the real phone page against a test host.</sub>
@@ -121,7 +121,7 @@ Guests install nothing, need no account and do not need to own the game.
 - **In the same room:** scan the controller QR on the Shared Screen with the phone's camera, type your name, and wait for the host to let you in.
 - **Same Wi-Fi link?** Chrome asks to find devices on your local network: tap **Allow**. If it was refused, the phone says *Chrome blocked the local network*: tap the lock or settings icon next to the address and allow **Local network access**, or ask the host to turn on remote play and scan again.
 - **Far away:** open the watch link the host sent, on a computer or TV. Type your name; once the host lets you in, you see and hear the game. To play too, scan the controller QR on that page with your phone, and the host lets you in again.
-- **On the phone:** *tap = look* (it lights up on the Shared Screen, nothing is chosen), *hold = choose* (hold for half a second until the button fills).
+- **On the phone:** *tap = look* (it lights up on the Shared Screen, nothing is chosen), *hold = choose* (hold until the button fills, just under a second).
 - **Watching on a phone that plays:** the **Watch** button in the footer opens the game in a small box. Drag it to any corner. **Bigger** gives Full screen, Pop out (picture-in-picture, where the browser has it), Mute and volume.
 
 <p>
@@ -133,7 +133,7 @@ Guests install nothing, need no account and do not need to own the game.
 
 ## Updates
 
-When a newer version is out, the top of the F8 panel says **Update available** with **What's new**. Press **Update when I close the game**: the mod downloads Setup from this page's releases, checks it against the SHA-256 checksum GitHub publishes, and runs it silently into your game folder once the game has closed. **Dismiss** hides that version until a newer one comes out; on an update that failed, it hides it for this session only. Your version shows at the bottom right of the main menu and under **About** in F8. Next start, F8 says **Updated to** the new version once. Switch the check off under **Players & Settings**, **Check for updates**.
+When a newer version is out, the top of the F8 panel says **Update available** with **What's new**. Press **Update when I close the game**: the mod downloads Setup from this page's releases, checks it against the SHA-256 checksum GitHub publishes, and runs it silently into your game folder once the game has closed. **Dismiss** hides that version until a newer one comes out; on an update that failed, it hides it for this session only. Your version shows at the top right of the main menu and under **About** in F8. Next start, F8 says **Updated to** the new version once. Switch the check off under **Players & Settings**, **Check for updates**.
 
 ## Remove the mod
 
@@ -146,7 +146,7 @@ Installed by hand? Delete `BepInEx\plugins\Dd2CouchCoopPlus` from the game's fol
 | What happens | What to do |
 |---|---|
 | F8 does nothing | Check that `winhttp.dll` is beside `Darkest Dungeon II.exe`, and that `BepInEx\plugins\Dd2CouchCoopPlus` is there. |
-| The phone cannot open the link | Online links work from any network. A Local QR code with remote play off is the same-Wi-Fi link: the phone must be on this PC's Wi-Fi, and Chrome must be allowed to find devices on the local network (see *What guests do*). On this PC, Windows Firewall must allow Darkest Dungeon II (choose Allow if Windows asks). Or turn on remote play: the QR code then uses the remote play link. |
+| The phone cannot open the link | WAN links work from any network. A LAN QR code with remote play off is the same-Wi-Fi link: the phone must be on this PC's Wi-Fi, and Chrome must be allowed to find devices on the local network (see *What guests do*). On this PC, Windows Firewall must allow Darkest Dungeon II (choose Allow if Windows asks). Or turn on remote play: the QR code then uses the remote play link. |
 | Windows Firewall asks about the game | Choose Allow, for private networks, if you want to use the same-Wi-Fi link. Setup adds that rule for you if you leave its box ticked, so Windows may never ask. |
 | The panel says remote play is not working | Press **Fix** on that line, then try again. Some work, school and hotel networks block it. |
 | A red line under screen share | *Not the game window*: only the game can be shared; press **Restart**. *Could not pick the game window by itself*: press **Restart**; if it keeps happening, use Discord or a call for now. |
@@ -180,7 +180,7 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 - **What gets signed:** only the Setup program and the mod's own files, built by GitHub from the code in this repository ([the build workflow](.github/workflows/build.yml)). The mod loader (BepInEx) inside the package is another project's work and is included as its authors published it.
 - **Committers and reviewers:** [Ashmata](https://github.com/Ashmata), the repository's owner. Changes from anyone else come in as pull requests and are reviewed by the owner before they are merged.
 - **Approvers:** [Ashmata](https://github.com/Ashmata). Every release is approved by hand before it is signed.
-- **Privacy policy:** the mod sends nothing anywhere until you ask it to, with one exception that you can switch off: once when the game starts, it asks GitHub whether a newer version is out (see [Updates](#updates)). Remote play connects to our relay only after you turn it on; [Safety](#safety) and [What the relay can and cannot see](#what-the-relay-can-and-cannot-see) say exactly what that involves. BepInEx is covered by [its own project](https://github.com/BepInEx/BepInEx).
+- **Privacy policy:** the mod sends nothing anywhere until you ask it to, with one exception that you can switch off: once when the game starts, it asks GitHub whether a newer version is out (see [Updates](#updates)). Remote play connects to our relay only after you turn it on, and screen share asks a public address service (STUN: Cloudflare or Google) how each device looks from the internet, so the video can go straight between them; [Safety](#safety) and [What the relay can and cannot see](#what-the-relay-can-and-cannot-see) say exactly what that involves. BepInEx is covered by [its own project](https://github.com/BepInEx/BepInEx).
 - **Changes to your PC:** Setup says what it will do before it does it (the mod's files in the game folder, an optional copy of your save files, an optional Windows Firewall rule), and [Remove the mod](#remove-the-mod) takes it all out again.
 
 ## Support the mod
@@ -190,8 +190,8 @@ If you'd like to say thanks: [ko-fi.com/ashmatonia](https://ko-fi.com/ashmatonia
 
 ## Bugs
 
-Open an [issue](https://github.com/Ashmata/dd2-couch-coop-plus/issues). Please do not report problems with this mod to Red Hook Studios.
-Say which version you have (bottom right of the main menu, or **About** in F8). `BepInEx/LogOutput.log` helps a lot, but it can contain player names and internet addresses, so read through it before you post it.
+Open an [issue](https://github.com/Ashmata/dd2-couch-coop-plus/issues), or write to contactus@ashmatonia.com. Please do not report problems with this mod to Red Hook Studios.
+Say which version you have (top right of the main menu, or **About** in F8). `BepInEx/LogOutput.log` helps a lot, but it can contain player names and internet addresses, so read through it before you post it.
 
 ## Build it yourself
 

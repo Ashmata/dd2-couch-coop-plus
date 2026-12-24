@@ -108,6 +108,18 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.CombatDetail
         public List<string> Lines = new List<string>();
     }
 
+    /// <summary>A token or a damage over time that one move could put on someone.</summary>
+    public sealed class MoveEffect
+    {
+        /// <summary>The picture's name without its folder ("token_blind", "dot_bleed").</summary>
+        public string Icon;
+        public string Name, Description, SkillId, SkillName;
+        /// <summary>good, bad, dot or neutral, as in the marks under a character.</summary>
+        public string Tone;
+        /// <summary>Who gets it: "the target", "an ally", "themselves", "the party", "the enemies", or "".</summary>
+        public string On;
+    }
+
     /// <summary>What one skill would do to one target, as the native preview shows it.</summary>
     public sealed class SkillPreview
     {

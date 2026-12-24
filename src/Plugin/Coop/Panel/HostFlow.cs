@@ -8,7 +8,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
     /// <summary>How the friends join: the host's answer on the Connect tab, remembered.</summary>
     public enum JoinWay { Room, Away }
 
-    public enum StepKind { TurnOn, Scan, Invite, LetIn, Share, HostScan, HostConfirm }
+    public enum StepKind { TurnOn, Scan, Invite, LetIn, Share }
 
     /// <summary>
     /// The HOST CONTROLLER QR (docs/host-panel-flow.md): Off = no code; Live = scannable; Waiting = a phone used it and
@@ -48,16 +48,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
     /// </summary>
     public static class HostFlow
     {
-        public const string InviteLead = "Join my Darkest Dungeon II co-op game (DD2 Couch Co-op+). Open this watch link on a computer or TV to see my game. To play, scan the controller QR code on that page with your phone. Then I let you in from my side.";
+        // Few words on purpose (Ashmata, 2026-12-23: "super busy and more words than anyone is actually going to read"):
+        // one thing to do per step, at most one short line under it. The rest is under More Options and in the manual.
+        public const string InviteLead = "Join my Darkest Dungeon II co-op game! Open this link on a computer or TV to see it. To play, scan the controller QR code on that page with your phone or tablet, and I let you in.";
 
-        public const string ScanTitle = "Scan this QR code with your phone's camera", LetInTitle = "Press Let Them In at the top of this panel";
+        public const string ScanTitle = "Friends scan this with their phones", LetInTitle = "Press Let Them In above";
         /// <summary>More Options, both guides: a new link key (the hub's RotateKey).</summary>
-        public const string NewLink = "New Link", NewLinkAbout = "Use it if the link got out. Old links and QR codes stop working at once and every phone drops out. Send your players the new link: they are back in their seats without asking again.";
-        public const string WayQuestion = "Choose the Co-op Mode";
-        public const string LocalName = "Local (Couch Co-op)", OnlineName = "Online (Online Co-op)";
-        public const string LocalAbout = "Everyone watches the Shared Screen (this PC's game). Each player scans a QR code with their phone and uses it as a controller. Phones join over the same Wi-Fi (home network) as this PC, or through the relay while remote play is on.";
-        public const string OnlineAbout = "Players are in another place. Remote play connects your game to the relay (play.ashmatonia.dev). You send each player the watch link: they watch your game through screen share and join as a player from that page.";
-        public const string SwitchMode = "Switch Local / Online";
+        public const string NewLinkAsk = "Make a new link? Every phone drops out now and needs the new link to come back.";
+        public const string NewLink = "New Link", NewLinkAbout = "If the link got out. Old links and QR codes stop working at once and every phone drops out; with the new link your players are back in their seats without asking again.";
+        public const string WayQuestion = "How Would You Like to Connect?";
+        public const string LocalName = "LAN (Couch Co-op)", OnlineName = "WAN (Online Co-op)";
+        public const string LocalAbout = "They scan a QR code with their phones.";
+        public const string OnlineAbout = "You send them a link.";
+        public const string SwitchMode = "Switch LAN / WAN";
 
         /// <summary>The settings file (BepInEx's own name for it: the plugin's id plus .cfg), as the host finds it from the game's folder.</summary>
         public const string SettingsFile = "BepInEx\\config\\ashmatonia.dd2couchcoopplus.cfg";
@@ -70,8 +73,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
 
         public const string NoLinkYet = "Remote play is on, but there is no link yet.";
         /// <summary>Under Turn On Remote Play: it is remembered (settings file, "Start with the game").</summary>
-        public const string StaysOn = "It stays on until you press Stop, and starts again with the game next time.";
+        public const string StaysOn = "Stays on until you press Stop, and starts again with the game.";
         public const string ModName = "DD2 Couch Co-op+";
+        /// <summary>Under the version on the main menu: where to begin.</summary>
+        public const string MenuHint = "Press F8 to play together";
 
         /// <summary>"DD2 Couch Co-op+ 1.0.1": the one wording for the version, on the main menu and under About in F8.</summary>
         public static string VersionLine(string version)
@@ -102,16 +107,16 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         /// Beside every same-Wi-Fi code (2026-12-11: Chrome asked on every guest phone). The remote play link is https through
         /// the relay and needs no such permission, which is why it is the code shown whenever remote play is on.
         /// </summary>
-        public const string LocalNetworkTip = "Phones will ask to find devices on your local network: tap Allow.";
+        public const string LocalNetworkTip = "Use this PC's Wi-Fi. If the phone asks about your local network, tap Allow.";
 
         /// <summary>The label above every QR code, so the two kinds are never confused (Ashmata, 2026-12-10).</summary>
         public static string QrTitle(QrLink which)
         {
             switch (which)
             {
-                case QrLink.Watch: return "SCREEN SHARE QR (watch link)";
-                case QrLink.Host: return "HOST CONTROLLER QR (your phone)";
-                default: return "CONTROLLER QR (player link)";
+                case QrLink.Watch: return "SCREEN ONLY, NOT A CONTROLLER";
+                case QrLink.Host: return "HOST ONLY";
+                default: return "CONTROLLER";
             }
         }
 
@@ -120,18 +125,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         {
             switch (which)
             {
-                case QrLink.Watch: return "Opens your screen share on a computer or TV. It is not a controller; the controller QR is on that page.";
-                case QrLink.Host: return "Only for your own phone, never send it: it becomes your controller with your seat and heroes.";
-                default: return "Turns the phone into a game controller for that player.";
+                case QrLink.Watch: return "For watching on a tablet.";
+                case QrLink.Host: return "Only for you: never send it.";
+                default: return "For a phone or tablet.";
             }
         }
 
         // ------------------------------------------------------------ your own phone as the host controller
 
-        public const string HostQrButton = "Use My Phone as the Host Controller", HostQrTitle = "Your Phone as the Host Controller";
-        public const string HostOnPhoneLine = "Your phone is the host controller", HostReplace = "Replace";
+        public const string HostQrButton = "Connect Your Phone";
+        public const string HostLater = "Later";
+        public const string HostScan = "Scan this with your phone or tablet", HostConfirm = "Now press Yes, That's Me above";
+        public const string HostOnPhoneLine = "Your phone is connected", HostReplace = "Replace";
         public const string HiddenWhileSharing = "Hidden while you share your screen", ShowAnyway = "Show Anyway";
-        public const string HostScanTitle = "Scan the host controller QR with your phone", HostConfirmTitle = "Press Yes, That's Me at the top of this panel";
         public const string ClaimYes = "Yes, That's Me";
 
         /// <summary>
@@ -154,16 +160,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             return used && hostOnPhone ? HostQrState.Done : HostQrState.Dead;
         }
 
-        /// <summary>Scan, then the one confirm on the PC.</summary>
-        public static List<GuideStep> HostGuide(HostQrState state)
+        /// <summary>
+        /// F8 opens on the host's own code (Ashmata, 2026-12-23: the host needs a mobile device): until a phone has been
+        /// the host's once this session, the host pressed Later, or the way the friends join was chosen already.
+        /// </summary>
+        public static bool AskForPhone(PanelTab tab, bool wayChosen, bool phoneSeen, bool later)
         {
-            bool scanned = state == HostQrState.Waiting || state == HostQrState.Done;
-            var g = new List<GuideStep>
-            {
-                new GuideStep { Kind = StepKind.HostScan, Title = HostScanTitle, DoneTitle = "Host controller QR scanned", Done = scanned },
-                new GuideStep { Kind = StepKind.HostConfirm, Title = HostConfirmTitle, DoneTitle = "Your phone is the host controller", Done = state == HostQrState.Done },
-            };
-            return Mark(g);
+            return tab == PanelTab.Connect && !wayChosen && !phoneSeen && !later;
+        }
+
+        /// <summary>The phone page is finished: its code was used, or the first phone came in another way ("This is my own phone").</summary>
+        public static bool PhoneDone(HostQrState state, bool hostOnPhone, bool replacing)
+        {
+            return state == HostQrState.Done || hostOnPhone && !replacing;
         }
 
         /// <summary>
@@ -179,7 +188,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public static string HostLeft(long ms)
         {
             long s = (ms + 999) / 1000;
-            return "Works once, for " + s / 60 + ":" + (s % 60).ToString("00") + " more.";
+            return "Works once, for " + s / 60 + ":" + (s % 60).ToString("00");
         }
 
         /// <summary>The confirm in "Needs You Now".</summary>
@@ -202,7 +211,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public static List<GuideStep> RoomGuide(RoomPlan plan, bool waiting)
         {
             var g = new List<GuideStep>();
-            if (plan.Problem != null) g.Add(new GuideStep { Kind = StepKind.TurnOn, Title = "Turn on remote play (internet play)", DoneTitle = "Remote play is on" });
+            if (plan.Problem != null) g.Add(new GuideStep { Kind = StepKind.TurnOn, Title = "Turn on remote play", DoneTitle = "Remote play is on" });
             g.Add(new GuideStep { Kind = StepKind.Scan, Title = ScanTitle, DoneTitle = "QR code scanned", Done = waiting });
             g.Add(new GuideStep { Kind = StepKind.LetIn, Title = LetInTitle, DoneTitle = "Player let in" });
             return Mark(g);
@@ -216,9 +225,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         {
             var g = new List<GuideStep>
             {
-                new GuideStep { Kind = StepKind.TurnOn, Title = "Turn on remote play (internet play)", DoneTitle = "Remote play is on", Done = on },
-                new GuideStep { Kind = StepKind.Share, Title = "Start screen share of the game window", DoneTitle = sharing ? "Screen share is on" : "Screen share skipped", Done = sharing || shareSkipped },
-                new GuideStep { Kind = StepKind.Invite, Title = "Send each player the watch link", DoneTitle = "Invite copied", Done = on && (inviteSent || waiting || joined), KeepOpen = on },
+                new GuideStep { Kind = StepKind.TurnOn, Title = "Turn on remote play", DoneTitle = "Remote play is on", Done = on },
+                new GuideStep { Kind = StepKind.Share, Title = "Share your screen", DoneTitle = sharing ? "Screen share is on" : "Screen share skipped", Done = sharing || shareSkipped },
+                new GuideStep { Kind = StepKind.Invite, Title = "Send your friends the link", DoneTitle = "Invite copied", Done = on && (inviteSent || waiting || joined), KeepOpen = on },
                 new GuideStep { Kind = StepKind.LetIn, Title = LetInTitle, DoneTitle = "Player let in", Done = on && joined && !waiting },
             };
             return Mark(g);
@@ -277,8 +286,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             else
             {
                 r.Problem = homeOff
-                    ? "Same Wi-Fi joining is switched off in the settings file (" + SettingsFile + "; a change there needs a game restart), so phones in the room join over remote play (internet play) too."
-                    : "No Wi-Fi network found yet, so phones in the room join over remote play (internet play) instead.";
+                    ? "Same Wi-Fi is switched off in the settings file (" + SettingsFile + "), so phones join over remote play."
+                    : "No Wi-Fi network found yet, so phones join over remote play.";
                 return r;
             }
             r.Steps.Add(ScanTitle);
@@ -367,8 +376,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public static string AwayOffText(string relayHost)
         {
             return relayHost == null
-                ? "Remote play lets your friends join from anywhere over the internet. How it connects is under Players & Settings."
-                : "Remote play lets your friends join from anywhere over the internet.\nWhile it is on, your game connects to the relay " + relayHost + ": a server that passes messages between your game and their phones.";
+                ? "Friends join over the internet."
+                : "Friends join over the internet. The relay " + relayHost + " (a server) passes messages between your game and their phones.";
         }
     }
 }

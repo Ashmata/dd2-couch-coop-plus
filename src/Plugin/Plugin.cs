@@ -9,34 +9,33 @@ namespace Dd2CouchCoopPlus.Plugin
     {
         public const string Guid = "ashmatonia.dd2couchcoopplus";
         public const string Name = "DD2 Couch Co-op+";
-        public const string Version = "1.0.3";
+        public const string Version = "1.0.4";
 
         internal static ManualLogSource Log;
-        /// <summary>Harmless checks on F6 (icon report, dice sounds).</summary>
+        /// <summary>F6 checks and the F8 combinations for developing the mod. Only a developers' own build can switch them on (AttachDevTools).</summary>
         internal static bool TestKeys;
-        /// <summary>The old experiment keys (F2 to F4, F7, F9 to F12). They can block the host or act in the game, and sit beside F8, so they have their own switch.</summary>
-        internal static bool ExperimentKeys;
 
         private void Awake()
         {
             Log = Logger;
-            TestKeys = Config.Bind("Testing", "Test keys", false, "For developing the mod: F6 writes an icon report, Shift+F6 plays the dice sounds.").Value;
-            ExperimentKeys = Config.Bind("Testing", "Experiment keys", false, "For developing the mod: F2 to F4, F7 and F9 to F12. They can block your clicks or act in the game. Leave off while playing.").Value;
             Log.LogInfo($"[Dd2CouchCoopPlus] loaded v{Version}, protocol {CoreInfo.ProtocolVersion}.");
             // The game destroys the loader's own object shortly after startup (seen in the first test),
             // so our components live on a separate hidden object that survives scene changes.
             var host = new UnityEngine.GameObject("Dd2CouchCoopPlusHost");
             host.hideFlags = UnityEngine.HideFlags.HideAndDontSave;
             UnityEngine.Object.DontDestroyOnLoad(host);
-            host.AddComponent<Adapter.CombatProbe>();
-            host.AddComponent<Adapter.Party.PartyProbe>();
-            host.AddComponent<Adapter.Journey.JourneyProbe>();
-            host.AddComponent<InputGuard.InputGuardProbe>();
-            host.AddComponent<Adapter.CombatDetail.CombatDetailProbe>();
-            host.AddComponent<Coop.CoopBridge>();
-            Coop.TitleScreen.Install(host, Config);
-            AttachDevTools(host);
+            // Each part on its own: after a game update one of them may no longer load, and F8 must still open and say so.
+            Attach("game hooks", () => host.AddComponent<Adapter.GameHooks>());
+            Attach("the co-op bridge", () => host.AddComponent<Coop.CoopBridge>());
+            Attach("title screen", () => Coop.TitleScreen.Install(host, Config));
+            Attach("developer tools", () => AttachDevTools(host));
             Log.LogInfo("[Dd2CouchCoopPlus] host object created");
+        }
+
+        private static void Attach(string what, System.Action a)
+        {
+            try { a(); }
+            catch (System.Exception e) { Log.LogError("[Dd2CouchCoopPlus] " + what + " could not start (was the game updated?): " + e.GetType().Name + ": " + e.Message); }
         }
 
         /// <summary>Tools for developing the mod attach here in the developers' own builds. The released mod has none, and then this call is compiled away.</summary>

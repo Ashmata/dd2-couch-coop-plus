@@ -134,6 +134,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 if (_hub != null && _hub.Camp != null) _hub.Camp.GuestsMaySpend = _cfgSpend.Value;
                 _cfgDrive = file.Bind("Guests", "Guests can drive and use the mouse", false, "On = guests can drive the coach and use this PC's mouse from their phones, inside the game window only.");
                 if (_hub != null && _hub.Pc != null) _hub.Pc.GuestsMay = _cfgDrive.Value;
+                // The three switches under "My Mouse and Keys" on the panel.
+                // No apostrophe, quote, bracket or = in a name: BepInEx refuses it, and everything after it is then not remembered.
+                _cfgWait = file.Bind("Host", "Wait on guest turns", true, "On = in a fight, only the player whose turn it is can act; your own mouse waits.");
+                if (_hub != null) _hub.GuardEnabled = _cfgWait.Value;
+                _cfgOwn = file.Bind("Host", "Only change my own heroes", true, "On = your mouse leaves the other players' heroes to them.");
+                NativeInputGuard.ManagementGuardEnabled = _cfgOwn.Value;
+                _cfgShield = file.Bind("Host", "Keep clicks on the panel", true, "Off = a click on the F8 panel also hits the game behind it.");
+                NativeInputGuard.ShieldEnabled = _cfgShield.Value;
                 _cfgManual = file.Bind("Remote play", "My public address", "",
                     "Only for \"Use my own port forward\": your public address or name, optionally with :port. Empty = find it automatically.");
 
@@ -156,7 +164,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 _cfgShown = null;
                 _cfgManual = null;
                 for (int i = 0; i < _cfgRoutes.Length; i++) _cfgRoutes[i] = null;
-                LogRaw(RemotePrefix + "settings file not usable (" + e.GetType().Name + "); the connection switches are kept for this session only");
+                LogRaw(RemotePrefix + "settings file not usable (" + e.GetType().Name + ": " + e.Message + "); the connection switches are kept for this session only");
             }
         }
 

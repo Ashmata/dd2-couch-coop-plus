@@ -29,6 +29,7 @@ namespace Dd2CouchCoopPlus.Core
             public string Title;
             public List<VoteOption> Options = new List<VoteOption>();
             public int Sides;
+            public string UnlessAll;    // needs everyone: this option stands when the picks differ (no majority, no dice)
             public bool DeclineCancels;
             public readonly SortedDictionary<int, string> Picks = new SortedDictionary<int, string>();
             public readonly SortedSet<int> Ready = new SortedSet<int>();
@@ -249,10 +250,14 @@ namespace Dd2CouchCoopPlus.Core
 
         // ---------- party decision (one slot: a vote or a both-confirm) ----------
 
-        /// <summary>Opens a vote; replaces any earlier party decision. sides 0 = default die (d20).</summary>
-        public int OpenVote(string title, IEnumerable<VoteOption> options, int sides = 0)
+        /// <summary>
+        /// Opens a vote; replaces any earlier party decision. sides 0 = default die (d20). The option with the most picks
+        /// wins; the dice only settle a tie at the top (Ashmata, 2026-12-23). With <paramref name="unlessAll"/> the
+        /// question needs everyone: if the picks differ, that option stands (abandon the run: "no").
+        /// </summary>
+        public int OpenVote(string title, IEnumerable<VoteOption> options, int sides = 0, string unlessAll = null)
         {
-            var p = new PartyDecision { Kind = PartyKind.Vote, Title = title, Sides = sides > 0 ? sides : _opt.DiceSides };
+            var p = new PartyDecision { Kind = PartyKind.Vote, Title = title, Sides = sides > 0 ? sides : _opt.DiceSides, UnlessAll = unlessAll };
             foreach (var o in options ?? throw new ArgumentNullException(nameof(options)))
                 p.Options.Add(new VoteOption(o.Id, o.Label));
             if (p.Options.Count == 0) throw new ArgumentException("A vote needs at least one option.", nameof(options));
@@ -331,8 +336,8 @@ namespace Dd2CouchCoopPlus.Core
         }
 
         /// <summary>
-        /// Time is up (e.g. the coach reached the fork). The picks that exist decide: one pick stands, different
-        /// picks go to the dice. Nobody picked -> NoPick and the caller falls back to the host.
+        /// Time is up (e.g. the coach reached the fork). The picks that exist decide: the most picks win, a tie
+        /// goes to the dice. Nobody picked -> NoPick and the caller falls back to the host.
         /// </summary>
         public ActionResult ResolveVoteNow()
         {
@@ -364,7 +369,7 @@ namespace Dd2CouchCoopPlus.Core
 
         /// <summary>
         /// A seat that was removed while the dice of a settled vote were still being thrown: its pick is withdrawn and the
-        /// vote is settled again from the picks that are left (one option left = agreed, else a new roll). Returns the new
+        /// vote is settled again from the picks that are left (the most picks win, a tie = a new roll). Returns the new
         /// instruction, with the same decision id; null when no dice vote is in the views or that seat had no pick in it.
         /// The caller must not have carried the first instruction out.
         /// </summary>
@@ -441,10 +446,27 @@ namespace Dd2CouchCoopPlus.Core
                 res.OptionId = p.Picks.Values.First();
                 AddNotice((res.Outcome == PartyOutcome.Unanimous ? "Agreed: " : NameOf(res.WinningSeat) + " chose: ") + LabelOf(p, res.OptionId));
             }
+            else if (p.UnlessAll != null)
+            {
+                res.Outcome = PartyOutcome.NotAgreed;
+                res.OptionId = p.UnlessAll;
+                AddNotice("Not everyone agreed: " + LabelOf(p, res.OptionId));
+            }
             else
             {
+                var count = p.Picks.Values.GroupBy(o => o).ToDictionary(g => g.Key, g => g.Count());
+                int most = count.Values.Max();
+                var top = count.Where(kv => kv.Value == most).Select(kv => kv.Key).ToList();
+                if (top.Count == 1)
+                {
+                    res.Outcome = PartyOutcome.Majority;
+                    res.OptionId = top[0];
+                    AddNotice("Most votes: " + LabelOf(p, res.OptionId) + " (" + most + " of " + p.Picks.Count + ")");
+                    return Okay(LabelOf(p, res.OptionId), new Instruction { Kind = InstructionKind.ApplyVote, DecisionId = p.Id, ActingSeat = actingSeat, Party = res });
+                }
+                // A tie at the top: only the players behind the level options roll.
                 res.Outcome = PartyOutcome.Dice;
-                res.WinningSeat = RollOff(p.Picks.Keys.ToList(), p.Sides, res.Rounds);
+                res.WinningSeat = RollOff(p.Picks.Where(kv => count[kv.Value] == most).Select(kv => kv.Key).ToList(), p.Sides, res.Rounds);
                 res.OptionId = p.Picks[res.WinningSeat];
                 if (DiceNotices) TellDice(res, LabelOf(p, res.OptionId)); else Bump();
             }

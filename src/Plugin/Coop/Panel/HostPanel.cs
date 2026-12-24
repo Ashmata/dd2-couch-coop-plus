@@ -14,10 +14,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
     {
         private readonly PanelTheme _theme;
         private readonly PanelDrawer _drawer;
-        private GUIContent _tagContent;
 
         private PanelModel _bannerModel;
         private BannerParts _banner;
+        private GUIStyle _wrap, _wrapFrom;
         private string _bannerKey;
         private float _bannerSince;
         private GUIContent _bannerContent;
@@ -75,22 +75,22 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public void Tick(float now) { _theme.Tick(now); }
         public bool DrawDice(DiceOverlay overlay, Decisions.HostDice dice, long now, Vector2 screen) { return overlay.Draw(_theme, dice, now, screen); }
         /// <summary>One card per player who is in a shop or at the trainer on their phone: where they are and what they are looking at.</summary>
-        public void DrawRoom(int row, bool small, int seat, string title, string name, string detail, Texture2D icon, Vector2 screen)
+        public void DrawRoom(int row, bool small, int seat, string title, string name, string detail, Texture2D icon, Vector2 screen, float bottom)
         {
             if (Event.current == null || Event.current.type != EventType.Repaint) return;
             if (small)
             {
-                // One thin line under the "Remote play on" marker, clear of the game's lists and tabs. Here row counts lines, not cards.
+                // One thin line at the top centre, clear of the game's lists and tabs. Here row counts lines, not cards.
                 var line = new GUIContent(T.ElideEnd(name == null ? title : title + " \u00B7 " + name + (string.IsNullOrEmpty(detail) ? "" : ", " + detail), 70));
                 float wide = _theme.Tag.CalcSize(line).x + T.BadgeSize + 18f;
-                var tag = new Rect(Mathf.Floor((screen.x - wide) / 2f), T.BannerTop + T.TagHeight + 4f + row * (T.BadgeSize + 2f), wide, T.BadgeSize);
+                var tag = new Rect(Mathf.Floor((screen.x - wide) / 2f), T.LineTop + row * (T.BadgeSize + 2f), wide, T.BadgeSize);
                 D.Tex(tag, _theme.Tex(PanelPixels.White), PanelTheme.Col(T.BannerFill));
                 D.Badge(_theme, new Rect(tag.x, tag.y, T.BadgeSize, T.BadgeSize), seat);
                 GUI.Label(new Rect(tag.x + T.BadgeSize + 8f, tag.y, wide - T.BadgeSize - 8f, tag.height), line, _theme.Tag);
                 return;
             }
             const float w = 420f, h = 128f;
-            var box = new Rect(screen.x - w - 16f, screen.y - 150f - (row + 1) * (h + 10f), w, h);
+            var box = new Rect(screen.x - w - 16f, Mathf.Min(screen.y - 150f, bottom) - (row + 1) * (h + 10f), w, h);
             GUI.Box(box, GUIContent.none, _theme.Frame);
             D.Badge(_theme, new Rect(box.x + 14f, box.y + 12f, T.BadgeSize, T.BadgeSize), seat);
             GUI.Label(new Rect(box.x + T.BadgeSize + 24f, box.y + 12f, w - 60f, T.BadgeSize), title, _theme.BannerText);
@@ -111,7 +111,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             GUIStyle style = beside ? _theme.BannerText : _theme.Tag;
             float wide = style.CalcSize(line).x + 28f, high = beside ? 36f : T.BadgeSize;
             float x = beside ? Mathf.Clamp(button.center.x - wide / 2f, 12f, Mathf.Max(12f, screen.x - wide - 12f)) : (screen.x - wide) / 2f;
-            float y = !beside ? T.BannerTop + T.TagHeight + 4f : button.y - high - 10f > 0f ? button.y - high - 10f : button.yMax + 10f;
+            float y = !beside ? T.LineTop : button.y - high - 10f > 0f ? button.y - high - 10f : button.yMax + 10f;
             var box = new Rect(Mathf.Floor(x), Mathf.Floor(y), wide, high);
             D.Tex(box, _theme.Tex(PanelPixels.White), PanelTheme.Col(T.BannerFill));
             GUI.Label(new Rect(box.x + 14f, box.y, wide - 14f, high), line, style);
@@ -156,21 +156,25 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
 
         // ------------------------------------------------------------ the fight banner
 
-        /// <summary>Top centre (top left in a fight), while the drawer is hidden: seat badge and "Quinn's turn: Vann", or the away line in red.</summary>
-        public void DrawBanner(PanelModel p, float screenWidth, bool remoteOn = false, bool fight = false)
+        /// <summary>
+        /// Bottom right, while the drawer is hidden: seat badge and "Quinn's turn: Vann", or the away line in red, and above
+        /// it who wants to join. Gives back the top of what it drew, for the next thing above it.
+        /// </summary>
+        public float DrawBanner(PanelModel p, Vector2 screen, bool fight = false)
         {
-            if (p != null) PanelBrush.Waiting(_theme, p.Pending, screenWidth, T.BannerTop + (string.IsNullOrEmpty(p.Banner) ? 0f : T.BannerHeight + 4f) + (remoteOn ? T.TagHeight : 0f) + 18f, fight);
-            if (p == null || string.IsNullOrEmpty(p.Banner))
-            {
-                _bannerModel = null; _banner = null; _bannerKey = null;
-                if (remoteOn) RemoteTag(screenWidth, T.BannerTop, fight); // no fight banner: the marker stands alone
-                return;
-            }
-            if (remoteOn) RemoteTag(screenWidth, T.BannerTop + T.BannerHeight + 4f, fight);
+            float bottom = T.CornerBottom(screen.y, fight);
+            if (p == null) return bottom;
+            if (string.IsNullOrEmpty(p.Corner)) { _bannerModel = null; _banner = null; _bannerKey = null; }
+            else bottom = DrawLine(p, screen.x, bottom) - T.CornerGap;
+            return PanelBrush.Waiting(_theme, p.Pending, screen.x, bottom);
+        }
+
+        private float DrawLine(PanelModel p, float screenWidth, float bottom)
+        {
             if (!ReferenceEquals(p, _bannerModel) || _banner == null)
             {
                 _bannerModel = p;
-                _banner = BannerParts.Parse(p.Banner, p.Seats);
+                _banner = BannerParts.Parse(p.Corner, p.Seats);
                 _bannerContent = new GUIContent(_banner.Text);
                 string key = _banner.Player + "\n" + _banner.Hero + "\n" + (_banner.Away ? "away" : "");
                 if (key != _bannerKey)
@@ -188,10 +192,18 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 alpha = k * k * (3f - 2f * k);
             }
             GUIStyle text = b.Away ? t.BannerAlertText : t.BannerText;
-            float textWidth = text.CalcSize(_bannerContent).x;
+            float textWidth = text.CalcSize(_bannerContent).x, textHeight = 0f;
+            if (textWidth > T.BannerMaxText)
+            {
+                if (!ReferenceEquals(_wrapFrom, text)) { _wrapFrom = text; _wrap = new GUIStyle(text) { wordWrap = true }; }
+                text = _wrap;
+                textWidth = T.BannerMaxText;
+                textHeight = text.CalcHeight(_bannerContent, textWidth);
+            }
             float badge = b.Seat > 0 ? T.BadgeSize + 10f : 0f;
-            float width = Mathf.Max(T.BannerMinWidth, textWidth + badge + 2f * T.BannerPadX);
-            var r = new Rect(T.BannerX(screenWidth, width, fight), T.BannerTop, width, T.BannerHeight);
+            float width = textWidth + badge + 2f * T.BannerPadX;
+            float height = Mathf.Max(T.BannerHeight, textHeight + 14f);
+            var r = new Rect(T.BannerX(screenWidth, width), Mathf.Floor(bottom - height), width, height);
 
             Color old = GUI.color;
             GUI.color = new Color(old.r, old.g, old.b, old.a * alpha);
@@ -203,18 +215,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 GUI.Label(new Rect(x + badge, r.y, textWidth + 2f, r.height), b.Text, text);
             }
             finally { GUI.color = old; }
-        }
-
-        /// <summary>A small, always visible "Remote play on" plate with the banner, so the host never forgets it.</summary>
-        private void RemoteTag(float screenWidth, float y, bool fight)
-        {
-            PanelTheme t = _theme;
-            if (_tagContent == null) _tagContent = new GUIContent(RemotePanelPresenter.MarkerText);
-            float textWidth = t.Tag.CalcSize(_tagContent).x;
-            float width = textWidth + T.DotSize + 6f + 2f * T.TagPadX;
-            var r = new Rect(T.BannerX(screenWidth, width, fight), y, width, T.TagHeight);
-            D.Tex(r, t.Tex(PanelPixels.White), PanelTheme.Col(T.BannerFill));
-            D.MarkerAt(t, new Rect(r.x + T.TagPadX, r.y, r.width - 2f * T.TagPadX + 2f, r.height), RemotePanelPresenter.MarkerText, t.Tag);
+            return r.y;
         }
     }
 }

@@ -133,20 +133,130 @@
   // now: the game's own words when a unit answer carried them, else the glossary note, marked as the mod's. Then the
   // phone's own marks, all marked as Couch Co-op+'s.
   const legendBtn = $('legendBtn');
-  legendBtn.addEventListener('click', () => { if (view) openSheet({ t: 'legend' }); });
-  function legendFoot() { legendBtn.hidden = !live || status !== 'seated' || !view || !view.inCombat; }
+  // Made easier to notice (Ashmata, 2026-12-22: "easily missed, looks like part of the game config"): a "?" with the word
+  // Icons, a count of the effects on the field that this phone has never opened the key for, a short glow while there are
+  // some (three pulses, none under less motion), and one hint the first time a fight is seen.
+  const LEGEND_SEEN = 'dd2ss.legendseen', LEGEND_TIP = 'dd2ss.legendtip';
+  let legendSeen = new Set(), legendTold = false;
+  try { legendSeen = new Set(JSON.parse(store(LEGEND_SEEN) || '[]')); } catch (e) {}
+  function legendNames() {
+    const s = new Set();
+    if (view && view.inCombat) view.heroes.concat(view.enemies).filter(u => u.alive).forEach(u => u.status.forEach(q => s.add(q.name.toLowerCase())));
+    return s;
+  }
+  legendBtn.addEventListener('click', () => {
+    if (!view) return;
+    legendNames().forEach(n => legendSeen.add(n));
+    store(LEGEND_SEEN, JSON.stringify([...legendSeen].slice(-200)));
+    const t = $('legendtip'); if (t) t.remove();
+    legendFoot();
+    openSheet({ t: 'legend' });
+  });
+  function legendHint() {
+    if ($('legendtip')) return;
+    const p = h('p', { class: 'tip', id: 'legendtip', role: 'note' }, h('span', null, 'Not sure what a mark means? Tap ', h('b', null, 'Icons'), ' below.'),
+      btn({ id: 'legendtipx', 'aria-label': 'Close', click: () => p.remove() }, '×'));
+    $('pings').appendChild(p);
+    setTimeout(() => p.remove(), 14000);
+  }
+  function legendFoot() {
+    const on = !!(live && status === 'seated' && view && view.inCombat);
+    legendBtn.hidden = !on;
+    if (!on) return;
+    const fresh = [...legendNames()].filter(n => !legendSeen.has(n)).length, b = legendBtn.querySelector('.lbadge');
+    b.hidden = !fresh; b.textContent = fresh ? String(fresh) : '';
+    legendBtn.classList.toggle('fresh', fresh > 0);
+    legendBtn.classList.toggle('pulse', fresh > 0 && !calm());
+    legendBtn.title = fresh ? 'What the icons mean (' + fresh + ' new)' : 'What the icons mean';
+    if (!legendTold && !store(LEGEND_TIP)) { store(LEGEND_TIP, '1'); legendHint(); }
+    legendTold = true;
+  }
+
+  // ---------- special thanks (Ashmata, 2026-12-22) ----------
+  // Shown once per game when a phone joins, in a quiet moment (not the host's own phone; see thanksCalm), and any time
+  // from Settings. If a fight or a vote starts while the automatic card is up, it closes by itself. Thanks first; the tip link is one soft line. Nexus's rules forbid hinting that
+  // development depends on donations, so the words only thank and say it is never needed.
+  const TIP_URL = 'https://ko-fi.com/ashmatonia';
+  const THANKS = [['Maxamillion', 'Supporting staff and playtest'], ['Clay G.', 'Dev ops'], ['Cosmo M.', 'Supporter and playtest'], ['Wynnie', 'Supporter and playtest']];
+  let thanksTimer = 0, thanksDone = false, thanksAuto = false;
+  function thanksSheet() {
+    return { title: 'Thank you for playing', icon: null, body: h('div', { class: 'thanks', id: 'thanks' },
+      h('img', { class: 'by', src: AT + 'icon/brand/studio.png', alt: 'Ashmatonia Studios', draggable: 'false' }),
+      h('p', null, 'DD2 Couch Co-op+ is free, made by Ashmatonia Studios. We are glad you are here.'),
+      h('h2', null, 'Special thanks'),
+      h('ul', { id: 'thanksList' }, THANKS.map(x => h('li', null, h('b', null, x[0]), ' ', h('span', { class: 'dim' }, x[1])))),
+      h('p', { class: 'dim', id: 'thanksAsk' }, 'If you enjoyed your evening and would like to say thanks, you are welcome to leave a tip. It is never needed: the mod stays free and works the same for everyone.'),
+      h('div', { class: 'xbtns' },
+        h('a', { class: 'btnlink', id: 'thanksTip', href: TIP_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Leave a tip on Ko-fi'),
+        btn({ id: 'thanksOk', 'data-k': 'thanksOk', click: closeSheet }, 'Continue'))) };
+  }
+  // A quiet moment only: nothing the group is waiting on (a fight, a vote or dice, loot, the Inn, a card to answer),
+  // nothing under a finger, and not behind the big Watch view.
+  function thanksCalm() {
+    return !!(live && status === 'seated' && view && !view.you.isHost && !view.inCombat && !ui.dec && !loot.d && !camp.d && !inn.d
+      && !blockCard() && !holdActive && !tv.big && ['lobby', 'place', 'map'].indexOf(shown) >= 0);
+  }
+  // Once per game: the game's key id is remembered, so a reload, a reconnect or scanning the code again does not repeat it,
+  // and next evening's game (a new key) shows it once more. With storage blocked it is once per page load.
+  const thanksGame = () => linkKid || 'plain';
+  function thanksMaybe() {
+    if (thanksAuto && !(ui.sheet && ui.sheet.t === 'thanks')) thanksAuto = false;
+    if (thanksAuto && !thanksCalm()) { thanksAuto = false; closeSheet(); return; }   // the game moved on: get out of the way
+    if (thanksDone || thanksTimer || ui.sheet || !thanksCalm()) return;
+    if (store('dd2ss.thanked') === thanksGame()) { thanksDone = true; return; }
+    thanksTimer = setTimeout(() => {
+      thanksTimer = 0;
+      if (thanksDone || ui.sheet || !thanksCalm()) return;
+      thanksDone = true; store('dd2ss.thanked', thanksGame());
+      thanksAuto = true; openSheet({ t: 'thanks' });
+    }, 2500);
+  }
+  $('thanksBtn').addEventListener('click', () => { if (!$('menu').hidden) roll('menu'); if (view) openSheet({ t: 'thanks' }); });
+  function thanksFoot() { $('thanksBtn').hidden = !live || status !== 'seated' || !view; }
   function gameWords(name) {
     const low = name.toLowerCase();
     for (const q of infos.values()) for (const line of q.lines) { const g = glossFind(line); if (g.game && g.name.toLowerCase().replace(/\s+x\d+$/, '') === low) return g.game; }
     return '';
   }
-  function legendSheet() {
+  // What the moves could add (Ashmata, 2026-12-23: "the ones that COULD be added that turn by looking at all available moves").
+  // Read by the PC from the game's own skill data when the key is open: on a hero's turn the moves they can use now, else all
+  // they have equipped. Asked again when the turn moves on, and a few times more while a picture is still on its way.
+  const could = { key: '', hero: 0, turn: false, list: null, tries: 0, timer: 0 };
+  function couldHero(s) {
+    const ok = view.heroes.filter(u => u.alive), by = f => ok.find(f);
+    return by(u => u.id === s.hero) || by(u => u.id === view.turn.actor) || by(mine) || ok[0] || null;
+  }
+  function askMoves(s) {
+    const u = couldHero(s), key = u ? u.id + '|' + view.turn.v + '|' + view.turn.actor : '';
+    if (key === could.key) return u;
+    could.key = key; could.tries = 0; clearTimeout(could.timer);
+    if (u && could.hero !== u.id) could.list = null;
+    if (u) send({ type: 'look', moves: u.id });
+    return u;
+  }
+  function onMoves(m) {
+    could.hero = int(m.hero, 0); could.turn = m.turn === true;
+    could.list = arr(m.effects).slice(0, 40).map(x => { x = obj(x); return { name: str(x.name, 60), tone: str(x.tone, 8), desc: str(x.desc, 300), icon: iconUrl(x.icon) || null, by: arr(x.by).slice(0, 12).map(b => ({ skill: str(obj(b).skill, 60), on: str(obj(b).on, 20) })) }; }).filter(x => x.name);
+    clearTimeout(could.timer);
+    if (could.list.some(x => !x.icon) && could.tries++ < 3) could.timer = setTimeout(() => { if (ui.sheet && ui.sheet.t === 'legend' && view && view.inCombat) send({ type: 'look', moves: could.hero }); }, 1300);
+    if (ui.sheet && ui.sheet.t === 'legend') render();
+  }
+  function couldList(s, row, mk) {
+    const u = askMoves(s), list = u && could.hero === u.id ? could.list : null, now = u && u.id === view.turn.actor;
+    if (!u) return null;
+    return [h('h2', { id: 'couldhead' }, now ? 'What ' + u.name + ' could add this turn' : 'What ' + u.name + '\u2019s moves could add'),
+      h('div', { class: 'faces', id: 'couldwho' }, view.heroes.filter(x => x.alive).map(x => btn({ class: 'small' + (x === u ? ' on' : ''), 'data-could': x.id, 'data-k': 'cl' + x.id, 'aria-pressed': x === u ? 'true' : 'false', click: () => { s.hero = x.id; render(); } }, x.name))),
+      !list ? h('p', { class: 'dim' }, 'Loading\u2026') : !list.length ? h('p', { class: 'dim', id: 'couldnone' }, now ? 'No move they can use now adds a token or effect.' : 'None of their moves adds a token or effect.')
+        : h('ul', { id: 'legendCould' }, list.map(x => row(mk(x), x.name, x.desc, glossFind(x.name).note, 'mv:' + x.name.toLowerCase(), 0,
+          h('p', { class: 'by' }, x.by.map((b, i) => [i ? ', ' : '', h('b', null, b.skill), b.on ? ' (' + b.on + ')' : ''])))))];
+  }
+  function legendSheet(s) {
     if (!view.inCombat) return null;
     const seen = new Map(), alive = view.heroes.concat(view.enemies).filter(u => u.alive);
     alive.forEach(u => u.status.forEach(q => { const k = q.name.toLowerCase(); if (!seen.has(k)) seen.set(k, q); }));
     const MOD = 'Couch Co-op+ note, not the game’s text.';
-    const row = (pic, name, game, note, key, own) => h('li', key ? { 'data-legend': key } : null, h('span', { class: 'lpic', 'aria-hidden': 'true' }, pic), h('div', null, h('b', null, name),
-      game ? h('p', { class: 'lgame' }, game) : null, !game && note ? [h('p', null, note), own ? null : h('p', { class: 'whose' }, MOD)] : null));
+    const row = (pic, name, game, note, key, own, extra) => h('li', key ? { 'data-legend': key } : null, h('span', { class: 'lpic', 'aria-hidden': 'true' }, pic), h('div', null, h('b', null, name),
+      game ? h('p', { class: 'lgame' }, game) : null, !game && note ? [h('p', null, note), own ? null : h('p', { class: 'whose' }, MOD)] : null, extra || null));
     const mk = q => h('span', { class: 'mk ' + (q.tone === 'good' || q.tone === 'bad' || q.tone === 'dot' ? q.tone : '') + (q.icon ? ' pic' : '') }, q.icon ? icon('lg' + q.name, q.icon, 'mkp', short(q.name)) : short(q.name));
     const toks = [...seen.values()].map(q => { const g = glossFind(q.name); return row(mk(q), q.name, gameWords(q.name), g.note || (q.tone === 'good' ? 'A good token or effect.' : q.tone === 'bad' ? 'A bad token or effect.' : q.tone === 'dot' ? 'Damage (or healing) at the start of each of their turns.' : ''), 'st:' + q.name.toLowerCase()); });
     if (alive.some(u => u.door)) toks.push(row(h('span', { class: 'lsw door' }, '0'), 'Death’s Door', '', GLOSS["death's door"], 'door'));
@@ -165,6 +275,7 @@
       seatName(x.seat) + (x.seat === view.you.seat ? ' point' : ' points') + ' at things in this colour, here and on the Shared Screen.', 'seat' + x.seat, 1)));
     return { title: 'What the icons mean', icon: null, body: h('div', { class: 'legend', id: 'legend' },
       h('h2', null, 'Tokens and effects in this fight'), toks.length ? h('ul', { id: 'legendTokens' }, toks) : h('p', { class: 'dim', id: 'legendNone' }, 'Nobody has a token or effect right now.'),
+      couldList(s, row, mk),
       h('h2', null, 'Marks on this phone'), h('p', { class: 'whose' }, 'These are Couch Co-op+’s own marks, not the game’s.'), h('ul', { id: 'legendMarks' }, mine)) };
   }
 

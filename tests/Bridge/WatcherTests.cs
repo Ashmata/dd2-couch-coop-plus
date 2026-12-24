@@ -49,6 +49,32 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
+        public void A_waiting_watcher_that_comes_back_keeps_its_one_place()
+        {
+            var r = Table();
+            string token = WatchLink(r, Tv).GetProperty("token").GetString();
+            int id = r.Hub.GetViewers().Single().Id;
+            for (int i = 1; i < 8; i++)
+            {
+                var w = WatchLink(r, Tv + i, token: token);
+                Assert.Equal("pending", w.GetProperty("status").GetString());
+                Assert.Contains(Tv + i - 1, r.Net.Closed);
+            }
+            r.Hub.NetClosed(Tv);                                                     // the old lines end later
+            Assert.Equal(id, r.Hub.GetViewers().Single().Id);
+            Assert.True(r.Hub.ApproveViewer(id));
+            Assert.Equal("watch", r.Net.Last(Tv + 7, "welcome").GetProperty("status").GetString());
+        }
+
+        [Fact]
+        public void Four_waiting_phones_and_a_watcher_from_one_house_all_fit()
+        {
+            var r = new Rig(seatEveryone: false, sealedLinks: true);
+            for (int i = 0; i < 4; i++) r.Connect(20 + i, "", "Guest " + i, "203.0.113.9");
+            Assert.Equal("pending", WatchLink(r, Tv).GetProperty("status").GetString());
+        }
+
+        [Fact]
         public void A_watcher_with_the_link_waits_in_the_accept_list_and_gets_nothing_until_the_host_accepts()
         {
             var r = Table();
@@ -174,7 +200,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
-        public void A_ninth_waiting_watcher_is_declined_and_waiting_players_have_their_own_limit()
+        public void One_waiting_watcher_too_many_is_declined_and_players_can_still_ask()
         {
             var r = Table();
             for (int i = 0; i < CoopHub.MaxPendingViewers; i++)
@@ -184,6 +210,9 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal(CoopHub.PendingFull, w.GetProperty("message").GetString());
             Assert.Equal(CoopHub.MaxPendingViewers, r.Hub.GetViewers().Count);
             Assert.DoesNotContain(r.Hub.GetViewers(), v => v.Approved);
+
+            r.Connect(Tv + 30, "", "Dana");                                // a player still gets to ask
+            Assert.Equal("pending", r.Net.Last(Tv + 30, "welcome").GetProperty("status").GetString());
 
             // Room again once the host deals with one.
             Assert.True(r.Hub.RejectPending(r.Hub.GetViewers()[0].Id));

@@ -69,26 +69,47 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         private const int GlowOut = 14;
 
         /// <summary>A glowing gold border around something that waits for the host. It breathes slowly; steady with ReducedMotion.</summary>
-        public static void Glow(Rect r)
+        public static void Glow(Rect r) { Glow(r, new Color(1f, 0.78f, 0.38f)); }
+
+        /// <summary>Around every QR code that opens the screen share and is not a controller (Ashmata, 2026-12-23).</summary>
+        public static readonly Color ScreenRed = new Color32(0xFF, 0x2A, 0x1E, 255);
+
+        public static void RedGlow(Rect code)
+        {
+            for (int ring = 0; ring < 3; ring++) // wide and strong: seen from across the room
+                Glow(new Rect(code.x - 6f - 3f * ring, code.y - 6f - 3f * ring, code.width + 12f + 6f * ring, code.height + 12f + 6f * ring), ScreenRed);
+            D.Tex(new Rect(code.x - 6f, code.y - 6f, code.width + 12f, code.height + 12f), Texture2D.whiteTexture, ScreenRed);
+        }
+
+        /// <summary>A lit box behind something the host must answer: warm fill, bright edge, and the glow. Draw it first.</summary>
+        public static void Card(Rect r)
+        {
+            Glow(r);
+            D.Tex(r, Texture2D.whiteTexture, new Color32(0xE2, 0xB3, 0x55, 255));
+            D.Tex(new Rect(r.x + 3f, r.y + 3f, r.width - 6f, r.height - 6f), Texture2D.whiteTexture, new Color32(0x33, 0x25, 0x0D, 255));
+        }
+
+        public static void Glow(Rect r, Color c)
         {
             Paint();
             float k = PanelSettings.ReducedMotion ? 1f : 0.7f + 0.3f * (float)System.Math.Sin(Time.unscaledTime * 4.0);
             Color old = GUI.color;
-            GUI.color = old * new Color(1f, 0.78f, 0.38f, k);
+            GUI.color = old * new Color(c.r, c.g, c.b, k);
             GUI.Box(new Rect(r.x - GlowOut, r.y - GlowOut, r.width + 2f * GlowOut, r.height + 2f * GlowOut), GUIContent.none, s_glow);
             GUI.color = old;
         }
 
-        /// <summary>While the panel is closed: someone wants to join, in a glowing plate at the top centre. Nothing to press on it.</summary>
-        public static void Waiting(PanelTheme t, List<PanelPending> who, float screenWidth, float y, bool fight = false)
+        /// <summary>While the panel is closed: someone wants to join, in a glowing plate at the bottom right, above the banner. Nothing to press on it. Gives back its top, or <paramref name="bottom"/> when nobody waits.</summary>
+        public static float Waiting(PanelTheme t, List<PanelPending> who, float screenWidth, float bottom)
         {
-            if (who == null || who.Count == 0 || who[0] == null) return;
+            if (who == null || who.Count == 0 || who[0] == null) return bottom;
             string text = (who.Count == 1 ? PanelTokens.ElideEnd(who[0].Name, 18) + " wants to join" : who.Count + " players want to join") + ". Press F8.";
             float w = t.PanelButton.CalcSize(new GUIContent(text)).x + 48f;
-            var r = new Rect(PanelTokens.BannerX(screenWidth, w, fight), y, w, 42f);
+            var r = new Rect(PanelTokens.BannerX(screenWidth, w), bottom - 42f - GlowOut, w, 42f);
             D.Tex(r, Texture2D.whiteTexture, new Color32(0x08, 0x07, 0x06, 235));
             Glow(r);
             Word(r, text, t.PanelButton, TextLit);
+            return r.y - GlowOut;
         }
 
         /// <summary>Black with soft edges.</summary>
@@ -115,6 +136,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             Stroke(r.x, r.yMax - 7f, r.width, line);
             Word(r, text, style ?? t.PanelButton, !on ? TextOff : hover ? TextLit : main ? TextGold : TextPlain);
             return GUI.Button(r, GUIContent.none, GUIStyle.none) && on;
+        }
+
+        /// <summary>The press a lit box waits for: solid gold with a dark word.</summary>
+        public static bool Act(PanelTheme t, Rect r, string text)
+        {
+            D.Tex(r, Texture2D.whiteTexture, Over(r) ? new Color32(0xFF, 0xD8, 0x86, 255) : new Color32(0xE2, 0xB3, 0x55, 255));
+            Word(r, text, t.PanelButton, new Color32(0x1A, 0x12, 0x05, 255));
+            return GUI.Button(r, GUIContent.none, GUIStyle.none);
         }
 
         /// <summary>One of the pages: the open one is gold over a stroke.</summary>

@@ -75,12 +75,12 @@ def main():
         assert until("__t.scr() === 'lobby'", 8000), cdp.js("__t.scr()")
         ctl(goto="lobby", decide="off", place="off", linger=9000, dpartner="none")
 
-        def split(dice, mine="1", others=(("hostpick", "0"),), **more):
+        def split(dice, mine="1", others=(("hostpick", "0"),), at="fork2", **more):
             """A vote where the picks differ, up to the Roll button."""
             ctl(decide="off")
             until("__t.scr() !== 'decision'", 12000)
             ctl(clear=1, dmode="ok", ddelay=0, dice=dice, **more)
-            ctl(decide="fork2")
+            ctl(decide=at)
             assert until("__t.scr() === 'decision' && __t.opts().length > 0"), cdp.js("__t.scr()")
             cdp.js("__t.opt(%s).click()" % json.dumps(mine))
             for k, v in others:
@@ -109,7 +109,7 @@ def main():
         split("6:20:9:13", seat3=1, seat4=1, others=(("hostpick", "0"), ("seat3pick", "0"), ("seat4pick", "1")))
         roll("phone-4-dice-tumbling.png", "phone-4-dice-rest.png")
 
-        split("15:15:4,3:11", seat4=0, others=(("hostpick", "0"), ("seat3pick", "0")))
+        split("15:15:4,3:11", seat4=0, at="fork", others=(("hostpick", "0"), ("seat3pick", "2")))
         roll(None, "phone-tie-round.png")
         until("!!__t.one('#rolldice')")
         roll("phone-tie-rethrow.png", None)

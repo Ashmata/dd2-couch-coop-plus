@@ -180,6 +180,8 @@ class Game:
         self.host_away = self.host_quiet = self.seat3 = False   # host_quiet: the phone stopped answering but its line is open (still waited for)
         self.s3 = {"state": "connected", "takeover": False}     # seat 3 (Dana) as the host's phone changes it
         self.log["hostseats"] = []
+        self.log["heromoves"] = []
+        self.asks = []                                      # open questions for a hero (Core/Session.Heroes.cs)
         self.dmode, self.ddelay_ms = "ok", 0
         self.dice_script, self.roll_ms, self.linger_ms = None, 700, 6000
         self.seat4 = False                                  # seat4=1: a fourth player, Bram (four dice)
@@ -430,6 +432,42 @@ class Game:
             c.send({"type": "hostnote", "ok": True, "text": "Dana was removed. Their heroes are yours now."})
         self.broadcast()
 
+    def on_hero(self, c, m):
+        """The player screen (Coop/Hub/Heroes.cs), as much of the core's rules as the page can show. The page is seat 2."""
+        self.log["heromoves"].append(m)
+        host, verb = self.takeover or self.you_host, m.get("verb")
+        names = {s["seat"]: s["name"] for s in self.seats_now(c.name)}
+        note = lambda ok, text: c.send({"type": "heronote", "ok": ok, "text": text})
+        ask = next((a for a in self.asks if a["id"] == m.get("id")), None)
+        u = self.unit(ask["hero"] if ask else m.get("hero"))
+        if verb == "move" and u:
+            if u["owner"] != 2 and not host:
+                return note(False, "That hero belongs to %s." % names[u["owner"]])
+            if m["seat"] == u["owner"]:
+                u.pop("next", None)
+            elif self.turn.get("actor") == u["id"] and self.in_combat:
+                u["next"] = m["seat"]
+                note(True, "%s goes to %s after this turn." % (u["name"], names[m["seat"]]))
+            else:
+                self.give_hero(u, m["seat"])
+                note(True, "%s is with %s now." % (u["name"], names[m["seat"]]))
+        elif verb == "ask" and u:
+            self.asks.append({"id": 900 + len(self.log["heromoves"]), "hero": u["id"], "from": 2})
+            note(True, "Asked %s." % names[u["owner"]])
+        elif verb == "answer" and ask:
+            self.asks.remove(ask)
+            if m["yes"]:
+                self.give_hero(u, ask["from"])
+            note(True, "%s is with %s now." % (u["name"], names[ask["from"]]) if m["yes"] else "%s stays with %s." % (u["name"], names[u["owner"]]))
+        elif verb == "withdraw" and ask:
+            self.asks.remove(ask)
+        self.broadcast()
+
+    def give_hero(self, u, seat):
+        u["was"], u["owner"] = u["owner"], seat
+        u.pop("next", None)
+        self.asks = [a for a in self.asks if a["hero"] != u["id"]]
+
     def present(self, shape="ready"):
         # Session.VoteSeats: a vote waits for every seat, away or not, until the host plays for it or removes it
         # (hostplayed=1: seat 1 is played for). A ready check (Session.ReadySeats) waits for the seats that are here,
@@ -509,6 +547,13 @@ class Game:
             opt = chosen.pop()
             d["state"], d["result"] = "resolved", {"option": opt, "how": "single" if len(here) == 1 else "agreed", "winnerSeat": here[0] if len(here) == 1 else None, "dice": []}
             self.note("The party chose: " + label(opt))
+            self.close_later(d)
+            return
+        votes = [d["picks"][s] for s in here]
+        top = [o for o in chosen if votes.count(o) == max(votes.count(x) for x in chosen)]
+        if len(top) == 1:            # the most votes win; the dice only settle a tie (Session.ResolveVote)
+            d["state"], d["result"] = "resolved", {"option": top[0], "how": "majority", "winnerSeat": None, "dice": []}
+            self.note("Most votes: %s (%d of %d)" % (label(top[0]), votes.count(top[0]), len(votes)))
             self.close_later(d)
             return
         d["state"] = "roll"          # waits for {type: "roll"} from any player; after a tie only from the tied players
@@ -830,6 +875,7 @@ class Game:
                 extra["padding"] = "x" * max(0, 60000 - len(json.dumps(heroes)) - 6000)
         view = dict(extra, **{"type": "view", "v": self.v * 7 + sum(u["hp"] for u in self.heroes + self.enemies), "you": {"seat": 2, "name": c.name, "isHost": self.takeover or self.you_host},
                 "seats": self.seats_now(c.name),
+                "asks": [dict(a, answer=self.unit(a["hero"])["owner"] == 2) for a in self.asks],
                 "inCombat": self.in_combat, "round": self.round,
                 "heroes": heroes,
                 "enemies": [pic(e["id"], {k: x for k, x in e.items() if k != "gone"}) for e in self.enemies if e["alive"] or e["id"] in legal],
@@ -1097,6 +1143,14 @@ decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|
                     self.you_host = v == "1"
                 elif k == "tiedonly":
                     self.tied_only = [int(x) for x in v.split(",") if x.isdigit()]
+                elif k == "heroask":                      # heroask=<hero>:<seat>: that seat asks for the hero; empty = none open
+                    self.asks = [{"id": 800 + i, "hero": int(x.split(":")[0]), "from": int(x.split(":")[1])} for i, x in enumerate(v.split(",")) if x]
+                elif k == "hostmove":                     # hostmove=<hero>:<seat>: the host moves it after this turn; <hero>:0 = not any more
+                    u, to = self.unit(int(v.split(":")[0])), int(v.split(":")[1])
+                    u.pop("next", None); u.pop("nextHost", None)
+                    if to: u["next"], u["nextHost"] = to, True
+                elif k == "heroto":                       # heroto=<hero>:<seat>: it is theirs now (someone else said so)
+                    self.give_hero(self.unit(int(v.split(":")[0])), int(v.split(":")[1]))
                 elif k == "metaken":
                     self.me_taken = v == "1"
                     self.broadcast()
@@ -1538,6 +1592,15 @@ class Handler(socketserver.BaseRequestHandler):
                 if u:
                     c.send(g.unit_out(u))
             return
+        if kind == "look" and isinstance(m.get("moves"), int):       # what CombatLook.Moves sends for the icon key
+            with g.lock:
+                g.log["other"].append(m)
+                now = m["moves"] == g.turn.get("actor")
+                c.send({"type": "moves", "hero": m["moves"], "turn": now, "effects": [
+                    {"name": "Blind", "tone": "bad", "desc": "50% chance to miss the next attack.", "by": [{"skill": "Flashbang", "on": "the target"}, {"skill": "Smoke", "on": "the enemies"}]},
+                    {"name": "Bleed", "tone": "dot", "desc": "", "by": [{"skill": "Wicked Slice", "on": "the target"}]},
+                    {"name": "Block", "tone": "good", "desc": "Receive 50% less damage from the next attack.", "by": [{"skill": "Take Aim", "on": "themselves"}]}]})
+            return
         if kind == "sell":
             with g.lock:
                 g.on_sell(c, m)
@@ -1563,6 +1626,8 @@ class Handler(socketserver.BaseRequestHandler):
                 g.on_hello(c, m)
             elif kind in ("playFor", "remove"):
                 g.on_host_seat(c, m)
+            elif kind == "hero":
+                g.on_hero(c, m)
             elif kind == "rename":
                 c.name = str(m.get("name") or c.name)[:24]
                 g.log["renames"].append(c.name)

@@ -12,7 +12,9 @@ import (
 )
 
 const (
-	queueLen    = 4096
+	queueLen    = 1024 // about 40 KB a line, kept even when nothing is waiting
+	hostQueue   = 8192 // the host's line takes every guest's messages (up to 1,000 in 10 s each) and must survive a short stall
+	queueBytes  = 4 << 20 // but never more than this in memory for one line, however few messages it is
 	writeWait   = 15 * time.Second
 	pingEvery   = 30 * time.Second
 	readTimeout = 100 * time.Second // any frame, ping answers included, renews it
@@ -29,6 +31,7 @@ type conn struct {
 	out   chan frame
 	quit  chan struct{}
 	dead  atomic.Bool
+	held  atomic.Int64 // bytes in the queue
 	once  sync.Once
 	guest bool
 
@@ -52,8 +55,8 @@ type flow struct {
 	texts int
 }
 
-func newConn(ws *websocket.Conn) *conn {
-	c := &conn{ws: ws, out: make(chan frame, queueLen), quit: make(chan struct{})}
+func newConn(ws *websocket.Conn, queue int) *conn {
+	c := &conn{ws: ws, out: make(chan frame, queue), quit: make(chan struct{})}
 	go c.writer()
 	return c
 }
@@ -76,7 +79,9 @@ func (c *conn) writer() {
 				return
 			}
 			_ = c.ws.SetWriteDeadline(time.Now().Add(writeWait))
-			if err := c.ws.WriteMessage(f.typ, f.data); err != nil {
+			err := c.ws.WriteMessage(f.typ, f.data)
+			c.held.Add(-int64(len(f.data)))
+			if err != nil {
 				c.hangUp()
 				return
 			}
@@ -87,6 +92,10 @@ func (c *conn) writer() {
 // send queues a frame; false if the line is gone or too far behind (then it is cut).
 func (c *conn) send(typ int, data []byte) bool {
 	if c.dead.Load() {
+		return false
+	}
+	if c.held.Add(int64(len(data))) > queueBytes {
+		c.hangUp()
 		return false
 	}
 	select {

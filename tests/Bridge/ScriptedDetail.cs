@@ -47,6 +47,17 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Testing
             return true;
         }
 
+        public bool TryMoveEffects(uint actor, List<string> skills, out List<MoveEffect> effects)
+        {
+            effects = new List<MoveEffect>();
+            foreach (string s in skills ?? new List<string> { "equipped_one", "equipped_two" })
+            {
+                effects.Add(new MoveEffect { Icon = "token_blind", Name = "Blind", Description = "50% chance to miss.", Tone = "bad", On = "the target", SkillId = s, SkillName = s });
+                effects.Add(new MoveEffect { Icon = "dot_bleed", Name = "Bleed", Description = "", Tone = "dot", On = "the target", SkillId = s, SkillName = s });
+            }
+            return true;
+        }
+
         public string Selected(uint actor)
         {
             string last = Highlights.FindLast(x => x.Contains(":"));

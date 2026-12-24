@@ -115,7 +115,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if path == "/host" || strings.HasSuffix(path, "/ws") || strings.HasPrefix(path, "/c/") {
 		lim = s.cfg.calls
 	}
-	if !lim.allow(ip) {
+	key := netKey(ip)
+	if !lim.allow(key) {
 		s.hub.limited.Add(1)
 		plain(w, 429, "too many requests")
 		return
@@ -137,6 +138,14 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	if socket && (path == "/host" || strings.HasSuffix(path, "/ws")) { // held until the line ends: host() and guest() return then
+		if status, text := s.cfg.lines.take(key); status != 0 {
+			s.hub.limited.Add(1)
+			plain(w, status, text)
+			return
+		}
+		defer s.cfg.lines.done(key)
+	}
 	if path == "/host" {
 		s.host(w, r, socket, q.Get)
 		return

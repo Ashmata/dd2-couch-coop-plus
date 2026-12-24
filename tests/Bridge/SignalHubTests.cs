@@ -36,6 +36,37 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
+        public void A_ping_becomes_a_speech_bubble_over_the_senders_own_hero()
+        {
+            var r = new Rig();                                     // Quinn (seat 2) plays Vann, Ash the other three
+            r.Show(Fight.Select(276));
+            r.Say(Rig.GuestConn, new { type = "signal", kind = "skill", to = 1, hero = Fight.Dismas, skill = "slice", target = Fight.EnemyB });
+            r.Say(Rig.HostConn, new { type = "signal", kind = "react", react = "careful" });
+            r.Hub.Pump();
+            var said = r.Hub.Speeches();
+            Assert.Equal(2, said.Count);
+            Assert.Equal(276u, said[0].Hero);                      // Ash: the hero whose turn it is, not the frontmost one
+            Assert.Equal("Careful!", said[0].Words);
+            Assert.Equal(Fight.Vann, said[1].Hero);
+            Assert.Equal("Dismas, use Wicked Slice on Cultist!", said[1].Words);
+            r.Step(CoopHub.SignalLineMs);
+            Assert.Empty(r.Hub.Speeches());
+        }
+
+        [Fact]
+        public void Without_a_living_hero_the_ping_has_no_speaker()
+        {
+            var r = new Rig();
+            var fight = Fight.Select(Fight.Dismas);
+            fight.FindActor(Fight.Vann).Alive = false;
+            r.Show(fight);
+            r.Say(Rig.GuestConn, new { type = "signal", kind = "react", react = "help" });
+            r.Hub.Pump();
+            Assert.Equal(0u, Assert.Single(r.Hub.Speeches()).Hero); // the corner shows "Quinn: Help!" instead
+            Assert.Equal("Quinn: Help!", r.Hub.SignalLine);
+        }
+
+        [Fact]
         public void Reactions_and_targets_read_as_short_lines()
         {
             var r = new Rig();

@@ -99,7 +99,8 @@ namespace Dd2CouchCoopPlus.Core
     public enum ManageVerb { EquipSkill, UnequipSkill, EquipItem, UnequipItem }
     public enum InstructionKind { ExecuteHeroAction, ApplyVote, ConfirmCompleted, ConfirmCancelled }
     public enum PartyKind { Vote, BothConfirm }
-    public enum PartyOutcome { Unanimous, Dice, SinglePick, NoPick, Confirmed, Declined, Cancelled }
+    /// <summary>Majority: one option had the most picks. Dice: the options with the most picks were level. NotAgreed: the question needed everyone, and the picks differed.</summary>
+    public enum PartyOutcome { Unanimous, Majority, NotAgreed, Dice, SinglePick, NoPick, Confirmed, Declined, Cancelled }
     public enum HeroActionState { Open, InFlight }
 
     // ---------- requests and results ----------
@@ -251,6 +252,12 @@ namespace Dd2CouchCoopPlus.Core
         public SpendingMode SpendingMode;
         public List<SeatView> Seats = new List<SeatView>();
         public List<OwnershipView> Ownership = new List<OwnershipView>();
+        /// <summary>Heroes that go to another player once their turn is over.</summary>
+        public List<HeroMoveView> HeroMoves = new List<HeroMoveView>();
+        /// <summary>Who played a hero before the last change ("Ask for yours back").</summary>
+        public List<HeroMoveView> HeroesBefore = new List<HeroMoveView>();
+        /// <summary>Open questions "may I play that hero?".</summary>
+        public List<HeroAskView> HeroAsks = new List<HeroAskView>();
         public HeroActionView HeroAction;   // null when none
         public PartyView Party;             // null when none
         public PurseView Purse;
@@ -266,9 +273,21 @@ namespace Dd2CouchCoopPlus.Core
         public SeatState State;
         public bool IsHost;
         public bool Takeover;
+        /// <summary>The phone's connection is slow.</summary>
+        public bool Slow;
     }
 
     public sealed class OwnershipView { public uint HeroId; public int Seat; public bool Yours; public bool YouMayAct; }
+
+    public sealed class HeroMoveView { public uint HeroId; public int Seat; /* the host ordered it: only the host takes it back */ public bool ByHost; }
+
+    public sealed class HeroAskView
+    {
+        public int Id, FromSeat;
+        public uint HeroId;
+        /// <summary>This seat may say yes or no.</summary>
+        public bool YouAnswer;
+    }
 
     public sealed class HeroActionView
     {

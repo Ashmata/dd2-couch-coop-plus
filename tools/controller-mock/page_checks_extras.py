@@ -382,6 +382,19 @@ def run_drive(t):
         ctl(tell=json.dumps({"type": "screens", "cards": []}))
         ctl(tell=json.dumps({"type": "loot", "open": True, "title": "Loot", "text": "", "gains": [], "items": [{"key": "0:gold", "name": "Gold", "desc": "", "qty": 20}]}))
         seen_loot = until("__t.scr() === 'loot'")
+        if host:
+            left = lambda: [m for m in t.log()["other"] if m.get("type") == "loot" and m.get("verb") == "leave"]
+            word = "document.getElementById('lootleave').textContent"
+            n0 = len(left())
+            cdp.js("document.getElementById('lootleave').click(); document.getElementById('lootleave').click()")
+            time.sleep(0.3)
+            check("loot: a bounced double tap on Leave the rest leaves nothing", len(left()) == n0 and cdp.js(word) == "Sure? Tap again to leave it", cdp.js(word))
+            check("loot: Leave the rest is not armed for ever", until(word + " === 'Leave the rest'", 5000), cdp.js(word))
+            cdp.js("document.getElementById('lootleave').click()")
+            time.sleep(0.4)
+            cdp.js("document.getElementById('lootleave').click()")
+            time.sleep(0.3)
+            check("loot: two separate taps leave it", len(left()) == n0 + 1, left())
         ctl(combat=0, place="node")
         ctl(tell=json.dumps({"type": "loot", "open": False}))
         check(who + ": fight, results, loot, then the Drive tab opens by itself at the stop", seen_loot and until("__t.scr() === 'pc'", 4000), cdp.js("__t.scr()"))

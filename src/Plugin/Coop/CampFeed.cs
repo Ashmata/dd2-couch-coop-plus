@@ -547,6 +547,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             HeroSheet h;
             List<PickPath> paths;
             if (!_game.TryReadHero(hero, out h, out paths) || h == null) return null;
+            string json = HeroInfo(hero, h, paths, icons);
+            _readers[seat] = new Reader { Hero = hero, Sheet = h, Sent = json };
+            return json;
+        }
+
+        /// <summary>Everything about one hero before they are in the party: at the hero pick, and at the Inn for an empty place.</summary>
+        internal static string HeroInfo(uint hero, HeroSheet h, List<PickPath> paths, IIconIndex icons)
+        {
             var j = new JsonOut();
             j.Obj().Str("type", "heroinfo").Num("id", hero).Num("hpMax", h.HpMax).Num("slots", h.SkillSlots).Str("quote", TextClean.Capped(h.Quote, 200));
             CoopView.HeroFacts(j, h);
@@ -567,9 +575,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 foreach (string line in p.Lines) j.Val(TextClean.Capped(line, 300));
                 j.EndArr().EndObj();
             }
-            string json = j.EndArr().EndObj().ToString();
-            _readers[seat] = new Reader { Hero = hero, Sheet = h, Sent = json };
-            return json;
+            return j.EndArr().EndObj().ToString();
         }
     }
 }

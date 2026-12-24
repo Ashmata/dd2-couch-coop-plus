@@ -24,11 +24,14 @@ type config struct {
 	RoomAge      time.Duration // -room-age-ms / ROOM_AGE_MS (default one day)
 	CallsPerMin  int           // -calls-per-min / CALLS_PER_MIN (default 60)
 	LoadsPerMin  int           // -loads-per-min / LOADS_PER_MIN (default 1500)
+	MaxLines     int           // -max-lines / MAX_LINES (default 3000): lines open at the same moment, in all
+	LinesPerIP   int           // -lines-per-ip / LINES_PER_IP (default 64): ... from one address (an IPv6 /64 counts as one)
 	LogFormat    string        // -log-format / LOG_FORMAT: text | json
 	Tick         time.Duration // how often a room with guests renews its quiet clock in the database
 
 	Log          *slog.Logger
 	calls, loads *limiter
+	lines        *lines
 }
 
 func parseConfig(args []string, getenv func(string) string, logOut io.Writer) (*config, error) {
@@ -55,6 +58,8 @@ func parseConfig(args []string, getenv func(string) string, logOut io.Writer) (*
 	age := fs.Int64("room-age-ms", envInt("ROOM_AGE_MS", 24*60*60*1000), "close any room after this many ms")
 	fs.IntVar(&c.CallsPerMin, "calls-per-min", int(envInt("CALLS_PER_MIN", 60)), "lines one address may open per minute")
 	fs.IntVar(&c.LoadsPerMin, "loads-per-min", int(envInt("LOADS_PER_MIN", 1500)), "page and picture loads one address may make per minute")
+	fs.IntVar(&c.MaxLines, "max-lines", int(envInt("MAX_LINES", 3000)), "lines open at the same moment, in all (0 = no cap)")
+	fs.IntVar(&c.LinesPerIP, "lines-per-ip", int(envInt("LINES_PER_IP", 64)), "lines one address may have open at the same moment (0 = no cap)")
 	fs.StringVar(&c.LogFormat, "log-format", env("LOG_FORMAT", "text"), "text or json")
 	tick := fs.Int64("tick-ms", 30000, "how often rooms with guests renew their quiet clock in the database")
 	fs.SetOutput(logOut)
@@ -79,6 +84,7 @@ func parseConfig(args []string, getenv func(string) string, logOut io.Writer) (*
 	}
 	c.Log = slog.New(lh)
 	c.calls, c.loads = newLimiter(c.CallsPerMin, time.Minute), newLimiter(c.LoadsPerMin, time.Minute)
+	c.lines = newLines(c.MaxLines, c.LinesPerIP)
 	return c, nil
 }
 

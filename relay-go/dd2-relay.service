@@ -62,6 +62,10 @@ SystemCallFilter=~@privileged
 CapabilityBoundingSet=
 AmbientCapabilities=
 LimitNOFILE=65536
+# If the caps in the program (MAX_LINES, LINES_PER_IP) are ever not enough, only the relay is restarted, never the server.
+MemoryHigh=512M
+MemoryMax=768M
+TasksMax=256
 
 [Install]
 WantedBy=multi-user.target

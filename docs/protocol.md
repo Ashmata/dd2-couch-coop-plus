@@ -12,7 +12,8 @@ Rules of the road:
 | type | fields | meaning |
 |---|---|---|
 | `hello` | `token` (string, may be empty), `name` (string) | First message after connecting. `token` is the device token from an earlier `welcome`, kept in `localStorage`. |
-| `ping` | `n` (number) | Every 5 s. |
+| `ping` | `n` (number), `ms` (optional: the last round trip the phone measured) | Every 5 s. `ms` only decides the "slow" label. |
+| `hero` | `verb` (`move`, `ask`, `answer`, `withdraw`), `hero`, `seat` (move: to whom), `id` and `yes` (answer, withdraw) | Who plays which hero. Answered with `heronote`. |
 | `act` | `id` (string, unique per tap, max 64), `v` (number: the `turn.v` the tap was based on), `kind` (`"skill"` or `"pass"`), `hero` (number), `skill` (string, for skill), `target` (number, for skill) | Order for one of your heroes. |
 | `rename` | `name` | Change display name. |
 
@@ -22,6 +23,7 @@ Rules of the road:
 |---|---|---|
 | `welcome` | `status` (`"seated"`, `"pending"`, `"rejected"`), `token` (string: store it), `seat` (number, 0 unless seated), `name`, `protocol` (1) | Reply to `hello`. `pending` means: show "ask the host to accept you on the Shared Screen" and wait; a `welcome` with `seated` follows on approval without a new `hello`. |
 | `pong` | `n` | Reply to `ping`. |
+| `heronote` | `ok`, `text` | Reply to `hero`, to that phone only. |
 | `result` | `id`, `code` (`"ok"`, `"stale"`, `"notYours"`, `"nothingToDecide"`, `"invalidOption"`, `"busy"`, `"badRequest"`, `"failed"`), `message` (sentence to show), `duplicate` (bool) | Reply to `act`. `failed` = accepted by the rules but the game refused to perform it. |
 | `view` | see below | Complete state for this seat. |
 | `bye` | `message` | Server is closing this connection on purpose (for example, the seat was opened on another device). Do not auto-reconnect. |
@@ -57,6 +59,7 @@ Rules of the road:
 - `turn.phase`: `"idle"` (not in combat), `"choose"` (a hero is waiting for an order), `"acting"` (an order is being carried out or an animation is playing), `"enemy"` (an enemy is acting).
 - `turn.skills` is present only when `phase` is `"choose"` and `youMayAct` is true. The pass skill is not listed; use `canPass`. `kind` is `"skill"`, `"move"` or `"item"`. Names are plain text (any game markup is stripped by the server).
 - `turn.v` changes whenever a new choice opens. Send it back as `act.v`.
+- Seats carry `slow`. Heroes carry `next` (the seat it goes to when this turn is over; `nextHost`: the host ordered it, so its player cannot stop it) and `was` (the seat that played it before). `asks` lists open questions: `id`, `hero`, `from`, `answer` (you may answer it).
 - `youMayAct` is true when the acting hero is yours, or you are the host and Play for Them is on for its owner (the seat's `takeover` field).
 - `notices`: newest last, at most 20.
 
@@ -258,7 +261,7 @@ Answer to the host's phone only: `hostnote` with `ok` (bool) and `text` ("You pl
 
 ## Host controller code: the host's own phone (2026-12-10)
 
-The F8 panel's **Use My Phone as the Host Controller** shows the HOST CONTROLLER QR: the room's link (same Wi-Fi first,
+The F8 panel's **Connect Your Phone** shows the HOST CONTROLLER QR: the room's link (same Wi-Fi first,
 else the remote play link) with a one-time code after the key, `…/#k=<key>&h=<code>`. Server code:
 `src/Plugin/Coop/Hub/HostClaim.cs`; flow and screens: `docs/host-panel-flow.md`.
 

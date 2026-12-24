@@ -20,6 +20,7 @@ The bridge joins the rules core (`src/Core`), the game access (`src/Plugin/Adapt
 | `GameCombatAdapter.cs` | game | `IGameCombat` over `GameCombatApi`; orders wrapped in `NativeInputGuard.Trusted()` |
 | `GamePartyAdapter.cs` | game | `IGameParty` over `GamePartyApi`; changes wrapped in `NativeInputGuard.Trusted()` |
 | `Panel/RemotePanelPresenter.cs` | no | the Remote play section's words from `RemoteStatus` + hub facts |
+| `Hub/Heroes.cs` | no | part of `CoopHub`: `hero` messages (pass on, ask, answer, withdraw) and their `heronote` reply |
 | `Hub/HostPhoneSeats.cs` | no | part of `CoopHub`: the host phone's `playFor` and `remove` (same calls as the F8 panel) |
 | `Hub/ScreenCards.cs` | no | part of `CoopHub`: sends `screens`, takes `screen` |
 | `Screens/ScreenFeed.cs` | no | run end, tutorials, memories, hero death and "The Shared Screen needs a click"; rules for who may press |
@@ -31,7 +32,7 @@ The bridge joins the rules core (`src/Core`), the game access (`src/Plugin/Adapt
 | `Bridge/Drawing.cs` | Unity | part of `CoopBridge`: `OnGUI`, the themed host panel, banner, Inn rooms, dice and cart overlays, the panel's button actions |
 | `Bridge/PlainPanel.cs` | Unity | part of `CoopBridge`: the plain fallback panel (Shift+F8) |
 
-`Plugin.cs` now adds `Coop.CoopBridge` instead of `Web.WebHost`. `CombatProbe` stays as a debug tool. `WebHost.cs` and `ExperimentSession.cs` still compile but nothing creates them any more (the bridge only reuses `ExperimentSession.LoadPage`); the web harness still builds from them unchanged.
+`Plugin.cs` attaches three parts, each on its own so one that fails leaves the others running: `Adapter.GameHooks` (guards on the mouse, travel events, start-up check in the log), `Coop.CoopBridge` (everything else) and `Coop.TitleScreen`. The first experiment's demo server lives on only in `tools/webhost-harness`.
 
 ## One frame
 
@@ -160,7 +161,7 @@ Screen cards and the host phone (2026-12-09, nothing has run in the game):
 2. Tutorials: a pop-up tutorial really opens the tutorial page that `IsTutorialArchiveDisplaying` reports, the words come from `tutorial_t<id>_title/_description`, and `TryCloseScreen()` closes it. Small tutorial toasts are not blocking and get no card. The words are written for a mouse and keyboard (`<mouse picture>[DRAG]`, `[SHIFT-<mouse picture>]`, `[I]`): `Coop/Screens/TutorialText.cs` rewrites each paragraph for phones (mouse pictures as words, key hints in quotes, other pictures kept as `[name]` for the page), so no stray brackets reach a phone (reported 2026-12-15; read from the game's text for all 117 tutorials, not yet seen on a phone).
 3. Memories: the Altar's memory picker (`AltarMemorySelectionPanelBhv`) is read when open, the hero's id matches the one the session knows (if not, anyone may choose), and `AltarSelectMemoryBhv.SelectMemory()` picks it.
 4. Hero death: the fight's actor list marks a dead hero `Alive = false` while still listed, so the owner's card and the notice appear once.
-5. Host phone: Play for Them / Give Back and Remove from the Settings menu behave like the F8 panel.
+5. Host phone: Play for Them / Give Back and Remove on the player screen (Party in the footer) behave like the F8 panel.
 
 Group decisions (nothing has run in the game; riskiest first):
 

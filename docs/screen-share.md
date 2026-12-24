@@ -14,21 +14,21 @@ window stays off screen, and every control and status is in F8.
 
 ## In plain words
 
-1. The host presses **Share My Screen** in the F8 panel (Connect → Online (Online Co-op), step 2 "Start screen share of the game window" (before the watch link is sent; it can be skipped)). While sharing, a line with a Stop button sits above the tabs. The mod opens its own small Edge
+1. The host presses **Share My Screen** in the F8 panel (Connect → WAN (Online Co-op), step 2 "Share your screen" (before the watch link is sent; it can be skipped)). While sharing, a line with a Stop button sits above the tabs. The mod opens its own small Edge
    or Chrome window, parked off screen, that shares the game window straight away, with the game's sound and no
    browser share box (see "No picker" below for how, and its limits). If that cannot work, nothing is shared and
    F8 says why in red. There is no way to pick another window by hand.
 2. The mod checks that what is shared really is the game window. Anything else (another window, the whole
    screen, a browser tab) is refused at once: "That is not the game window. Only Darkest Dungeon II can be
    shared; nothing was sent."
-3. A friend far away gets the **watch link** first: it is the link in the F8 panel's invite (Connect → Online (Online Co-op), step 3: **Copy Invite (Watch Link)**, or its QR code).
+3. A friend far away gets the **watch link** first: it is the link in the F8 panel's invite (Connect → WAN (Online Co-op), step 3: **Copy Invite Link**; its QR code only on request, glowing red).
    They open it on a laptop or TV, the host lets them in, and they see and hear the game. Below the picture the
    watch page shows the **player code and link**, so they can join with a phone as a player (the host's Accept
-   still applies). People in the room scan the QR code under Connect → Local (Couch Co-op), which is the controller (player) link.
+   still applies). People in the room scan the QR code under Connect → LAN (Couch Co-op), which is the controller (player) link.
 4. Players who already have a controller can also watch on it: a **Watch** button in the footer opens the game
    in a small box or big over the page.
 5. **Stop** on the sharing line (F8) ends it for everyone. **Restart**, the **quality**, the sound and what
-   reaches each watcher are in F8 too (Online guide step 2, and Players & Settings while sharing).
+   reaches each watcher are in F8 too (WAN guide step 2, and Players & Settings while sharing).
 6. The video goes **peer to peer**, from the host PC straight to each watcher (WebRTC). The relay only carries
    the sealed setup messages (offers, answers, network candidates); it never sees or stores the picture or sound.
 
@@ -59,7 +59,7 @@ window stays off screen, and every control and status is in F8.
   only for a watcher the host let in. It is the normal player link `…/#k=<link key>`: the watcher already
   holds that key, so the code gives nothing new. The host's Accept still applies when they join as a player.
 - The F8 panel's invite for friends far away is the **watch link**: its QR code and **Copy Invite
-  (Watch Link)** (one sentence and the link). "Copy Player Link Only" is under More Options. The plain
+  Link** (one sentence and the link). "Copy Player Link Only" is under More Options. The plain
   panel has "Copy invite (watch link)". The room's QR code is the controller link (docs/host-panel-flow.md).
 
 ### Watchers always need the host's Accept
@@ -469,7 +469,7 @@ on the same Wi-Fi it is no problem. The share page shows:
 ## The viewer
 
 - **Watch page** (watch link): the picture with **Full screen** (it says **Exit full screen**, with the same label for screen readers, while in full screen, and goes back by itself when Esc or the browser leaves it), **Pop out**, **Mute**, a short **volume** slider and **Stats**, the status line
-  ("Watching as Sam · game sound"), and the "CONTROLLER QR (player link)" box with the player code, link and Copy. No game tabs,
+  ("Watching as Sam · game sound"), and the "To play: scan this with your phone or tablet" box with the player code, link and Copy. No game tabs,
   no seat. If the host stops, it says "The host stopped sharing." and the picture returns when they share
   again. After a blocked network or a removal it waits for **Watch again**.
 - **Watch box for players:** a **Watch** button in the footer while the host shares. A **small box** floats in
@@ -651,9 +651,9 @@ What the watch page does that depends on the browser, and what we found:
 
 ## Check in the real game
 
-1. F8 → Connect → Online (Online Co-op) → step 2 → **Share My Screen**: a small window opens and shares straight away; the panel says
+1. F8 → Connect → WAN (Online Co-op) → step 2 → **Share My Screen**: a small window opens and shares straight away; the panel says
    sharing, game sound (application audio). Check no browser share box appeared.
-2. Watch link (F8 → Connect → Online (Online Co-op) → Copy Invite) on a laptop: the host gets "wants to watch", accepts; picture and
+2. Watch link (F8 → Connect → WAN (Online Co-op) → Copy Invite) on a laptop: the host gets "wants to watch", accepts; picture and
    sound arrive; the join code on the laptop opens the normal join (Accept).
 3. A player phone on the same Wi-Fi: **Watch**, small and big, fight screen does not jump.
 4. Exclusive full screen: the panel should say "Switch to borderless or windowed for screen share…" under the share

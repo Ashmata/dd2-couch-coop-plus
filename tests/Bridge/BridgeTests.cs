@@ -150,10 +150,10 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             r.Show(Fight.Select(Fight.Vann));
             JsonElement v = r.View(Rig.GuestConn);
 
-            Assert.Equal(new[] { "type", "v", "you", "seats", "inCombat", "round", "heroes", "enemies", "order", "turn", "notices" },
+            Assert.Equal(new[] { "type", "v", "you", "seats", "inCombat", "round", "heroes", "asks", "enemies", "order", "turn", "notices" },
                          v.EnumerateObject().Select(p => p.Name).ToArray());
             Assert.Equal(new[] { "seat", "name", "isHost" }, v.GetProperty("you").EnumerateObject().Select(p => p.Name).ToArray());
-            Assert.Equal(new[] { "seat", "name", "state", "takeover" }, v.GetProperty("seats")[0].EnumerateObject().Select(p => p.Name).ToArray());
+            Assert.Equal(new[] { "seat", "name", "state", "takeover", "slow" }, v.GetProperty("seats")[0].EnumerateObject().Select(p => p.Name).ToArray());
             Assert.Equal(new[] { "id", "name", "cls", "owner", "rank", "alive", "hp", "hpMax", "stress" },
                          v.GetProperty("heroes")[0].EnumerateObject().Select(p => p.Name).ToArray());
             Assert.Equal(new[] { "id", "name", "rank", "size", "alive", "hp", "hpMax" },
@@ -212,6 +212,25 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             r.Step();
             Assert.Equal(2, r.Net.Last(Rig.HostConn, "look").GetProperty("targets").GetArrayLength());
             Assert.Equal(marked, detail.Highlights.Count); // watching changes nothing on the Shared Screen
+        }
+
+        [Fact]
+        public void The_icon_key_lists_what_the_moves_could_add()
+        {
+            var r = new Rig();
+            var detail = new Dd2CouchCoopPlus.Plugin.Coop.Testing.ScriptedDetail(r.Game);
+            r.Hub.Detail = detail;
+            r.Show(Fight.Select(Fight.Vann));
+            r.SayRaw(Rig.GuestConn, "{\"type\":\"look\",\"moves\":" + Fight.Vann + "}");
+            r.Step();
+            var m = r.Net.Last(Rig.GuestConn, "moves");
+            Assert.True(m.GetProperty("turn").GetBoolean());
+            Assert.Equal(2, m.GetProperty("effects").GetArrayLength());        // each effect once, however many moves give it
+            var blind = m.GetProperty("effects")[0];
+            Assert.Equal("Blind", blind.GetProperty("name").GetString());
+            Assert.Equal("slice", blind.GetProperty("by")[0].GetProperty("skill").GetString());   // his usable moves, not the made-up equipped ones
+            Assert.Equal("the target", blind.GetProperty("by")[0].GetProperty("on").GetString());
+            Assert.Empty(detail.Highlights);                                   // reading changes nothing on the Shared Screen
         }
 
         [Fact]
@@ -609,6 +628,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             r.Show(Fight.Select(Fight.Vann, turn: 2));
             Assert.True(r.GuardBlocked);
             Assert.Equal("Quinn's turn: Vann", r.Hub.Panel.Banner);
+            Assert.Equal("Quinn's turn: Vann", r.Hub.Panel.Corner);  // in a fight the corner shows it
         }
 
         [Fact]

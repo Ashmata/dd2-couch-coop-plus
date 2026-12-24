@@ -2,7 +2,7 @@
 
 `src/Core` is the game-free, network-free rules core: it decides who may do what and hands each game action to the caller exactly once. netstandard2.0, no dependencies, no I/O, no threads, no timers. **All calls must come from one thread.**
 
-Main files: `Types.cs` (every public type), `Session.cs` (seats, ownership), `Session.Decisions.cs` (requests, decisions, purse), `Session.Manage.cs` (hero management), `Session.View.cs` (snapshots). The table extras added 2026-12-09 (see "Table extras" below) live in `AddonTypes.cs`, `Session.Signals.cs`, `Session.Dibs.cs`, and `Session.Wishlist.cs`.
+Main files: `Types.cs` (every public type), `Session.cs` (seats), `Session.Heroes.cs` (who plays which hero), `Session.Decisions.cs` (requests, decisions, purse), `Session.Manage.cs` (hero management), `Session.View.cs` (snapshots). The table extras added 2026-12-09 (see "Table extras" below) live in `AddonTypes.cs`, `Session.Signals.cs`, `Session.Dibs.cs`, and `Session.Wishlist.cs`.
 
 ## Setup
 
@@ -32,10 +32,16 @@ Seats stay until `FreeSeat`. Seat 1 (host) never goes Away by default (`SessionO
 
 ## Ownership (host only: pass the acting seat, the core refuses non-hosts)
 
-- `AssignHero(1, heroId, seat)`: refused with `Busy` while that hero has an open action decision, or a management request queued or being executed. `UnassignHero(heroId)` for heroes that left.
+Code: `Session.Heroes.cs`. Everyone may use the calls that take an acting seat; the core decides what that seat may do.
+
+- `AssignHero(1, heroId, seat)` (host only): refused with `Busy` while that hero has an open action decision, or a management request queued or being executed. Records no previous owner (used when heroes are first dealt out).
 - `OwnerOf(heroId)`: unassigned heroes belong to seat 1.
-- `NoteParty(heroIds)` (adapter, every time the party it reads changes; living heroes): a hero not seen before that joins a party already known (replacement hero, Bounty Hunter) and has no owner yet goes to `SeatWithFewestHeroes(party)`: the host or a connected guest owning the fewest party heroes; a tie goes to the host if the host is among the fewest (the old rule), else the lowest seat. Away guests are skipped. A party with no known hero (first look, new run) is only recorded. Returns the heroes given out and adds a notice. The spec's "if equal, vote" is not built.
-- `SeatWithFewestHeroes(partyHeroIds)`: the rule above on its own, public so the adapter can ask without giving anything out. Unassigned heroes count for the host.
+- `MoveHero(actingSeat, hero, toSeat)`: the owner passes on their own hero, the host moves any. During that hero's turn (`NoteTurn(heroId)`), or while it is busy, the move is kept and settled by `Tick` afterwards (`SessionView.HeroMoves`; `ByHost`: only the host can take it back). The old owner is remembered (`HeroesBefore`), so a returning player can ask for the hero back.
+- `AskForHero(seat, hero)`, `AnswerAsk(seat, askId, yes)`, `WithdrawAsk`: the hero's player answers; the host answers while that player is away. After a No, or after taking it back, the same question rests for `AskAgainMs` (30 s). Open questions are in `SessionView.HeroAsks`.
+- `FreeSeat` drops that seat's moves and questions. `NewExpedition()` (while heroes are being chosen) forgets previous owners and losses.
+- `NoteParty(heroIds)` (adapter, every time the party it reads changes; living heroes): a hero not seen before that joins a party already known goes to the player who lost one, oldest loss first; with no loss it goes to `SeatWithFewestHeroes(party)` (the host or a connected guest; a tie goes to the lowest seat). At a hero's shrine only one hero fights, so the adapter does not report that fight as the party.
+- `PickersFor(places)`: which seats choose a new hero for the empty places at the Inn (the player who lost one; the host while that player is away; 0 = anyone, for a loss nobody saw). `PlaceNewHero(hero, seat, name, places, by)` gives the chosen hero to that player, or to the host if the player was removed meanwhile. Also right when `NoteParty` saw the hero first.
+- `NoteDelay(seat, ms)`: the phone's own measured round trip; `SeatView.Slow` from 400 ms, fine again below 250.
 - `SetTakeover(1, seat, on)`: host may act for that seat's heroes. Cleared automatically when that seat pings, reconnects or sends a request (`SessionOptions.AutoClearTakeoverOnReturn`).
 - `CanAct(seat, heroId)`: use this to decide whether to block the host's native input on a guest's turn.
 - `SetSpendingMode(1, Shared | HostOnly)`.
@@ -75,7 +81,7 @@ if (r.Instruction != null) Perform(r.Instruction);   // exactly once, ever
 
 **Party decision** (one slot, a vote *or* a both-confirm; opening one replaces the other):
 - `OpenVote(title, options, sides = 0)`: resolves as soon as every present (connected) seat has picked. Same picks = `Unanimous`. Different picks = `Dice`: every voting seat rolls d20, highest wins, tied seats re-roll (max 20 re-rolls, then lowest seat). `Instruction.Party` holds `OptionId`, `WinningSeat`, `Picks` and every `DiceRound` for the UI.
-- `ResolveVoteNow()` when time is up (coach reached the fork): one pick stands (`SinglePick`), different picks roll, no picks returns `Code == NoPick` with no instruction: fall back to the host.
+- `ResolveVoteNow()` when time is up (coach reached the fork): one pick stands (`SinglePick`), the most picks win (`Majority`), a tie at the top rolls (`Dice`), no picks returns `Code == NoPick` with no instruction: fall back to the host.
 - `OpenConfirm(title, declineCancels)`: completes when every present seat, including the host, is ready. An Away seat is not waited for. Never dice. With `declineCancels` (retreat) any seat's decline yields `ConfirmCancelled`.
 - `ResolveIfComplete()`: call after `Tick()`/`MarkAway()` returns a change. If the seat being waited on has left, it resolves and returns the instruction; otherwise `Waiting` and nothing changes.
 - A resolved decision stays in the view (with its result and dice) until `CloseParty()` or the next open.

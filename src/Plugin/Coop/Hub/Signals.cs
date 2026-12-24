@@ -23,9 +23,54 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
         /// <summary>
         /// The newest signal as one line ("Quinn: Careful!") for <see cref="SignalLineMs"/>, else null. For the
-        /// Shared Screen; not drawn yet (see docs/protocol-addons.md, "Shared Screen").
+        /// Shared Screen's corner, when the sender has no hero to put a bubble over (docs/protocol-addons.md, "Shared Screen").
         /// </summary>
         public string SignalLine { get { return _signalLine != null && _clock.NowMs < _signalLineUntil ? _signalLine : null; } }
+
+        private sealed class Said { public Speech What; public long Until; }
+        private readonly SortedDictionary<int, Said> _said = new SortedDictionary<int, Said>();
+
+        /// <summary>Each player's newest signal while it is fresh, for the speech bubbles (Panel/PingBubbles.cs).</summary>
+        public List<Speech> Speeches()
+        {
+            var list = new List<Speech>();
+            foreach (var s in _said.Values) if (_clock.NowMs < s.Until) list.Add(s.What);
+            return list;
+        }
+
+        /// <summary>The hero who speaks for a player: the one whose turn it is if it is theirs, else their frontmost living one. 0 = none.</summary>
+        private uint Speaker(int seat)
+        {
+            CombatSnapshot snap = _tracker.Snapshot;
+            if (!snap.InCombat)
+            {
+                foreach (PartyHero h in _tracker.Party) if (h.Alive && _session.OwnerOf(h.Id) == seat) return h.Id;
+                return 0;
+            }
+            ActorSnapshot best = null;
+            foreach (ActorSnapshot a in snap.Actors)
+            {
+                if (!TurnTracker.IsHero(a) || !a.Alive || _session.OwnerOf(a.Id) != seat) continue;
+                if (a.Id == snap.CurrentActorId) return a.Id;
+                if (best == null || a.Rank < best.Rank) best = a;
+            }
+            return best == null ? 0 : best.Id;
+        }
+
+        /// <summary>The signal as its sender would say it: "Careful!", "Vann, hit Cultist!", "Vann, use Slice on Cultist!".</summary>
+        private string SpokenText(Signal s)
+        {
+            if (s.Kind == SignalKind.React) return ReactionWords(s.Reaction);
+            string to = s.HeroId == 0 ? null : ActorName(s.HeroId), target = s.TargetId.HasValue ? ActorName(s.TargetId.Value) : null;
+            if (s.Kind == SignalKind.Target) return (to == null ? "Hit " : to + ", hit ") + target + "!";
+            return (to == null ? "Use " : to + ", use ") + SkillWords(s) + (target == null ? "" : " on " + target) + "!";
+        }
+
+        private string SkillWords(Signal s)
+        {
+            SkillMeta meta = _tracker.MetaOf(s.SkillId);
+            return meta == null || string.IsNullOrEmpty(meta.Name) ? s.SkillId : TextClean.Plain(meta.Name, s.SkillId);
+        }
 
         /// <summary><c>{type:"signal", kind, to?, hero?, skill?, target?, react?}</c> from a phone. Answer: <c>addonnote</c>.</summary>
         private void SignalMessage(Conn c, Dictionary<string, string> m)
@@ -63,6 +108,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 string text = SignalText(s);
                 _signalLine = text;
                 _signalLineUntil = _clock.NowMs + SignalLineMs;
+                _said[s.FromSeat] = new Said { What = new Speech { Seat = s.FromSeat, Hero = Speaker(s.FromSeat), Words = SpokenText(s) }, Until = _signalLineUntil };
                 string json = SignalJson(s, text, -1);
                 foreach (var c in _conns.Values)
                     if (c.Seat != 0 && c.Seat != s.FromSeat && !c.Closed && c.HasView)
@@ -128,9 +174,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             string target = s.TargetId.HasValue ? ActorName(s.TargetId.Value) : null;
             if (s.Kind == SignalKind.Target)
                 return who + ": " + (s.HeroId != 0 ? ActorName(s.HeroId) + ", hit " : "hit ") + target;
-            SkillMeta meta = _tracker.MetaOf(s.SkillId);
-            string skill = meta == null || string.IsNullOrEmpty(meta.Name) ? s.SkillId : TextClean.Plain(meta.Name, s.SkillId);
-            return who + " suggests " + ActorName(s.HeroId) + " uses " + skill + (target == null ? "" : " on " + target);
+            return who + " suggests " + ActorName(s.HeroId) + " uses " + SkillWords(s) + (target == null ? "" : " on " + target);
         }
 
         public static string ReactionWords(string id)

@@ -13,6 +13,18 @@
 - **Region cards** list the goal's reward; picks appear as name tags on the game's cards.
 - `[token_x]` in game texts becomes the game's picture (`pictures()` in the page).
 
+## A new hero for an empty place
+
+Built and tested outside the game; not run in the game yet.
+
+- **Who sees it:** everyone. Empty places show on the Inn's first page, in the Heroes tab and on the player screen, and everyone can open the list.
+- **Who chooses:** the player who lost the hero, and they play the new one; the host while that player is away; anyone when nobody saw the loss, because it happened before the game was last started (`Session.PickersFor`, 0 = anyone). The host may fill any place and says who plays the hero. Others can suggest one. The host can still choose on the Shared Screen.
+- **Anyone (Ashmata, 2026-12-23):** one player may fill every open place, then pass heroes on. Passing moves who controls the hero; it does not open the choice again. The mod has no swap: a hero who has joined stays. The game's code has parts for replacing a living hero at the Inn (`TryRemovePartyActor` in `InnReplacementActorBhv.AddHeroToParty`), perhaps only for Kingdoms; not tried. Ashmata, 2026-12-23: no swap, try it as it is first.
+- **Who can be chosen:** the game's own list for this screen, minus anyone already in the party or dead (checked again before joining).
+- **Messages:** `inn` carries `pickers` (one seat per empty place, 0 = anyone), `recruits` (`id`, `name`, `cls`, `icon`) and `joining` (hero id). `{type:"inn", verb:"about", hero}` is answered with `heroinfo` (path, skills, quirks); `{type:"inn", verb:"recruit", hero}` takes the hero (`seat` = who plays them, the host only); `{type:"inn", verb:"suggest", hero}` is a line for everyone, once per 5 s.
+- **Log:** `party places: ...` when the places change, and `new hero ...` for each try.
+- **How it joins:** `GameInnApi.Recruit` opens the game's own choice (`ToggleInnReplacementScreen`), clicks the matching hero there (`InnReplacementActorBhv.OnPointerClick`) and checks that they are in the party. It keeps trying for 8 s, then a notice says it did not work.
+
 ## Selling from the shared bag (task dd2-67)
 
 `SellFeed` (game-free, `Coop/Hub/Selling.cs`) holds the rules; `GameSellApi` (`Adapter/Selling/`) talks to the game. Built and tested outside the game; not run in the game yet.

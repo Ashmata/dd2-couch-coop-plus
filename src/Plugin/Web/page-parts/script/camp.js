@@ -15,13 +15,15 @@
   }
   function onHeroInfo(m) {
     const list = (x, f) => arr(x).slice(0, 30).map(q => f(obj(q)));
-    if (camp.hero && int(m.id, 0) !== camp.hero) return;   // pictures for a hero this player has left
-    camp.info = { id: int(m.id, 0), hpMax: int(m.hpMax, 0), slots: int(m.slots, 0), facts: readFacts(m), quote: str(m.quote, 200),
+    const id = int(m.id, 0), recruit = shown === 'innroom' && inn.look === 'r' + id;
+    if (!recruit && camp.hero && id !== camp.hero) return;   // pictures for a hero this player has left
+    const info = { id: int(m.id, 0), hpMax: int(m.hpMax, 0), slots: int(m.slots, 0), facts: readFacts(m), quote: str(m.quote, 200),
       quirks: list(m.quirks, x => ({ name: str(x.name, 60), good: x.good === true, desc: str(x.desc, 220) })),
       skills: list(m.skills, x => Object.assign(readSkill(x), { id: str(x.id, 100), name: str(x.name, 60), on: x.on === true, locked: x.locked === true, desc: str(x.desc, 420), icon: iconUrl(x.icon) || null })),
       paths: list(m.paths, x => ({ id: str(x.id, 100), name: str(x.name, 60), on: x.on === true, locked: x.locked === true, lines: arr(x.lines).slice(0, 12).map(q => str(q, 300)).filter(Boolean) })) };
     // The game's text starts with the path's own name and "Vestal Path": the card says that already.
-    camp.info.paths.forEach(x => { while (x.lines.length > 1 && (x.lines[0] === x.name || / Path$/.test(x.lines[0]))) x.lines.shift(); });
+    info.paths.forEach(x => { while (x.lines.length > 1 && (x.lines[0] === x.name || / Path$/.test(x.lines[0]))) x.lines.shift(); });
+    if (recruit) inn.info = info; else camp.info = info;
     render();
   }
   function askCamp(verb, extra) { camp.note = ''; if (!send(Object.assign({ type: 'camp', verb }, extra))) { camp.note = 'Not connected. Try again in a moment.'; camp.bad = true; } render(); }

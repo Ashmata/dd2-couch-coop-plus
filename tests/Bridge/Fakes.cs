@@ -431,7 +431,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Net.Clear();
         }
 
-        public void Connect(int conn, string token, string name)
+        public void Connect(int conn, string token, string name, string address = "192.168.1.50")
         {
             if (!Sealed)
             {
@@ -440,7 +440,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
                 Hub.Pump();
                 return;
             }
-            string sid = OpenSealed(conn);
+            string sid = OpenSealed(conn, address);
             Say(conn, new { type = "hello", token, name, peer = sid });
             Hub.Pump();
         }

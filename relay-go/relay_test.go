@@ -45,6 +45,7 @@ func testAssets() *assets {
 type opts struct {
 	idle, age time.Duration
 	calls     int
+	lines     int // per address
 	ipHeader  string
 }
 
@@ -72,7 +73,7 @@ func (r *rig) config() *config {
 	}
 	return &config{DataDir: r.dir, IPHeader: o.ipHeader, RoomIdle: o.idle, RoomAge: o.age, CallsPerMin: o.calls, LoadsPerMin: 100000, Tick: 50 * time.Millisecond,
 		Log:   slog.New(slog.NewTextHandler(io.Discard, nil)),
-		calls: newLimiter(o.calls, time.Minute), loads: newLimiter(100000, time.Minute)}
+		calls: newLimiter(o.calls, time.Minute), loads: newLimiter(100000, time.Minute), lines: newLines(3000, o.lines)}
 }
 
 // start (or restart) the relay on the same data folder.
@@ -530,6 +531,20 @@ func TestGuestFlowControlAndFloods(t *testing.T) {
 	}
 }
 
+// A line that takes nothing holds at most queueBytes in memory, then it is cut.
+func TestQueueIsLimitedInBytes(t *testing.T) {
+	c := &conn{out: make(chan frame, hostQueue), quit: make(chan struct{})}
+	c.once.Do(func() {}) // no socket here: hangUp only marks the line dead
+	big := make([]byte, 16*1024)
+	n := 0
+	for c.send(websocket.TextMessage, big) {
+		n++
+	}
+	if n != queueBytes/len(big) || !c.dead.Load() {
+		t.Fatalf("queued %d messages, dead %v", n, c.dead.Load())
+	}
+}
+
 func TestRoomsCloseByThemselves(t *testing.T) {
 	r := newRig(t, opts{idle: 400 * time.Millisecond, age: 1500 * time.Millisecond})
 	h := r.host(testSecret, 1)
@@ -643,6 +658,40 @@ func TestRateLimits(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		if resp, _ := get(t, r.base()+"/health"); resp.StatusCode != 200 {
 			t.Fatal("health should never be limited")
+		}
+	}
+}
+
+func TestLinesOpenAtOncePerAddress(t *testing.T) {
+	r := newRig(t, opts{lines: 3})
+	a := r.host(strings.Repeat("A", 43), 1)
+	r.host(strings.Repeat("B", 43), 1)
+	r.guest(roomOf(strings.Repeat("A", 43)))
+	if _, resp, err := r.dialHost(strings.Repeat("C", 43), 1, ""); err == nil || resp == nil || resp.StatusCode != 429 {
+		t.Fatalf("a fourth line from one address should be refused: %v %v", err, resp)
+	}
+	if resp, _ := get(t, r.base()+"/g/"+roomOf(strings.Repeat("A", 43))+"/"); resp.StatusCode != 200 {
+		t.Fatalf("the page is not a line: %d", resp.StatusCode)
+	}
+	_ = a.c.Close() // the host goes, and takes the guest's line with it
+	waitFor(t, "both places to be free again", func() bool { l := r.srv.cfg.lines; l.mu.Lock(); defer l.mu.Unlock(); return l.all == 1 })
+	r.host(strings.Repeat("C", 43), 1)
+}
+
+func TestLinesInAllAndNetKey(t *testing.T) {
+	l := newLines(2, 2)
+	l.take("a")
+	l.take("b")
+	if s, _ := l.take("c"); s != 503 {
+		t.Fatalf("full: %d", s)
+	}
+	l.done("a")
+	if s, _ := l.take("c"); s != 0 || len(l.by) != 2 {
+		t.Fatalf("a free place again: %d, %v", s, l.by)
+	}
+	for ip, want := range map[string]string{"203.0.113.9": "203.0.113.9", "2001:db8:1:2:3:4:5:6": "2001:db8:1:2::/64", "2001:db8:1:2::9": "2001:db8:1:2::/64", "odd": "odd"} {
+		if got := netKey(ip); got != want {
+			t.Errorf("netKey(%s) = %s, want %s", ip, got, want)
 		}
 	}
 }
