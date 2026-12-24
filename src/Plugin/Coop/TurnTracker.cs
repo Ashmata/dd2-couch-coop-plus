@@ -24,6 +24,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private readonly Dictionary<string, SkillMeta> _meta = new Dictionary<string, SkillMeta>();
         private readonly HashSet<uint> _openTargets = new HashSet<uint>();
         private string _openKey;
+        private string _turnMark;     // hero, round and turn of the last opened decision; null once an order went out
+        private int _reopened;
         private bool _inFlight;
         private long _executedAtMs;
         private string _signature = "";
@@ -73,6 +75,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         {
             _inFlight = true;
             _executedAtMs = nowMs;
+            _turnMark = null;
         }
 
         /// <summary>Feed every snapshot read from the game, in order.</summary>
@@ -127,10 +130,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     }
                     _session.OpenHeroAction(snap.CurrentActorId, options, canPass);
                     _openKey = key;
+                    NoteOpened(snap, canPass);
                 }
             }
 
-            // A hero that changes hands does so once its turn is over, free actions included.
+            // A hero given away while acting changes hands once that action is done.
             _session.NoteTurn(snap.InCombat && IsHero(snap.FindActor(snap.CurrentActorId)) ? snap.CurrentActorId : 0);
             UpdateParty(snap);
 
@@ -140,6 +144,23 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 _signature = sig;
                 Revision++;
             }
+        }
+
+        /// <summary>Log lines for "my order did nothing" reports: a turn without Pass, and the same turn opened again without a phone order (the host may have used the mouse).</summary>
+        private void NoteOpened(CombatSnapshot s, bool canPass)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            string mark = s.CurrentActorId.ToString(inv) + "|" + s.Round.ToString(inv) + "|" + s.Turn.ToString(inv);
+            if (mark != _turnMark)
+            {
+                _turnMark = mark;
+                _reopened = 0;
+                if (!canPass) _log("turn of " + s.CurrentActorId.ToString(inv) + " opened, pass not possible");
+                return;
+            }
+            _reopened++;
+            if (_reopened <= 5 || _reopened % 50 == 0)
+                _log("turn of " + s.CurrentActorId.ToString(inv) + " opened again without a phone order (" + _reopened.ToString(inv) + "), pass " + (canPass ? "possible" : "not possible"));
         }
 
         private void Forget()

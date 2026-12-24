@@ -49,13 +49,6 @@ namespace Dd2CouchCoopPlus.Core
     public sealed class SessionOptions
     {
         public int AwayAfterMs = 15000;
-        /// <summary>
-        /// A ready check (Inn "Set out", retreat, "Move on?") keeps waiting this long for a seat whose connection just
-        /// closed, so a Wi-Fi blip does not leave a player behind (Ashmata, 2026-12-11). After it, and for a seat that
-        /// only went quiet, the others go without it. Votes have no such clock: they wait until the host acts
-        /// (Session.VoteSeats).
-        /// </summary>
-        public int ReadyGraceMs = 10000;
         public int DiceSides = 20;
         public int MaxRerolls = 20;
         /// <summary>Takeover of a seat ends when that seat's player returns.</summary>
@@ -108,6 +101,8 @@ namespace Dd2CouchCoopPlus.Core
     /// <summary>One controller request. Fill only the fields the Kind needs.</summary>
     public sealed class ActionRequest
     {
+        /// <summary>The adapter passes on something the player said before (their region wish at the Inn): no sign that they are there now. Never set from a phone's message.</summary>
+        public bool SaidEarlier;
         public int Seat;
         public string ActionId;
         public ulong BasedOnVersion;
@@ -252,7 +247,7 @@ namespace Dd2CouchCoopPlus.Core
         public SpendingMode SpendingMode;
         public List<SeatView> Seats = new List<SeatView>();
         public List<OwnershipView> Ownership = new List<OwnershipView>();
-        /// <summary>Heroes that go to another player once their turn is over.</summary>
+        /// <summary>Heroes that go to another player once the action under way is over.</summary>
         public List<HeroMoveView> HeroMoves = new List<HeroMoveView>();
         /// <summary>Who played a hero before the last change ("Ask for yours back").</summary>
         public List<HeroMoveView> HeroesBefore = new List<HeroMoveView>();

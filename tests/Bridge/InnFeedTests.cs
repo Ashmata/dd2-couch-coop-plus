@@ -276,6 +276,39 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
+        public void A_new_player_in_a_seat_is_not_done_shopping_because_the_last_one_was()
+        {
+            _game.At = null; Step();
+            _game.At = "shop"; Step();
+            Ask(2, "done"); Step();
+            _session.FreeSeat(1, 2); Step();
+            _session.ApproveSeat(1, _session.RequestJoin(_session.SessionToken, "New").PendingId); Step();
+            Assert.False(_feed.HostLeaves());
+            Step(5);
+            Assert.Equal(0, _game.Left);
+        }
+
+        [Fact]
+        public void A_road_shop_waits_for_a_player_who_dropped_off_and_for_the_host()
+        {
+            _game.At = null; Step();
+            _game.At = "shop"; Step();
+            Ask(2, "done");
+            Step(20);
+            Assert.Equal(0, _game.Left);                         // the host is still shopping
+            _session.MarkAway(2);
+            Ask(2, "done"); Step();                              // Max takes it back, then drops off
+            Assert.False(_feed.HostLeaves());
+            Step(600);
+            Assert.Equal(0, _game.Left);
+            Assert.Equal("Still shopping: Max (away)", _feed.Waiting);
+            Assert.Equal("The shop waits for Max, who is away. Play for Them or Remove lets the others go on.", _feed.AwayLine(false));
+            _session.SetTakeover(1, 2, true);
+            Step();
+            Assert.Equal(1, _game.Left);
+        }
+
+        [Fact]
         public void A_treatment_goes_through_the_cart_and_names_its_hero()
         {
             _game.At = "hospital"; Step();

@@ -95,7 +95,7 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter
                 if (notice == null && decided == null && !blocking) return;
                 if (_style == null)
                 {
-                    _style = new GUIStyle(GUI.skin.label) { fontSize = 16 };
+                    _style = new GUIStyle(GUI.skin.label) { fontSize = 16, richText = false }; // player names are shown as typed, never as markup
                     _style.normal.textColor = new Color(1f, 0.85f, 0.3f);
                 }
                 float y = Screen.height - 34f; // lines stack upwards

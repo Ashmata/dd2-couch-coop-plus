@@ -77,7 +77,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
 
             _shown = tab;
             if (m.HostOnPhone) _phoneSeen = true;
-            // The host's own code comes up by itself (Ashmata, 2026-12-23). Not behind What's New, where nobody would see it, and
+            // The host's own code comes up by itself (2026-12-23). Not behind What's New, where nobody would see it, and
             // not while a phone that used the last one still waits for the host's yes.
             if (ev.type == EventType.Layout && !HostQrShowing && !NotesOpen(m) && m.HostQrState != HostQrState.Waiting && HostFlow.AskForPhone(tab, _way != null, _phoneSeen, _later)) OpenHostQr(m, a);
             _askPhone = !HostQrShowing && HostFlow.AskForPhone(tab, _way != null, _phoneSeen, _later);
@@ -220,7 +220,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 if (shown++ == most) { y = Say(x, y, Wide, "and " + (order.Count - most) + " more", t.PanelSmall); break; }
                 PendingDetail d = m.PendingDetails == null ? null : m.PendingDetails.Find(q => q != null && q.Id == one.Id);
                 bool claim = d != null && d.HostClaim;
-                // Each request in a lit box of its own, so it is plain that something must be pressed (Ashmata, 2026-12-23).
+                // Each request in a lit box of its own, so it is plain that something must be pressed (2026-12-23).
                 float high = claim ? ClaimHeight(t, d) : 28f + (d != null ? 22f : 0f) + 6f + High + (one.Watch ? 0f : 34f);
                 B.Card(new Rect(x - 14f, y, Wide + 28f, high + 24f));
                 float next = y + high + 24f + 20f;

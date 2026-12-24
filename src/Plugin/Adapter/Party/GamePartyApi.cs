@@ -4,11 +4,13 @@ using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
 using Assets.Code.Actor;
+using Assets.Code.Affinity;
 using Assets.Code.Combat;
 using Assets.Code.Game;
 using Assets.Code.Item;
 using Assets.Code.Item.Events;
 using Assets.Code.Library;
+using Assets.Code.Locale;
 using Assets.Code.Player;
 using Assets.Code.Quirk;
 using Assets.Code.Roster;
@@ -16,6 +18,7 @@ using Assets.Code.Skill;
 using Assets.Code.Trinket;
 using Assets.Code.UI.Managers;
 using Assets.Code.Utils;
+using Dd2CouchCoopPlus.Plugin.Coop;
 using Dd2CouchCoopPlus.Plugin.Icons;
 
 namespace Dd2CouchCoopPlus.Plugin.Adapter.Party
@@ -40,6 +43,8 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Party
         // Static text, looked up once per id. Cleared for skills after a successful change (numbers may move).
         private static readonly Dictionary<string, string> s_itemNames = new Dictionary<string, string>();
         private static readonly Dictionary<string, string> s_itemDescs = new Dictionary<string, string>();
+        // An item's "BLOCKED BY" line names only quirks the present party has, so its text is kept per set of party quirks.
+        private static string s_partyQuirks = "";
         private static readonly Dictionary<string, string> s_skillNames = new Dictionary<string, string>();
         private static readonly Dictionary<string, string> s_skillDescs = new Dictionary<string, string>();
         private static readonly Dictionary<string, string[]> s_quirkTexts = new Dictionary<string, string[]>();
@@ -101,7 +106,7 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Party
             return g;
         }
 
-        private static bool InFight()
+        internal static bool InFight()
         {
             if (!SingletonMonoBehaviour<CombatBhv>.HasInstance(false)) return false;
             BattleState state = SingletonMonoBehaviour<CombatBhv>.Instance.CurrentBattleState;
@@ -158,10 +163,23 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Party
                 Soft(s, "hero " + a.ActorGuid, () => s.Heroes.Add(ReadHero(a, s, iconIds)));
             }
 
+            NotePartyQuirks(s.Heroes);
+            Soft(s, "bonds", () => ReadBonds(mgr.AffinityManager, party, s));
+
             if (bag != null) Soft(s, "bag", () => ReadBag(bag, party, s, iconIds));
 
             // Item pictures are looked for a few per frame by the icon harvester (keys "item/<id>").
             try { IconHarvester.RequestItems(iconIds); } catch (Exception e) { LogErrorOnce("icons.request", Describe(e)); }
+        }
+
+        private static void NotePartyQuirks(List<HeroSheet> heroes)
+        {
+            var ids = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (HeroSheet h in heroes) foreach (QuirkLine q in h.Quirks) if (q.Id != null) ids.Add(q.Id);
+            string now = ids.Count == 0 ? "" : "|" + string.Join("|", ids);
+            if (now == s_partyQuirks) return;
+            s_partyQuirks = now;
+            s_itemDescs.Clear();
         }
 
         /// <summary>The sheet of a hero who may not be in the party yet (hero selection).</summary>
@@ -262,12 +280,97 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Party
                 {
                     texts = new string[2];
                     try { texts[0] = Plain(QuirkDescription.GetNameString(def, actor, false)); } catch (Exception e) { LogErrorOnce("quirk.name", Describe(e)); }
-                    try { texts[1] = Plain(QuirkDescription.GetDescriptionString(def, actor)); } catch (Exception e) { LogErrorOnce("quirk.desc", Describe(e)); }
+                    try { texts[1] = PlainLines(QuirkDescription.GetDescriptionString(def, actor)); } catch (Exception e) { LogErrorOnce("quirk.desc", Describe(e)); }
                     if (s_quirkTexts.Count > MaxCacheEntries) s_quirkTexts.Clear();
                     s_quirkTexts[key] = texts;
                 }
                 h.Quirks.Add(new QuirkLine { Id = def.Id, Name = texts[0] ?? def.Id, Good = def.IsPositive, Description = texts[1] ?? "" });
             }
+        }
+
+        private sealed class BondText { public string Key, Text; public int At; }
+        private static readonly Dictionary<string, BondText> s_bondTexts = new Dictionary<string, BondText>();
+        private static readonly Dictionary<string, string> s_bondNames = new Dictionary<string, string>();
+        private static bool s_bondsMissing; // a pair had no text at the last read: those go before refreshing old ones
+        // 12 pairs, two per read, a read every 3 s in a fight: 18 s for all of them.
+        private const int BondTextMs = 20000, BondTextsPerRead = 2, BondTextLength = 600;
+
+        /// <summary>
+        /// The Relationships page of the character sheet (CharacterSheetRelationshipDisplay). Only reads: the "new" mark on the
+        /// page stays until the host looks. The tooltip walks every quirk, item and buff of two heroes, so it is made
+        /// for at most two pairs per read and kept for a while; the score and the name are always up to date.
+        /// </summary>
+        private static void ReadBonds(AffinityManager affinity, List<ActorInstance> party, PartySnapshot s)
+        {
+            if (affinity == null) return;
+            int now = Environment.TickCount, made = 0;
+            bool missing = false;
+            foreach (ActorInstance actor in party)
+            {
+                HeroSheet h = s.Heroes.Find(x => x.Id == actor.ActorGuid);
+                if (h == null) continue;
+                foreach (ActorInstance other in party)
+                {
+                    AffinityConnection c = other == actor ? null : affinity.GetConnection(actor.ActorGuid, other.ActorGuid);
+                    if (c == null) continue; // dead, or a hero who has no relationships
+                    AffinityRelationshipDefinition formed = c.GetCurrentRelationship();
+                    AffinityLeaningLevelDefinition level = c.GetAffinityLeaningLevel();
+                    var b = new BondLine { Hero = other.ActorGuid, Formed = formed != null, Score = c.GetLeaning(), Max = c.GetLeaningMax() };
+                    if (formed != null)
+                    {
+                        b.Label = BondName(formed.m_Id, AffinityRelationshipDescription.GetName);
+                        b.Tone = Has(formed.m_Tags, "positive") ? 1 : Has(formed.m_Tags, "negative") ? -1 : 0;
+                    }
+                    else if (level != null)
+                    {
+                        b.Label = BondName("affinity_leaning_level_" + level.m_Id, x => Singleton<Localization>.Instance.GetString(x));
+                        float good, bad;
+                        level.RelationshipTagChances.TryGetValue("positive", out good);
+                        level.RelationshipTagChances.TryGetValue("negative", out bad);
+                        b.Tone = good > bad ? 1 : good < bad ? -1 : 0;
+                    }
+                    string pair = actor.ActorGuid + "|" + other.ActorGuid, key = b.Score + "|" + (formed == null ? "" : formed.m_Id) + "|" + actor.ActorName + "|" + other.ActorName;
+                    BondText t;
+                    if (!s_bondTexts.TryGetValue(pair, out t)) s_bondTexts[pair] = t = new BondText { Key = "", Text = "" };
+                    bool none = level != null && t.Key != key;
+                    if (none && made >= BondTextsPerRead) missing = true;
+                    else if (none || level != null && !s_bondsMissing && made < BondTextsPerRead && unchecked(now - t.At) > BondTextMs)
+                    {
+                        made++;
+                        if (none) t.Text = ""; // never the text of what they were before, should the new one fail
+                        t.Key = key;
+                        t.At = now;
+                        Quiet(() => t.Text = BondTooltip(actor, other, formed, level));
+                    }
+                    b.Description = t.Key == key ? t.Text : "";
+                    h.Bonds.Add(b);
+                }
+            }
+            s_bondsMissing = missing;
+            if (s_bondTexts.Count > 200) s_bondTexts.Clear(); // heroes of earlier expeditions
+        }
+
+        /// <summary>The game picks one at random when a text has several versions: asked once, so the word stays the same.</summary>
+        private static string BondName(string id, Func<string, string> ask)
+        {
+            string name;
+            if (!s_bondNames.TryGetValue(id, out name)) s_bondNames[id] = name = Plain(ask(id));
+            return name;
+        }
+
+        private static bool Has(IReadOnlyList<string> list, string what)
+        {
+            for (int i = 0; list != null && i < list.Count; i++) if (list[i] == what) return true;
+            return false;
+        }
+
+        /// <summary>The same two parts as CharacterSheetRelationshipActorUiBhv.GetTooltipText.</summary>
+        private static string BondTooltip(ActorInstance actor, ActorInstance other, AffinityRelationshipDefinition formed, AffinityLeaningLevelDefinition level)
+        {
+            string key = formed == null ? "affinity_actor_tooltip_leaning_level_" + level.m_Id : "affinity_actor_tooltip_" + formed.m_Id;
+            string text = PlainLines(string.Format(Singleton<Localization>.Instance.GetString(key), actor.ActorName, other.ActorName), BondTextLength);
+            string chances = PlainLines(ActorDescription.GetRelationshipChancesString(actor, other, level.RelationshipTagChances), BondTextLength);
+            return chances.Length == 0 ? text : Limit(text + "\n" + chances, BondTextLength);
         }
 
         private static void ReadSkills(ActorInstance actor, HeroSheet h)
@@ -458,11 +561,12 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Party
         private static string ItemDesc(IReadOnlyItemInstance item, ItemDefinition def)
         {
             string desc;
-            if (s_itemDescs.TryGetValue(def.m_id, out desc)) return desc;
+            string key = def.m_id;   // the texts are dropped when the party's quirks change (NotePartyQuirks)
+            if (s_itemDescs.TryGetValue(key, out desc)) return desc;
             desc = "";
             // The game's own tooltip text for the item, without the title, sell and discard lines.
-            try { desc = Plain(ItemDescription.GetDescription(item, true, false, false, true)); } catch (Exception e) { LogErrorOnce("item.desc", Describe(e)); }
-            Remember(s_itemDescs, def.m_id, desc);
+            try { desc = TextClean.MarkBlocked(PlainLines(ItemDescription.GetDescription(item, true, false, false, true)), Plain(Words("blocked_by_label"))); } catch (Exception e) { LogErrorOnce("item.desc", Describe(e)); }
+            Remember(s_itemDescs, key, desc);
             return desc;
         }
 
@@ -869,7 +973,13 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Party
                     "GetUnlockedCharacterSheetCombatSkillIds", "GetEquippedCharacterSheetCombatSkillIds", "GetUpgradedCombatSkillIds", "GetCombatSkillInstance",
                     "GetCombatSkillEquipped", "SetCombatSkillEquipped", "GetTrinketInventory", "GetCombatSkillInventory", "AddCombatSkillInventoryItem");
                 Check(typeof(ActorDataClass), "m_EquippedCombatSkillLimit", "m_LocalizationGender");
-                Check(typeof(ActorDescription), "GetClassName");
+                Check(typeof(ActorDescription), "GetClassName", "GetRelationshipChancesString");
+                Check(typeof(GameTypeMgr), "AffinityManager");
+                Check(typeof(AffinityManager), "GetConnection");
+                Check(typeof(AffinityConnection), "GetCurrentRelationship", "GetAffinityLeaningLevel", "GetLeaning", "GetLeaningMax");
+                Check(typeof(AffinityRelationshipDefinition), "m_Tags");
+                Check(typeof(AffinityRelationshipDescription), "GetName");
+                Check(typeof(AffinityLeaningLevelDefinition), "RelationshipTagChances");
                 Check(typeof(ActorPathDescription), "GetNameString");
                 Check(typeof(ActorStatType), "SPEED", "RESISTANCE");
                 Check(typeof(QuirkContainer), "GetInstances");
@@ -915,6 +1025,14 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Party
             t = s_anyTag.Replace(t, " ");
             t = s_space.Replace(t, " ").Trim();
             return Limit(t, max);
+        }
+
+        /// <summary>The same with the game's line breaks kept, for descriptions. A list the game wraps after a comma stays one line.</summary>
+        internal static string PlainLines(string text, int max = MaxTextLength)
+        {
+            var sb = new StringBuilder();
+            foreach (string line in Lines(Regex.Replace(text ?? "", ",[ \\t\\r]*\\n", ", "))) sb.Append(sb.Length > 0 ? "\n" : "").Append(line);
+            return Limit(sb.ToString(), max);
         }
 
         private static string Limit(string t, int max)

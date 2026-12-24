@@ -159,7 +159,7 @@
   .card .bar { height: 9px; }
   .pips { display: flex; gap: 2px; } .pips i { flex: 1; height: 6px; border-radius: 2px; border: 1px solid var(--dim); max-width: 14px; }
   .pips i.on { background: var(--text); border-color: var(--text); }
-  .line2 { display: flex; justify-content: space-between; gap: 6px; font-size: .85rem; }
+  .line2 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 6px; font-size: .85rem; }
 
   .big { text-align: center; padding: 18px 6px; }
   .big h1 { font-size: 1.7rem; } .big p { color: var(--dim); margin-top: 6px; }
@@ -220,6 +220,14 @@
   .rowi { display: flex; gap: 6px; align-items: stretch; min-width: 0; } .rowi > :first-child { flex: 1; min-width: 0; }
   .info { flex: none; width: 46px; min-height: 46px; padding: 0; border-radius: 50%; align-self: center; background: transparent;
     font: italic 700 1.15rem var(--serif); color: var(--dim); }
+  .bonds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .bonds .bond { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 6px 4px; font-size: .8rem; background: var(--panel); }
+  .bond .nm { overflow-wrap: anywhere; line-height: 1.15; } .bond b { overflow-wrap: anywhere; line-height: 1.2; text-align: center; }
+  .bond.good b { color: var(--gold); } .bond.bad b { color: var(--blood); }
+  .bond.formed { border: 2px solid var(--gold); } .bond.formed.bad { border-color: var(--blood); }
+  .bbar { display: block; width: 100%; height: 6px; border-radius: 3px; background: #0c0908; border: 1px solid var(--line); overflow: hidden; } .bbar i { display: block; height: 100%; background: var(--dim); }
+  .bond.good .bbar i { background: var(--gold); } .bond.bad .bbar i { background: var(--blood); }
+  .bondbig { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 10px; } .bondbig b { font-size: 1.15rem; }
   .tiles, .eqs { display: grid; gap: 6px; }
   .eqs.combat .eq { border-color: #b5452a; background: linear-gradient(#2a1410, #140a08); } .eqs.combat .eq .dim { color: #d98a6a; }
   .tile, .eq { display: flex; align-items: center; gap: var(--gap-sm); text-align: left; min-height: 56px; padding: 5px 10px 5px 6px;

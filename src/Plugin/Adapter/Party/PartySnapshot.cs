@@ -69,6 +69,8 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Party
         public List<string> Roles = new List<string>();
         public string Goal, Quote;
         public List<QuirkLine> Quirks = new List<QuirkLine>();
+        /// <summary>How this hero stands with the others of the party, in party order (the game's Relationships page, key R).</summary>
+        public List<BondLine> Bonds = new List<BondLine>();
         /// <summary>Every skill the hero has available on the character sheet, equipped or not.</summary>
         public List<SheetSkill> Skills = new List<SheetSkill>();
         /// <summary>How many skills may be equipped at once (normally 5).</summary>
@@ -92,6 +94,7 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Party
             foreach (StatLine s in Stats) sb.Append(" [").Append(s.Label).Append(" = ").Append(s.Value).Append(s.Raw != null ? " (raw " + s.Raw + ")" : "").Append(']');
             lines.Add(sb.ToString());
             foreach (QuirkLine q in Quirks) lines.Add($"    quirk {(q.Good ? "good" : "bad ")} id={q.Id} name=\"{q.Name}\" desc=\"{q.Description}\"");
+            foreach (BondLine b in Bonds) lines.Add($"    bond with={b.Hero} \"{b.Label}\" tone={b.Tone} formed={b.Formed} score={b.Score}/{b.Max} desc=\"{b.Description}\"");
             foreach (SheetSkill k in Skills)
                 lines.Add($"    skill {(k.Equipped ? "EQUIPPED" : "spare   ")} id={k.Id} name=\"{k.Name}\" mastered={k.Mastered} locked={k.Locked} desc=\"{k.Description}\"");
             for (int i = 0; i < Trinkets.Count; i++) lines.Add($"    trinket slot {i}: {(Trinkets[i] == null ? "(empty)" : Trinkets[i].ToString())}");
@@ -114,6 +117,20 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Party
         public string Id;
         public string Name;
         public bool Good;
+        public string Description;
+    }
+
+    /// <summary>One hero's relationship with another: a formed one ("Respectful") or how far they are from one ("Friendly", 15 of 20).</summary>
+    public sealed class BondLine
+    {
+        public uint Hero;
+        public string Label;
+        /// <summary>1 good, -1 bad, 0 neutral.</summary>
+        public int Tone;
+        /// <summary>True: a real relationship is active. False: only the affinity score so far.</summary>
+        public bool Formed;
+        public int Score, Max;
+        /// <summary>The game's tooltip: what it means and the chances at the next Inn. May be empty for a moment.</summary>
         public string Description;
     }
 

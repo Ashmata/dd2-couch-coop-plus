@@ -1,6 +1,6 @@
 # The host panel and the fight banner
 
-The host's own controls, drawn over the game with Unity IMGUI. F8 shows or hides the panel; while it is hidden, a small banner at the bottom right says whose turn it is during a fight. Everything is scaled by `Screen.height / 1080`, so sizes below are 1080p pixels.
+The host's own controls, drawn over the game with Unity IMGUI. F8 shows or hides the panel; while it is hidden, a small banner at the bottom centre says whose turn it is during a fight. Everything is scaled by `Screen.height / 1080`, so sizes below are 1080p pixels.
 
 No game art is used or bundled. Every picture (frames, buttons, parchment, grain, ornaments) is drawn by arithmetic at start-up and lives in memory only.
 
@@ -40,7 +40,7 @@ At the bottom: whose turn it is, "Remote play on", or a problem in red.
 
 The panel is `PanelDrawer*.cs`: plain rectangles, no GUILayout, so `tools/panel-preview` runs the same code outside the game. It writes a picture of every state (listed in docs/host-panel-flow.md) and lists any text that does not fit: `dotnet run -c Release -- <output folder> <folder with the game's fonts> <logo png>` (the fonts are optional and never belong in this repository).
 
-**Banner** (panel hidden, `PanelModel.Corner`): in a fight, in the bottom right corner, which the game leaves empty: whose turn it is, votes, who is away. **Outside fights the corner stays clear** (Ashmata, 2026-12-23), except for what the host must act on: someone wants to join, a vote held up by an away player, a click that could not count, a checkout stuck behind an open screen. A host who plays at the PC without a phone keeps the whole line, because they have no other place to read it. Outside fights it sits just above the game's money counters (`CornerElsewhere`). Join notices and shop cards stack upwards from it; a long line wraps at `BannerMaxText`. There is no "Remote play on" marker over the game any more (Ashmata, 2026-12-23: only what is needed); F8 shows it. The banner is a small plate with rule lines, the acting player's seat badge and "Quinn's turn: Vann". If that player is away and the host is not playing for them: red rules and "Quinn is away: press F8 to play for them". It fades in over 0.35 s when the acting player or hero changes (`PanelSettings.ReducedMotion = true` switches the fade off; default off, no key for it yet).
+**Banner** (panel hidden, `PanelModel.Corner`): in a fight, at the bottom centre, in the empty strip under the game's skill buttons: whose turn it is, votes, who is away. Not in the bottom right corner: the game's enemy panel with the resistances is there (play test 2026-12-23). **Outside fights the picture stays clear** (2026-12-23), except for what the host must act on: someone wants to join, a vote held up by an away player, a click that could not count, a checkout stuck behind an open screen. A host who plays at the PC without a phone keeps the whole line, because they have no other place to read it. Outside fights it is at the bottom right, just above the game's money counters (`CornerElsewhere`). Join notices and shop cards stack upwards from it; a long line wraps at `BannerMax`. There is no "Remote play on" marker over the game any more (2026-12-23: only what is needed); F8 shows it. The banner is a small plate with rule lines, the acting player's seat badge and "Quinn's turn: Vann". If that player is away and the host is not playing for them: red rules and "Quinn is away: press F8 to play for them". It fades in over 0.35 s when the acting player or hero changes (`PanelSettings.ReducedMotion = true` switches the fade off; default off, no key for it yet).
 
 **Seat colours** are the Okabe-Ito colour-blind-safe set (orange, sky blue, bluish green, reddish purple, yellow, blue, vermillion, grey; repeating after 8). The seat number is always drawn on the badge, so colour is never the only cue. Likewise toggles carry a tick and a word, and presence has a shape and a word.
 
@@ -125,7 +125,7 @@ The ornaments themselves (corner brackets, diamonds, chipped button corners, tic
 
 ```
 DOTNET="/mnt/c/Program Files/dotnet/dotnet.exe"
-"$DOTNET" run --project "$(wslpath -w tools/panel-preview/PanelPreview.csproj)" -- "$(wslpath -w /tmp/opencode/dd2/panel-preview)"
+"$DOTNET" run --project "$(wslpath -w tools/panel-preview/PanelPreview.csproj)" -- "$(wslpath -w /tmp/panel-preview)"   # the output folder: any temp folder
 ```
 
 Writes `tex-<name>.png` for each picture (enlarged), `sheet.png` (all of them), `mock-panel.png` and `mock-banner.png`. The mock-ups use the real pictures, colours and sizes over a stand-in scene, with a crude 3x5 pixel face in capitals: they show placement, colour and contrast, **not** the real font, text wrapping or exact row heights.
@@ -147,7 +147,7 @@ The states below are what `RemotePanelPresenter` reports; the panel shows them a
 
 Nothing on the network changes until the host presses **Turn On Remote Play**. `CoopBridge` owns one `RemoteRoutes` (one `RemoteAccess` per way: relay, router, own port forward; see "Connection ways side by side" in `docs/remote-library.md`), reads the snapshots once per frame, and `RemotePanelPresenter.Build` turns them into the `RemotePanelModel` that `HostPanel.DrawRemote` draws.
 
-**Remote Play: How It Connects** (in every state; changed for 1.0.2, Ashmata 2026-12-21: the Cloudflare tunnel is removed and the two direct ways moved under "Advanced"):
+**Remote Play: How It Connects** (in every state; changed for 1.0.2, 2026-12-21: the Cloudflare tunnel is removed and the two direct ways moved under "Advanced"):
 
 - **Auto Relay (Recommended)** is the one way shown: its on/off switch (a tick box, like the other settings), the plain words, its state ("Connected", "Not connected: why", "On when you start remote play", "Switched off") and the technical words (WebSocket relay; outbound connection only, no open ports).
 - Under it, the fold **Advanced: Direct Connection (Untested)**, closed at every opening of the panel. Inside, first the warning (`RemotePanelPresenter.AdvancedWarning`), then the two direct ways, each with its own switch, words and state: **Direct through your router** (UPnP or NAT-PMP port mapping) and **I forwarded a port myself** (manual TCP port forwarding), the second with its address field and **Router Steps**.
@@ -169,7 +169,7 @@ Why the direct ways are tucked away: the relay is the only internet way where th
 
 Behaviour, all in `CoopBridge`:
 
-- **Start / Try again**: the library is started with the chosen method. (PIN removed 2026-12-15, Ashmata: no PIN is set, shown or checked any more.)
+- **Start / Try again**: the library is started with the chosen method.
 - **Every status change**: the web server's remote allow-list is replaced with the status's `AllowedHosts` / `AllowedOrigins` (empty unless on), and the remote link is rebuilt (`hub.BuildJoinUrl(status.BaseUrl)`).
 - **Stop / Cancel / Turn off / quitting the game / the component being destroyed**: allow-list cleared, link gone, `RemoteAccess.Stop()`. From a button the stop runs on a background chain (it may wait about 3 seconds for the router) and the panel shows "Off" at once; on quit and destroy it is waited for, so no port is left open.
 - **Remove** (every guest seat, after "Remove Quinn? Their heroes go to you." with **Yes, Remove** / **Keep**) is `hub.KickSeat(seat, forget: true)`: the seat is freed, its heroes go to the host, and a device let in again gets a clean seat. It replaced "Disconnect" on 2026-12-11.

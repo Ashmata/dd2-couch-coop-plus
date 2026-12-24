@@ -5,6 +5,7 @@ between it and the controller pages that watch, as the mod does. Watchers (role 
 Only what the page checks need: no Accept list for watchers here (the mock's usual approve timer lets them in).
 """
 import re
+import threading
 import sealed
 
 STOPPED = "The host stopped sharing."
@@ -19,6 +20,7 @@ class ShareMock:
         self.share = {"on": False, "audio": False, "app": False}
         self.watches = {}            # w -> controller connection
         self.next_w = 1
+        self.resumed = 0             # pictures that went on after their line dropped (Hub/ScreenShare.cs, WatchKeepMs)
         self.block = False           # True: drop every network candidate, so no direct connection can form
         self.log = {"share_hellos": 0, "share_states": [], "watch_asks": [], "peer_states": [], "qr_asks": 0,
                     "autofail": [], "notgame": [], "stats": [], "wstat": {}, "slog": []}
@@ -84,10 +86,15 @@ class ShareMock:
             self.end_all(g, STOPPED)
             self.push(g)
             return
-        for w in [w for w, x in self.watches.items() if x is c]:
-            del self.watches[w]
-            if self.share_conn:
-                self.share_conn.send({"type": "gone", "w": w, "why": "left"})
+        for w in [w for w, x in self.watches.items() if x is c]:      # kept a moment, as the hub does (shorter here)
+            def end(w=w):
+                if self.watches.get(w) is c:
+                    del self.watches[w]
+                    if self.share_conn:
+                        self.share_conn.send({"type": "gone", "w": w, "why": "left"})
+            timer = threading.Timer(6, end)
+            timer.daemon = True
+            timer.start()
 
     # ----- from controller pages -----
     def from_guest(self, g, c, m):
@@ -104,7 +111,13 @@ class ShareMock:
                 if not self.share_conn or not self.share["on"]:
                     c.send({"type": "sharenote", "ok": False, "text": NOT_ON})
                     return True
-                for w in mine:                              # as the hub: asking again restarts the watch
+                old = [w for w, x in self.watches.items() if x is not c and not x.alive and x.token == c.token]
+                if m.get("keep") in old:                    # the same device is back and its picture still runs
+                    self.watches[m["keep"]] = c
+                    self.resumed += 1
+                    c.send({"type": "sharenote", "ok": True, "text": ""})
+                    return True
+                for w in mine + old:                        # as the hub: asking again restarts the watch
                     del self.watches[w]
                     self.share_conn.send({"type": "gone", "w": w, "why": "watching again"})
                 if not self.share_conn or not self.share["on"]:

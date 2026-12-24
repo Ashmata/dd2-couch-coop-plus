@@ -97,7 +97,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             foreach (ViewerDetail v in m.Viewers)
             {
                 if (v == null || !v.Approved) continue;
-                GUI.Label(new Rect(x, y, Wide - x - 120f, 24f), T.ElideEnd(v.Name, 22) + (v.Watching ? "  watching" : "  connecting"), t.PanelSub);
+                GUI.Label(new Rect(x, y, Wide - x - 120f, 24f), T.ElideEnd(v.Name, 22) + (v.Lost ? "  reconnecting" : v.Watching ? "  watching" : "  connecting"), t.PanelSub);
                 if (B.Link(t, new Rect(Wide - 110f, y - 2f, 110f, 26f), "Remove", true) && a.RemoveViewer != null) a.RemoveViewer(v.Id);
                 y += 30f;
             }

@@ -156,6 +156,68 @@ def run(t):
     cdp.js("document.getElementById('pass').click()")
     check("pass arming expires after 3 s", until("document.getElementById('pass').innerText.includes('Pass turn')", 4500) and len(log()["acts"]) == 0)
 
+    # Play test 2026-12-24: a player tapped Pass turn twice and nothing happened. A quick second tap was dropped without a word,
+    # and a tap was lost when the screen was redrawn under the finger.
+    my_turn(274, "Odile")
+    cdp.js("(b => { b.click(); setTimeout(() => document.getElementById('pass').click(), 130); })(document.getElementById('pass'))")
+    check("a quick double tap passes", until("__t.text().includes('Done. Watch the Shared Screen')") and [a["kind"] for a in log()["acts"]] == ["pass"], log()["acts"])
+    my_turn(274, "Odile")
+    cdp.js("(b => { b.click(); document.getElementById('pass').click(); })(document.getElementById('pass'))")
+    time.sleep(0.4)
+    check("one tap that bounces does not pass", len(log()["acts"]) == 0 and "Tap again to pass" in cdp.js("document.getElementById('pass').innerText"), log()["acts"])
+
+    def finger(kind, el):
+        x, y = cdp.js("(b => [b.left + b.width / 2, b.top + b.height / 2])(document.getElementById('%s').getBoundingClientRect())" % el)
+        cdp.call("Input.dispatchMouseEvent", type=kind, x=x, y=y, button="left", clickCount=1)
+
+    def tap_through_redraw(el):
+        cdp.js("window.__down = document.getElementById('%s')" % el)
+        finger("mousePressed", el)
+        ctl(note="The wind picks up.")   # the host sends the same turn again: the page wants to redraw
+        time.sleep(0.25)
+        finger("mouseReleased", el)
+        time.sleep(0.2)
+    ctl(goto="partner")                 # another hero's turn: the first tap is forgotten
+    until("__t.scr() === 'wait'")
+    my_turn(274, "Odile")
+    v0 = cdp.js("document.getElementById('pass').innerText")
+    tap_through_redraw("pass")
+    armed = cdp.js("document.getElementById('pass').innerText")
+    check("a tap on Pass turn counts even when the screen changes under the finger", "Tap again to pass" in armed or len(log()["acts"]) == 1, [v0, armed, log()["acts"]])
+    my_turn(274, "Odile")
+    finger("mousePressed", "pass")
+    time.sleep(0.8)
+    finger("mouseReleased", "pass")
+    check("holding Pass turn passes, like holding a skill", until("__t.text().includes('Done. Watch the Shared Screen')") and [a["kind"] for a in log()["acts"]] == ["pass"], log()["acts"])
+
+    # The same turn opened again by the host (new v, no order in between): neither a first tap nor a hold is lost.
+    ctl(goto="partner")
+    until("__t.scr() === 'wait'")
+    my_turn(274, "Odile")
+    cdp.js("document.getElementById('pass').click()")
+    v1 = ctl()["turn"]["v"]
+    v2 = ctl(goto="hero:274")["turn"]["v"]
+    time.sleep(0.3)
+    cdp.js("document.getElementById('pass').click()")
+    check("the turn opens again between the two taps: the second one passes", v2 != v1 and until("__t.text().includes('Done. Watch the Shared Screen')")
+          and [a["kind"] for a in log()["acts"]] == ["pass"], [v1, v2, log()["acts"]])
+    my_turn(274, "Odile")
+    finger("mousePressed", "pass")
+    ctl(goto="hero:274")
+    time.sleep(0.8)
+    finger("mouseReleased", "pass")
+    check("the turn opens again during a hold: it still passes", until("__t.text().includes('Done. Watch the Shared Screen')") and [a["kind"] for a in log()["acts"]] == ["pass"], log()["acts"])
+    my_turn(274, "Odile")
+    cdp.js("window.__p = document.getElementById('pass')")
+    finger("mousePressed", "pass")
+    ctl(goto="hero:271")
+    time.sleep(0.8)
+    x = log()["acts"]
+    cdp.js("window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))")
+    cdp.call("Input.dispatchMouseEvent", type="mouseReleased", x=5, y=5, button="left", clickCount=1)
+    check("the turn goes to my other hero during a hold: nobody passes, and the page draws on", x == [] and log()["acts"] == []
+          and until("document.getElementById('head').innerText.includes('Vann')"), [x, log()["acts"]])
+
     # ---------- not my turn ----------
     ctl(goto="partner")
     check("partner turn: calm line, no skill or target buttons",

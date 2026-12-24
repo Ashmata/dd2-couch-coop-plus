@@ -28,9 +28,6 @@ namespace Dd2CouchCoopPlus.Core
             public bool Takeover;
             /// <summary>Its messages take long to arrive (measured by the phone).</summary>
             public bool Slow;
-            /// <summary>The controller's connection closed (MarkAway). A seat that only went quiet still has its line open.</summary>
-            public bool LinkLost;
-            public long LinkLostMs;
             public readonly Dictionary<string, ActionResult> Log = new Dictionary<string, ActionResult>();
             public readonly Queue<string> LogOrder = new Queue<string>();
         }
@@ -163,7 +160,6 @@ namespace Dd2CouchCoopPlus.Core
         public void MarkAway(int seat)
         {
             var s = GetSeat(seat);
-            if (s != null && !IsPinnedHost(s) && !s.LinkLost) { s.LinkLost = true; s.LinkLostMs = _clock.NowMs; }
             if (s != null && s.State == SeatState.Connected && !IsPinnedHost(s)) SetAway(s);
         }
 
@@ -327,7 +323,6 @@ namespace Dd2CouchCoopPlus.Core
         private void MarkPresent(SeatData s, bool acted = false)
         {
             s.LastSeenMs = _clock.NowMs;
-            s.LinkLost = false;
             if (s.State == SeatState.Away)
             {
                 acted = true;
@@ -375,6 +370,8 @@ namespace Dd2CouchCoopPlus.Core
                 char c = name[i];
                 // Half an emoji (a lone surrogate) cannot be sent to a phone: it would stop every view that shows the name.
                 if (char.IsHighSurrogate(c) && i + 1 < name.Length && char.IsLowSurrogate(name[i + 1])) { sb.Append(c).Append(name[++i]); continue; }
+                // Marks that turn the writing direction round would let a name scramble the text beside it.
+                if (c == '\u061C' || c == '\u200E' || c == '\u200F' || (c >= '\u202A' && c <= '\u202E') || (c >= '\u2066' && c <= '\u2069')) continue;
                 if (!char.IsSurrogate(c)) sb.Append(char.IsControl(c) ? ' ' : c);
             }
             string s = sb.ToString().Trim();

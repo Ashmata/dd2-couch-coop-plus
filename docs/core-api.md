@@ -36,13 +36,13 @@ Code: `Session.Heroes.cs`. Everyone may use the calls that take an acting seat; 
 
 - `AssignHero(1, heroId, seat)` (host only): refused with `Busy` while that hero has an open action decision, or a management request queued or being executed. Records no previous owner (used when heroes are first dealt out).
 - `OwnerOf(heroId)`: unassigned heroes belong to seat 1.
-- `MoveHero(actingSeat, hero, toSeat)`: the owner passes on their own hero, the host moves any. During that hero's turn (`NoteTurn(heroId)`), or while it is busy, the move is kept and settled by `Tick` afterwards (`SessionView.HeroMoves`; `ByHost`: only the host can take it back). The old owner is remembered (`HeroesBefore`), so a returning player can ask for the hero back.
+- `MoveHero(actingSeat, hero, toSeat)`: the owner passes on their own hero, the host moves any. A hero waiting for an order goes over at once and the new owner gives it. While it is acting (`NoteTurn(heroId)`) or busy, the move is kept and settled afterwards (`SessionView.HeroMoves`; `ByHost`: only the host can take it back). The old owner is remembered (`HeroesBefore`), so a returning player can ask for the hero back.
 - `AskForHero(seat, hero)`, `AnswerAsk(seat, askId, yes)`, `WithdrawAsk`: the hero's player answers; the host answers while that player is away. After a No, or after taking it back, the same question rests for `AskAgainMs` (30 s). Open questions are in `SessionView.HeroAsks`.
 - `FreeSeat` drops that seat's moves and questions. `NewExpedition()` (while heroes are being chosen) forgets previous owners and losses.
 - `NoteParty(heroIds)` (adapter, every time the party it reads changes; living heroes): a hero not seen before that joins a party already known goes to the player who lost one, oldest loss first; with no loss it goes to `SeatWithFewestHeroes(party)` (the host or a connected guest; a tie goes to the lowest seat). At a hero's shrine only one hero fights, so the adapter does not report that fight as the party.
 - `PickersFor(places)`: which seats choose a new hero for the empty places at the Inn (the player who lost one; the host while that player is away; 0 = anyone, for a loss nobody saw). `PlaceNewHero(hero, seat, name, places, by)` gives the chosen hero to that player, or to the host if the player was removed meanwhile. Also right when `NoteParty` saw the hero first.
 - `NoteDelay(seat, ms)`: the phone's own measured round trip; `SeatView.Slow` from 400 ms, fine again below 250.
-- `SetTakeover(1, seat, on)`: host may act for that seat's heroes. Cleared automatically when that seat pings, reconnects or sends a request (`SessionOptions.AutoClearTakeoverOnReturn`).
+- `SetTakeover(1, seat, on)`: host may act for that seat's heroes. Cleared automatically when that seat reconnects or sends a request, except when it gives a hero away (`SessionOptions.AutoClearTakeoverOnReturn`).
 - `CanAct(seat, heroId)`: use this to decide whether to block the host's native input on a guest's turn.
 - `SetSpendingMode(1, Shared | HostOnly)`.
 
@@ -80,10 +80,10 @@ if (r.Instruction != null) Perform(r.Instruction);   // exactly once, ever
 - `CloseHeroAction()` if the turn ended another way (native input, death, combat over).
 
 **Party decision** (one slot, a vote *or* a both-confirm; opening one replaces the other):
-- `OpenVote(title, options, sides = 0)`: resolves as soon as every present (connected) seat has picked. Same picks = `Unanimous`. Different picks = `Dice`: every voting seat rolls d20, highest wins, tied seats re-roll (max 20 re-rolls, then lowest seat). `Instruction.Party` holds `OptionId`, `WinningSeat`, `Picks` and every `DiceRound` for the UI.
+- `OpenVote(title, options, sides = 0)`: resolves as soon as every seat has picked, connected or not. A seat the host plays for is not asked. Same picks = `Unanimous`. Different picks = `Dice`: every voting seat rolls d20, highest wins, tied seats re-roll (max 20 re-rolls, then lowest seat). `Instruction.Party` holds `OptionId`, `WinningSeat`, `Picks` and every `DiceRound` for the UI.
 - `ResolveVoteNow()` when time is up (coach reached the fork): one pick stands (`SinglePick`), the most picks win (`Majority`), a tie at the top rolls (`Dice`), no picks returns `Code == NoPick` with no instruction: fall back to the host.
-- `OpenConfirm(title, declineCancels)`: completes when every present seat, including the host, is ready. An Away seat is not waited for. Never dice. With `declineCancels` (retreat) any seat's decline yields `ConfirmCancelled`.
-- `ResolveIfComplete()`: call after `Tick()`/`MarkAway()` returns a change. If the seat being waited on has left, it resolves and returns the instruction; otherwise `Waiting` and nothing changes.
+- `OpenConfirm(title, declineCancels)`: completes when every seat, including the host, is ready, connected or not. A seat the host plays for is not asked. Never dice. With `declineCancels` (retreat) any seat's decline yields `ConfirmCancelled`.
+- `ResolveIfComplete()`: call every frame. If the seat being waited on was removed or is now played by the host, it resolves and returns the instruction; otherwise `Waiting` and nothing changes.
 - A resolved decision stays in the view (with its result and dice) until `CloseParty()` or the next open.
 
 **Purse** (strict queue):
@@ -101,8 +101,8 @@ Used by `DecisionDirector` (`docs/group-decisions.md`, "Implementation notes (se
 - **Propose.** `ActionKind.ConfirmPropose` with `Title` and `DeclineCancels`: opens a ready check with the sender ready. `Busy` while a party decision is open, `InvalidOption` without a title. If the sender is the only seat to wait for, the answer carries `ConfirmCompleted` at once. Like every request it is remembered by `ActionId`.
 - **Afterglow.** A settled, declined or cancelled decision stays in the views for `SessionOptions.PartyRetainMs` (3000; 0 or less = until `CloseParty` or the next open), then goes on `Tick()` or `ExpireResolvedParty()` (call that one every frame for a finer step). Opening a new decision replaces it at once.
 - **Calling off.** `CancelParty(reason)`: the decision stays visible with `Result.Outcome == Cancelled` and `Result.Reason`, the reason is published as a notice. False if nothing was open.
-- **Asking.** `PartyOpen` (open and not settled), `PartyDecisionId` (open or still shown, else 0), `AnyGuestPresent`.
-- **Away seats** are not waited for. With only the host present a vote settles on the host's pick (`SinglePick`), a ready check on the host's ready. The core does not settle by itself when a seat leaves: call `ResolveIfComplete()` (the director does, every frame).
+- **Asking.** `PartyOpen` (open and not settled), `PartyDecisionId` (open or still shown, else 0), `AnyGuestPresent` (connected), `AnyGuestCounted` (a guest who gets a say, connected or not).
+- **Away seats** are waited for, without a time limit, until they are back or the host presses Play for Them or Remove. With only the host seated a vote settles on the host's pick (`SinglePick`), a ready check on the host's ready. The core does not settle by itself when a seat is removed or taken over: call `ResolveIfComplete()` (the director does, every frame).
 - **Dice** (unchanged, now pinned by tests): one die per seat that picked; highest wins and its option wins; only the seats tied at the top roll again.
 - **Answers the adapter gives itself.** `Recall(seat, actionId)` returns the stored answer (marked `Duplicate`) or null; `Remember(seat, actionId, code, message)` stores one. For requests that never reach `Submit` (a proposal the adapter refuses or turns into something else), so a re-sent id still changes nothing.
 
@@ -129,7 +129,7 @@ Skills and equipment outside a fight. The core checks **who** may change a hero 
 
 ## Table extras (added 2026-12-09)
 
-Signals, dibs and wishlists. None of them ever acts in the game by itself. Plan ahead (choosing a hero's skill and target before its turn, dd2-45) was taken out on 2026-12-10 at Ashmata's request: it added complications for little use. Git history keeps it. Wire format: `docs/protocol-addons.md`. All refusals are ordinary `ActionResult`s; "not seated" is always `NotYours`. They move `ExtrasRevision`, **not** `Version`, so resend dibs and wishlists when `ExtrasRevision` changes; signals are delivered by cursor.
+Signals, dibs and wishlists. None of them ever acts in the game by itself. Plan ahead (choosing a hero's skill and target before its turn) was taken out on 2026-12-10: it added complications for little use. Git history keeps it. Wire format: `docs/protocol-addons.md`. All refusals are ordinary `ActionResult`s; "not seated" is always `NotYours`. They move `ExtrasRevision`, **not** `Version`, so resend dibs and wishlists when `ExtrasRevision` changes; signals are delivered by cursor.
 
 | Call | Notes |
 |---|---|

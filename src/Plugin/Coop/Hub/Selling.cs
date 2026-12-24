@@ -39,7 +39,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     }
 
     /// <summary>
-    /// Selling items for phones (task dd2-67). The bag is shared, so <b>anyone may sell any item that is in the bag</b>,
+    /// Selling items for phones. The bag is shared, so <b>anyone may sell any item that is in the bag</b>,
     /// the same rule as "anyone may give" for handing out bag items (docs/protocol.md, version 2). An item on a hero is
     /// not in the bag: its owner returns it first. While the host has switched spending to host-only, only the host
     /// sells (guests can still see the prices). One sale per request: the request names the key, the quantity and the

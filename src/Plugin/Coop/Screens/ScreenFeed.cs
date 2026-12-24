@@ -41,10 +41,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     }
 
     /// <summary>
-    /// Phone cards for screens that would otherwise leave a phone-only party stuck (Ashmata, 2026-12-09: "Real cards
+    /// Phone cards for screens that would otherwise leave a phone-only party stuck (2026-12-09: "Real cards
     /// for each screen"). Who may act follows the existing patterns:
-    /// run end = everyone (each phone says Ready; the last one presses Continue), tutorial = anyone may close it,
-    /// memory = the hero's owner chooses (anyone, if the owner has no phone connected), hero death = the owner is told
+    /// run end = everyone (each player says Ready, one who is away is waited for until the host plays for them or removes
+    /// them; the last one presses Continue. The host's own click on the PC always closes it), tutorial = anyone may close it,
+    /// memory = the hero's owner chooses, and one who is away is waited for in the same way (the host's own heroes: the
+    /// host's phone, or anyone when the host has none, because the host can click on the PC), hero death = the owner is told
     /// (a card only they see, plus a notice for everyone; nothing to press on the Shared Screen).
     /// A screen that is up but cannot be read, or a read that throws, becomes "The Shared Screen needs a click" with
     /// a Continue anyone may press, so nobody is stuck. Game-free.
@@ -90,6 +92,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         public void Update(long now, CombatSnapshot fight, PartySnapshot party)
         {
             bool changed = WatchHeroes(now, fight, party);
+            if (GoIfLetGo()) changed = true;
+            string memory = MemorySig();
+            if (memory != _memorySig) { _memorySig = memory; changed = true; }
             if (_deaths.RemoveAll(d => now - d.At > DeathCardMs) > 0) changed = true;
             if (_game != null && now >= _next)
             {
@@ -106,6 +111,71 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             }
             if (changed) Rev++;
         }
+
+        /// <summary>Who the run's end still waits for: everyone at the table, away or not, except a guest the host plays for (the same rule as every group question).</summary>
+        private List<int> NotReady()
+        {
+            var list = new List<int>();
+            for (int i = 1; i <= Session.MaxSeats; i++)
+                if (_session.SeatExists(i) && !_ready.Contains(i) && (i == Session.HostSeat || !_session.IsTakenOver(i))) list.Add(i);
+            return list;
+        }
+
+        private readonly List<int> _heldBy = new List<int>(); // who was waited for at the last look
+        private string _heldSig = "";
+
+        /// <summary>The host let go of the last one missing (Play for Them, Remove): the run's end closes. True = the card changed.</summary>
+        private bool GoIfLetGo()
+        {
+            _ready.RemoveWhere(seat => !_session.SeatExists(seat)); // the next player to get that seat starts clean
+            bool up = _screen != null && _screen.Kind == ScreenKinds.RunEnd;
+            bool letGo = up && _ready.Count > 0 && _heldBy.Exists(i => !_session.SeatExists(i) || _session.IsTakenOver(i));
+            _heldBy.Clear();
+            if (up) _heldBy.AddRange(NotReady());
+            string sig = string.Join(",", _heldBy);
+            bool changed = sig != _heldSig;
+            _heldSig = sig;
+            if (!letGo || _heldBy.Count > 0) return changed;
+            ScreenRead s = SafeRead();
+            if (s == null || s.Key != _screen.Key) return true;
+            string problem = Done(_game.Continue(s), AllReady);
+            if (problem != null) _session.AddNotice(problem);
+            return true;
+        }
+
+        private string _memorySig = "";
+
+        /// <summary>Everything about the players that decides who chooses the memory now up.</summary>
+        private string MemorySig()
+        {
+            if (_screen == null || _screen.Kind != ScreenKinds.Memory) return "";
+            int seat = MemorySeat(_screen);
+            return seat + (IsAway(seat) ? " away" : "");
+        }
+
+        /// <summary>The seat a memory is up to: the hero's owner, or the host when the host plays for that owner. 0 = the hero's owner is not known.</summary>
+        private int MemorySeat(ScreenRead s)
+        {
+            int owner = s.Hero == 0 ? 0 : _session.OwnerOf(s.Hero);
+            return owner == 0 ? 0 : _session.SeatExists(owner) && !_session.IsTakenOver(owner) ? owner : Session.HostSeat;
+        }
+
+        private bool IsAway(int seat) { return seat != 0 && seat != Session.HostSeat && _session.StateOf(seat) != SeatState.Connected; }
+
+        /// <summary>Which away player a memory or the run's end waits for, and what the host can do about it. Null when none.</summary>
+        public string AwayLine(bool corner)
+        {
+            var names = new List<string>();
+            if (_screen != null && _screen.Kind == ScreenKinds.RunEnd && _ready.Count > 0)
+            {
+                foreach (int i in NotReady()) if (IsAway(i)) names.Add(_session.NameOf(i));
+                return Decisions.DecisionDirector.HeldLine("The end of the expedition waits for ", names, corner);
+            }
+            if (_screen != null && _screen.Kind == ScreenKinds.Memory && IsAway(MemorySeat(_screen))) names.Add(_session.NameOf(MemorySeat(_screen)));
+            return Decisions.DecisionDirector.HeldLine("The memory waits for ", names, corner);
+        }
+
+        private const string AllReady = "Everyone is ready: the run's end is closed";
 
         private ScreenRead SafeRead()
         {
@@ -188,7 +258,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             ScreenRead s = _screen;
             if (s != null)
             {
-                j.Obj().Str("kind", s.Kind).Str("key", s.Key).Str("title", TextClean.Plain(s.Title, s.Kind == ScreenKinds.Stuck ? StuckTitle : "")).Str("text", TextClean.Capped(s.Text, 1200));
+                j.Obj().Str("kind", s.Kind).Str("key", s.Key).Str("title", TextClean.Plain(s.Title, s.Kind == ScreenKinds.Stuck ? StuckTitle : "")).Str("text", TextClean.Capped(s.Text, 1200) + (s.Kind == ScreenKinds.Memory && AwayLine(false) != null ? " " + AwayLine(false) : ""));
                 j.Key("lines").Arr();
                 foreach (string l in s.Lines) j.Val(TextClean.Plain(l));
                 j.EndArr();
@@ -198,7 +268,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     j.Num("hero", s.Hero).Str("heroName", TextClean.Plain(s.HeroName)).Num("chooser", chooser);
                     if (chooser != 0) j.Str("chooserName", _session.NameOf(chooser));
                     j.Key("options").Arr();
-                    foreach (ScreenOption o in s.Options) j.Obj().Str("id", o.Id).Str("name", TextClean.Plain(o.Name)).Str("desc", TextClean.Capped(o.Desc, 400)).EndObj();
+                    foreach (ScreenOption o in s.Options) j.Obj().Str("id", o.Id).Str("name", TextClean.Plain(o.Name)).Str("desc", TextClean.Lines(o.Desc, 400)).EndObj();
                     j.EndArr();
                     j.Bool("may", chooser == 0 || chooser == seat);
                 }
@@ -207,7 +277,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     j.Key("ready").Arr();
                     foreach (int r in Sorted(_ready)) j.Val(r);
                     j.EndArr().Key("waiting").Arr();
-                    foreach (int r in Sorted(phoneSeats)) if (!_ready.Contains(r)) j.Val(r);
+                    foreach (int r in NotReady()) j.Val(r);
                     j.EndArr().Bool("may", true).Str("button", "Ready");
                 }
                 else j.Bool("may", true).Str("button", s.Kind == ScreenKinds.Tutorial ? "Got it" : "Continue");
@@ -218,12 +288,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
         private static List<int> Sorted(IEnumerable<int> seats) { var l = new List<int>(seats); l.Sort(); return l; }
 
-        /// <summary>The seat that chooses a memory: the hero's owner when that owner has a phone here, else 0 (anyone).</summary>
+        /// <summary>The seat that chooses a memory, 0 = anyone (the owner is not known, or it is up to a host without a phone).</summary>
         private int Chooser(ScreenRead s, ICollection<int> phoneSeats)
         {
-            if (s.Hero == 0) return 0;
-            int owner = _session.OwnerOf(s.Hero);
-            return owner != 0 && phoneSeats.Contains(owner) ? owner : 0;
+            int seat = MemorySeat(s);
+            return seat == Session.HostSeat && !phoneSeats.Contains(seat) ? 0 : seat;
         }
 
         // ------------------------------------------------------------ in
@@ -260,8 +329,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     if (verb == "unready") { _ready.Remove(seat); return ""; }
                     if (verb != "ready") return "That cannot be done here";
                     _ready.Add(seat);
-                    foreach (int p in phoneSeats) if (!_ready.Contains(p)) return "";
-                    return Done(_game.Continue(s), "Everyone is ready: the run's end is closed");
+                    if (NotReady().Count > 0) return "";
+                    return Done(_game.Continue(s), AllReady);
                 case ScreenKinds.Tutorial:
                     if (verb != "continue") return "That cannot be done here";
                     return Done(_game.Continue(s), who + " closed the tutorial");

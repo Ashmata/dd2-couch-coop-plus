@@ -392,7 +392,7 @@ def run(t):
         check("watch link: the buttons fade out 3 s after the last mouse move and come back with the next one",
               until("document.getElementById('tvbox').classList.contains('idle') && getComputedStyle(%s).opacity === '0' && getComputedStyle(%s).pointerEvents === 'none'" % (CTL, CTL), 8000)
               and cdp.js("document.getElementById('tvbox').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' })); !document.getElementById('tvbox').classList.contains('idle')")
-              and until("getComputedStyle(%s).opacity === '1'" % CTL, 2000),
+              and until("getComputedStyle(%s).opacity === '1'" % CTL, 10000),   # headless Edge may draw only one frame a second here, and the fade needs a few
               cdp.js("(v => JSON.stringify([document.getElementById('tvbox').className, getComputedStyle(%s).opacity, v.paused, v.readyState, !!v.srcObject]))(document.querySelector('#watchpage video'))" % CTL))
         check("watch link: the buttons stay while the mouse rests on them",
               cdp.js("%s.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' })); 1" % CTL) == 1 and (time.sleep(4.2) or cdp.js("!document.getElementById('tvbox').classList.contains('idle')"))
@@ -442,6 +442,22 @@ def run(t):
             check("two phones: B stops watching -> A still in full screen and playing",
                   not [x for x in cdp.js("__fsLog") if x != "fullscreen tvbox"] and cdp.js("document.fullscreenElement === document.getElementById('tvbox')")
                   and cdp.js("!document.querySelector('#watchpage video').paused"), cdp.js("__fsLog"))
+            # ---------- a dropped line ends neither the picture nor its full screen (play test 2026-12-23) ----------
+            cdp.js("window.__pics = [document.querySelector('#watchpage video').srcObject]; __fsLog.length = 0; 1")
+            resumed = ctl()["resumed"]
+            ctl(drop=2)
+            until("__t.text().includes('Connection lost') || !document.getElementById('watchpage')", 3000)
+            lost_words = cdp.js("(document.getElementById('watchhead') || {}).textContent")
+            back = until("(document.getElementById('watchhead') || {textContent: ''}).textContent.startsWith('Watching as')", 10000)
+            time.sleep(1.5)
+            check("a dropped line: the watcher stays in full screen on the same running picture, and the host keeps sending it",
+                  back and ctl()["resumed"] == resumed + 1 and not [x for x in cdp.js("__fsLog") if x != "fullscreen tvbox"]
+                  and cdp.js("document.fullscreenElement === document.getElementById('tvbox') && document.querySelector('#watchpage video').srcObject === __pics[0] && !document.querySelector('#watchpage video').paused"),
+                  [lost_words, back, resumed, ctl()["resumed"], cdp.js("__fsLog"), cdp.js("__t.scr()")])
+            t0 = cdp.js("document.querySelector('#watchpage video').currentTime")
+            time.sleep(8)                                        # past the time the mock keeps a lost watch
+            check("a dropped line: the picture still runs after the host's waiting time is over", cdp.js("document.querySelector('#watchpage video').currentTime") > t0 + 4
+                  and cdp.js("document.querySelector('#watchpage video').srcObject === __pics[0]"), t0)
         finally:
             close_tab(tid_b)
         try:

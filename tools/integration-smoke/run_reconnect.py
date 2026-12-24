@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reconnects and play without the relay (dd2-63): the REAL page against the REAL server, outside the game.
+"""Reconnects and play without the relay: the REAL page against the REAL server, outside the game.
 
     python3 tools/integration-smoke/run_reconnect.py [--relay-run DIR] [--no-build] [--only home|relay]
 
@@ -131,7 +131,7 @@ def run_relay(exe, run_dir):
     T = "[relay] "
     pid = page_id()
     if not check(T + "relay/pages holds the page of this build (%s)" % pid, os.path.exists(os.path.join(ROOT, "relay", "pages", pid + ".html")),
-                 "run python relay/build.py first (in the worktree that owns relay/)"):
+                 "run python relay/build.py first"):
         return
     if not check(T + "relay folder has wrangler installed", os.path.exists(os.path.join(run_dir, "node_modules", "wrangler")), run_dir):
         return

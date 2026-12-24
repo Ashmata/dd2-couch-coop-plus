@@ -200,6 +200,33 @@ def run(t):
     cdp.js("document.querySelector('[data-sale=\"o2\"]').click()")
     check("wishlist: not offered for things that are not trinkets", until("!!document.getElementById('tip') && document.getElementById('tip').innerText.includes('Bandage')")
           and not cdp.js("!!document.getElementById('wishBtn')"))
+
+    # ---- descriptions line by line, with the pictures named (play test 2026-12-23: the Speed Bag's lone crescent looked like missing text) ----
+    shop["offers"] = [
+        {"id": "b1", "kind": "coach", "sort": "coach", "name": "Speed Bag", "desc": "[Party]\nRound Start: 5% [token_dodge]\n[!]BLOCKED BY: Slow Reflexes, Clumsy", "qty": 1, "cost": 9, "cur": "relics", "n": 0},
+        {"id": "b2", "kind": "item", "sort": "trinket", "name": "Old Ring", "desc": "On hit: [token_block] (20%), [token_blind], [token_dodge+], [token_dodge+]\n+1 [token_block] Block", "qty": 1, "cost": 9, "cur": "relics", "n": 0}]
+    ctl(tell=json.dumps(shop))
+    lines = "__t.q('#tip .ln').map(n => n.textContent.trim())"
+    until("!!document.querySelector('[data-sale=\"b1\"]')")
+    cdp.js("document.querySelector('[data-sale=\"b1\"]').click()")
+    check("item text: the game's own lines, the lone picture named, [Party] is text and the mark is not shown",
+          until(lines + ".length === 3") and cdp.js(lines) == ["[Party]", "Round Start: 5%  Dodge", "BLOCKED BY: Slow Reflexes, Clumsy"], cdp.js(lines))
+    check("item text: 'BLOCKED BY' has its own colour",
+          cdp.js("(q => getComputedStyle(q[2]).color !== getComputedStyle(q[0]).color && q[2].classList.contains('blocked') && !q[0].classList.contains('blocked'))(__t.q('#tip .ln'))"))
+    metrics("item text: Speed Bag card")
+    shot("controller-phone-item-lines.png")
+    cdp.js("document.querySelector('[data-sale=\"b2\"]').click()")
+    check("item text: a line with several pictures stays short; a name the game already wrote is not written twice",
+          until(lines + ".length === 2 && " + lines + "[1].endsWith('Block')") and cdp.js(lines + "[1]").count("Block") == 1 and "Dodge" not in cdp.js("__t.q('#tip .ln')[0].innerText"), cdp.js(lines))
+    check("item text: a line with pictures is a full finger high", cdp.js("__t.q('#tip .ln.pics').every(n => n.getBoundingClientRect().height >= 44)"))
+    cdp.js("__t.q('#tip .ln')[0].click()")
+    names = "__t.q('#picnames li b').map(n => n.textContent)"
+    check("item text: tapping the line lists each picture once, by name", until("!!document.getElementById('picnames')") and cdp.js(names) == ["Block", "Blind", "Dodge+"], cdp.js(names))
+    time.sleep(0.5)   # the list has slid in
+    metrics("item text: what the icons mean")
+    shot("controller-phone-item-pictures.png")
+    key("Escape", "Escape", 27)
+    check("item text: closing the list leaves the shop card open", until("!document.getElementById('picnames')") and cdp.js("(document.getElementById('tip') || {innerText: ''}).innerText.includes('Old Ring')"))
     ctl(tell=json.dumps({"type": "inn", "open": False}))
 
     # ---- the odd mastery point at the Inn: Roll from the phone (play test 2026-12-10: only the Shared Screen could roll) ----
@@ -294,7 +321,7 @@ def run(t):
     time.sleep(0.4)
     check("bag: ... and a redraw keeps the focus on the stack it was on", cdp.js("document.activeElement.getAttribute('data-k')") == "bcombat_laudanum#2", cdp.js("document.activeElement.getAttribute('data-k')"))
 
-    # ================= selling from the shared bag (task dd2-67; Hub/Selling.cs) =================
+    # ================= selling from the shared bag (Hub/Selling.cs) =================
     ctl(goto="lobby", resetparty=1, extrasreset=1, clear=1, selling="inn")
     key("Escape", "Escape", 27)
     key("g", "KeyG", 71)
@@ -346,7 +373,54 @@ def run(t):
     errors = [l for l in cdp.js("__t.log()") if "error" in l.lower()]
     check("selling: no script errors", not errors, errors)
 
-    # ---- plan ahead was taken out (Ashmata, 2026-12-10): reading a waiting hero's move offers no plan ----
+    # ================= "Drop from bag" (2026-12-24; Hub/Dropping.cs) =================
+    ctl(goto="lobby", resetparty=1, extrasreset=1, clear=1)
+    key("g", "KeyG", 71)
+    until("__t.scr() === 'bag'")
+    check("drop: an empty list shows only how it works", until("!!document.getElementById('drophint')") and cdp.js("!document.getElementById('dropbox')"))
+    n_ex = len(extras("drop"))
+    cdp.js("document.querySelector('[data-item=\"combat_laudanum\"]').click()")
+    check("drop: an item's card offers to add the whole stack", until("(document.getElementById('dropadd') || {}).textContent === 'Add to \"Drop from bag\" \u00b7 \u00d72'"), cdp.js("(document.getElementById('dropadd') || {}).textContent"))
+    cdp.js("document.getElementById('dropadd').click()")
+    ex = wait_extras(n_ex + 1, "drop")
+    check("drop: it sends the item and how many", ex[-1].get("verb") == "add" and ex[-1].get("item") == "combat_laudanum" and ex[-1].get("n") == 2, ex[-1:])
+    check("drop: the card then says it is in the list and can take it out", until("(document.getElementById('indrop') || {}).textContent.includes('2 of')"))
+    key("Escape", "Escape", 27)
+    check("drop: the Bag tab shows the list and marks the item, nothing is gone yet", until("!!document.querySelector('[data-drop=\"combat_laudanum\"]') && !!document.querySelector('[data-item=\"combat_laudanum\"] .droptag')"))
+    ctl(dropsay=json.dumps({"verb": "add", "item": "trinket_sharpening_stone"}))
+    check("drop: another player adds something, and the row says who", until("(document.querySelector('[data-drop=\"trinket_sharpening_stone\"]') || {textContent: ''}).textContent.includes('added this')"))
+    metrics("drop: the list")
+    shot("controller-phone-drop.png")
+    cdp.js("document.querySelector('[data-keep=\"combat_laudanum\"]').click()")
+    check("drop: minus takes one out", until("document.querySelector('[data-drop=\"combat_laudanum\"] .count b').textContent === '1'"))
+    cdp.js("document.getElementById('dropgo').click()")
+    check("drop: my vote alone drops nothing", until("(document.getElementById('dropvotes') || {}).textContent === 'You want to drop this. Waiting for the others.'") and cdp.js("!!document.querySelector('[data-item=\"trinket_sharpening_stone\"]')"), cdp.js("(document.getElementById('dropvotes') || {}).textContent"))
+    ctl(dropsay=json.dumps({"verb": "take", "item": "combat_laudanum"}))
+    check("drop: a changed list starts the vote again", until("!document.getElementById('dropvotes') && !!document.getElementById('dropgo')"))
+    cdp.js("document.querySelector('[data-tab=\"heroes\"]').click()")
+    until("__t.scr() === 'heroes'")
+    check("drop: no card on other tabs while nobody has voted", cdp.js("!document.getElementById('dropcard')"))
+    stamp = ctl()["dropstamp"]
+    ctl(dropsay=json.dumps({"verb": "vote", "list": stamp}))
+    check("drop: another player's vote comes to whatever tab is open", until("(document.querySelector('#dropcard') || {textContent: ''}).textContent.includes('Sharpening Stone')") and cdp.js("document.getElementById('dropgo').textContent.includes('1/2')"), cdp.js("(document.querySelector('#dropcard') || {}).textContent"))
+    metrics("drop: the vote card")
+    shot("controller-phone-drop-vote.png")
+    cdp.js("document.getElementById('dropgo').click()")
+    check("drop: with enough votes the item is gone and the card too", until("!document.getElementById('dropcard')"))
+    cdp.js("document.querySelector('[data-tab=\"bag\"]').click()")
+    check("drop: ... from the Bag tab as well", until("__t.scr() === 'bag' && !document.querySelector('[data-item=\"trinket_sharpening_stone\"]') && !document.getElementById('dropbox')"))
+    cdp.js("document.querySelector('[data-item=\"stagecoach_wheel_spikes\"]').click()")
+    check("drop: something the game needs says so, with no button", until("(document.getElementById('dropkept') || {}).textContent === 'This is the last trophy, and the coach needs one.'") and cdp.js("!document.getElementById('dropadd')"))
+    key("Escape", "Escape", 27)
+    ctl(dropwhy="Not during an encounter")
+    cdp.js("document.querySelector('[data-item=\"combat_laudanum\"]').click()")
+    check("drop: while it is not possible the button says why", until("(e => e && e.disabled && e.textContent === 'Drop from bag: not during an encounter')(document.getElementById('dropadd'))"))
+    key("Escape", "Escape", 27)
+    ctl(dropwhy="", resetparty=1)
+    errors = [l for l in cdp.js("__t.log()") if "error" in l.lower()]
+    check("drop: no script errors", not errors, errors)
+
+    # ---- plan ahead was taken out (2026-12-10): reading a waiting hero's move offers no plan ----
     ctl(goto="fight", extrasreset=1, clear=1)
     ctl(goto="partner")
     key("b", "KeyB", 66)
@@ -371,7 +445,7 @@ def run(t):
 def run_drive(t):
     """Run near the end (after the host-claim checks): it leaves the Drive tab's picture running, which slows later timing checks."""
     check, cdp, ctl, until = t.check, t.cdp, t.ctl, t.until
-    # ---------- after a road fight: results, loot, then the reins (play test, Ashmata, 2026-12-13) ----------
+    # ---------- after a road fight: results, loot, then the reins (play test, 2026-12-13) ----------
     # The coach is still parked at the fight's stop (place 'node') until someone drives, so the driver gets Drive.
     def fight_to_road(who, host):
         ctl(goto="fight", place="off", youhost=1 if host else 0, clear=1)
@@ -418,6 +492,39 @@ def run_drive(t):
     for host, who in ((True, "host's phone"), (False, "guest allowed to drive")):
         stop_to_road(who, host, True)
         stop_to_road(who, host, False)
+        # The bag is too full to drive: the game opens it, the phones follow. Fine again: back to the reins (play test, 2026-12-23).
+        ctl(goto="lobby", place="node", youhost=1 if host else 0, clear=1)
+        ctl(combat=0)
+        ctl(tell=json.dumps({"type": "pcnote", "may": not host, "front": True, "panel": False}))
+        ctl(decide="node")
+        seen = until("__t.scr() === 'decision'", 6000)
+        ctl(bagover=2)
+        ctl(decide="off")
+        check(who + ": a bag too full to drive opens the Bag tab and says so", seen and until("__t.scr() === 'bag' && !!document.getElementById('bagover')", 6000), cdp.js("__t.scr()"))
+        cdp.js("document.querySelector('[data-tab=\"pc\"]').click()")
+        check(who + ": ... and the Drive tab says why the coach stands still", until("__t.scr() === 'pc' && /2 stacks too many/.test((document.getElementById('bagover') || {}).textContent)"), cdp.js("__t.text()"))
+        cdp.js("document.querySelector('[data-tab=\"bag\"]').click()")
+        until("__t.scr() === 'bag'")
+        ctl(bagover=0)
+        check(who + ": once the bag is fine, Drive comes back by itself", until("__t.scr() === 'pc' && !document.getElementById('bagover')", 8000), cdp.js("__t.scr()"))
+        # ... and nobody has to know that: a button on the Bag tab says so at once, also after the bag window has closed.
+        for may in ((True,) if host else (True, False)):
+            ctl(bagover="")
+            ctl(tell=json.dumps({"type": "pcnote", "may": may and not host, "front": True, "panel": False}))
+            cdp.js("document.querySelector('[data-tab=\"bag\"]').click()")
+            ctl(bagover=2)
+            no = until("__t.scr() === 'bag' && !!document.getElementById('bagover') && !document.getElementById('bagroom')", 6000)
+            cdp.js("document.getElementById('items').click()")
+            ctl(bagover=0)
+            word = "Drive" if may else "Map"
+            check(who + ": room again: the Bag tab says so at once, with a " + word + " button", no and until("(document.getElementById('bagon') || {}).textContent === '%s' && !document.getElementById('bagover')" % word, 2500), cdp.js("__t.text()"))
+            if may: t.shot("bag-room-again.png")
+            ctl(bagover="")
+            time.sleep(0.4)
+            cdp.js("(document.getElementById('bagon') || document.body).click()")
+            check(who + ": ... it outlives the bag window and opens the " + word + " tab", until("__t.scr() === '%s'" % ("pc" if may else "map"), 1500), cdp.js("__t.scr()"))
+            cdp.js("document.querySelector('[data-tab=\"bag\"]').click()")
+            check(who + ": ... and is gone when the Bag tab is opened again", until("__t.scr() === 'bag'") and not cdp.js("!!document.getElementById('bagroom')"))
     ctl(goto="fight", place="off", youhost=0, combat=1, clear=1)
     ctl(tell=json.dumps({"type": "pcnote", "may": False, "front": True, "panel": False}))
     cdp.js("document.querySelector('[data-tab=\"battle\"]') && document.querySelector('[data-tab=\"battle\"]').click()")

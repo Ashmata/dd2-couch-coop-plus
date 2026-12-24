@@ -120,9 +120,10 @@ namespace Dd2CouchCoopPlus.Core.Tests
         public void A_change_during_the_heros_turn_waits_for_its_end()
         {
             var t = Three();
-            t.S.NoteTurn(20);
             t.S.OpenHeroAction(20, Table.Options());
-            Assert.Contains("after this turn", t.S.MoveHero(2, 20, 3).Message);
+            t.S.NoteTurn(20);
+            Assert.True(t.Skill(2, 20, "smite", 100).Ok);                      // the order is in: the hero is acting
+            Assert.Contains("after this action", t.S.MoveHero(2, 20, 3).Message);
             Assert.Equal(2, t.S.OwnerOf(20));
             Assert.Equal(3, Assert.Single(t.S.GetViewFor(1).HeroMoves).Seat);
             t.S.CloseHeroAction();
@@ -131,6 +132,32 @@ namespace Dd2CouchCoopPlus.Core.Tests
             t.S.NoteTurn(0);
             Assert.Equal(3, t.S.OwnerOf(20));
             Assert.Empty(t.S.GetViewFor(1).HeroMoves);
+        }
+
+        // Play test 2026-12-24: the last living hero was given away on its own turn. The change waited for the end of a turn nobody could play.
+        [Fact]
+        public void A_hero_waiting_for_an_order_goes_over_at_once_and_the_new_player_takes_the_turn()
+        {
+            var t = Three();
+            t.S.OpenHeroAction(20, Table.Options());
+            t.S.NoteTurn(20);
+            Assert.True(t.S.MoveHero(2, 20, 1).Ok);
+            Assert.Equal(1, t.S.OwnerOf(20));
+            Assert.Empty(t.S.GetViewFor(1).HeroMoves);
+            Assert.False(t.S.GetViewFor(2).HeroAction.YouMayAct);
+            Assert.True(t.S.GetViewFor(1).HeroAction.YouMayAct);
+            Assert.Equal(ResultCode.NotYours, t.Skill(2, 20, "smite", 100).Code);
+            Assert.True(t.Skill(1, 20, "smite", 100).Ok);
+        }
+
+        [Fact]
+        public void Giving_a_hero_away_does_not_end_Play_for_Them()
+        {
+            var t = Three();
+            t.S.SetTakeover(1, 2, true);
+            Assert.True(t.S.MoveHero(2, 20, 1).Ok);
+            Assert.True(t.S.IsTakenOver(2));
+            Assert.True(t.S.CanAct(1, 21));
         }
 
         [Fact]

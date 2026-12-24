@@ -64,6 +64,36 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             return s.Substring(0, cut).TrimEnd();
         }
 
+        /// <summary>In front of a description's "BLOCKED BY: ..." line, so the phone can colour it in any language of the game.</summary>
+        public const string BlockedMark = "[!]";
+
+        /// <summary>A game description with the game's own line breaks: each line plain, empty lines out, at most <paramref name="max"/> characters.</summary>
+        public static string Lines(string s, int max = 300)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            var sb = new StringBuilder();
+            foreach (string raw in s.Split('\n'))
+            {
+                string line = Plain(raw);
+                if (line.Length == 0) continue;
+                int room = max - sb.Length - (sb.Length > 0 ? 1 : 0);
+                if (room < 1) break;
+                if (sb.Length > 0) sb.Append('\n');
+                sb.Append(Capped(line, room));
+                if (line.Length > room) break;
+            }
+            return sb.ToString().TrimEnd();
+        }
+
+        /// <summary>Puts <see cref="BlockedMark"/> in front of the line that starts with the game's own "BLOCKED BY:" label.</summary>
+        public static string MarkBlocked(string lines, string label)
+        {
+            if (string.IsNullOrEmpty(lines) || string.IsNullOrEmpty(label)) return lines ?? "";
+            string[] all = lines.Split('\n');
+            for (int i = 0; i < all.Length; i++) if (all[i].StartsWith(label, System.StringComparison.OrdinalIgnoreCase)) all[i] = BlockedMark + all[i];
+            return string.Join("\n", all);
+        }
+
         /// <summary>For logs: never the whole token.</summary>
         public static string Tail(string token)
         {

@@ -153,13 +153,13 @@ namespace Dd2CouchCoopPlus.Core.Tests
         }
 
         [Fact]
-        public void Reassign_is_blocked_during_open_hero_action_and_host_only()
+        public void Reassign_is_blocked_while_the_hero_acts_and_host_only()
         {
             var t = new Table();
             Assert.Equal(ResultCode.NotYours, t.S.AssignHero(2, 10, 2).Code);
             t.S.OpenHeroAction(20, Table.Options());
-            Assert.Equal(ResultCode.Busy, t.S.AssignHero(1, 20, 1).Code);
-            Assert.Equal(2, t.S.OwnerOf(20));
+            Assert.True(t.S.AssignHero(1, 20, 1).Ok);  // still waiting for an order: goes at once
+            Assert.True(t.S.AssignHero(1, 20, 2).Ok);
             Assert.True(t.S.AssignHero(1, 21, 1).Ok); // another hero is fine
 
             t.Skill(2, 20, "guard", null);

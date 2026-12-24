@@ -1,6 +1,6 @@
 # Remote play network library (`src/Plugin/Remote/`)
 
-Makes the mod's local web server (TCP 26953 by default) reachable from the internet. Since 2026-12-08 the default is **Auto Relay**: the mod calls our relay at `play.ashmatonia.dev` (`RelayLink.cs`, `RelayGuest.cs`; plain words in `relay/README.md`, wire details in the relay section of `docs/protocol.md`). Two older ways, following `docs/remote-design.md`, are still there, off by default and under "Advanced" on the panel: router port opening (UPnP or NAT-PMP port mapping) and do-it-yourself port forwarding (manual TCP port forwarding). The Cloudflare quick tunnel, and the Auto mode that fell back to it, were removed from the mod on 2026-12-21 for the 1.0.2 release (Ashmata's decision); the removed files are kept outside the repository, not deleted.
+Makes the mod's local web server (TCP 26953 by default) reachable from the internet. Since 2026-12-08 the default is **Auto Relay**: the mod calls our relay at `play.ashmatonia.dev` (`RelayLink.cs`, `RelayGuest.cs`; plain words in `relay/README.md`, wire details in the relay section of `docs/protocol.md`). Two older ways are still there, off by default and under "Advanced" on the panel: router port opening (UPnP or NAT-PMP port mapping) and do-it-yourself port forwarding (manual TCP port forwarding). The Cloudflare quick tunnel, and the Auto mode that fell back to it, were removed from the mod on 2026-12-21 for the 1.0.2 release.
 
 Plain .NET only: no Unity, game or BepInEx types. The same files compile into the plugin (net472), the tests (`tests/Remote`, net7.0) and the manual harness (`tools/remote-harness`). Namespace `Dd2CouchCoopPlus.Plugin.Remote`.
 
@@ -59,7 +59,7 @@ Integrator duties:
 
 ## Connection ways side by side (`RemoteRoutes.cs`, since 2026-12-09)
 
-Ashmata's decision (2026-12-09): keep every connection option available as long as they don't interfere, each switched on or off on its own for testing.
+Decision (2026-12-09): keep every connection option available as long as they don't interfere, each switched on or off on its own for testing.
 
 **Before:** one `RemoteAccess` ran one mode at a time. The mode came from the settings entry "How to connect" (`CoopBridge.BindSettings`), the F8 panel arrows stepped through Relay / Auto / DirectOnly / TunnelOnly / Manual (only while off or failed), and Start ran the chosen one. Auto chained router then tunnel. An empty "Relay address" quietly turned Relay into TunnelOnly. (Auto, TunnelOnly and the tunnel itself were removed on 2026-12-21.)
 
@@ -123,7 +123,7 @@ DOTNET="/mnt/c/Program Files/dotnet/dotnet.exe"
 
 `live` is read-only: lists interfaces, SSDP search plus `GetExternalIPAddress`, NAT-PMP address request, one STUN query. It opens no port.
 
-`run direct|manual --allow-network-changes [port]` drives the real coordinator for one direct way; `direct` **may open a router port**. Use only with the owner's go-ahead.
+`run direct|manual --allow-network-changes [port]` drives the real coordinator for one direct way; `direct` **may open a router port**. Use it only on a router you are allowed to change.
 
 Result of `live` on the development PC, 2026-12-06: no UPnP gateway answered on either interface; no NAT-PMP answer from the default gateway; STUN returned a public address in 72 ms. So on this network the router way cannot work, which is one reason it has had no real test.
 

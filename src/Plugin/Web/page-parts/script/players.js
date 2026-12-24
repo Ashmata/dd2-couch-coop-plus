@@ -1,7 +1,7 @@
-  // ---------- the player screen (Ashmata, 2026-12-23): who is here, who plays which hero, passing heroes on and asking for them ----------
+  // ---------- the player screen (2026-12-23): who is here, who plays which hero, passing heroes on and asking for them ----------
   // Opened with Party in the bottom bar. The rules are the PC's (Core/Session.Heroes.cs): a player passes their own hero
   // on, or asks for one and its player says yes or no; the host moves any hero at once and answers for someone who is away.
-  // A hero in the middle of a turn goes over when the turn is done.
+  // A hero waiting for an order goes over at once; one that is acting goes over when that is done.
   const crew = { ask: 0, note: '', bad: false, sig: '', body: null };
   const nameOf = n => { const x = seatInfo(n); return (x && x.name) || 'Seat ' + n; };
   function crewSay(m) {
@@ -64,7 +64,7 @@
   function crewChoices(u) {
     const me = view.you.seat, mine = u.owner === me, asked = view.asks.find(x => x.hero === u.id && x.from === me);
     const give = view.seats.filter(x => x.seat !== u.owner), move = seat => crewSay({ type: 'hero', verb: 'move', hero: u.id, seat });
-    if (u.next) return h('div', { class: 'about', id: 'crewdo' }, h('p', null, u.name + ' goes to ' + seatName(u.next) + ' once this turn is over.' + (u.nextHost && !view.you.isHost ? ' The host decided that.' : '')), mine && !u.nextHost || view.you.isHost ? btn({ class: 'wide', 'data-k': 'crewkeep', id: 'crewkeep', click: () => move(u.owner) }, 'Leave ' + u.name + ' with ' + (mine ? 'me' : nameOf(u.owner))) : null);
+    if (u.next) return h('div', { class: 'about', id: 'crewdo' }, h('p', null, u.name + ' goes to ' + seatName(u.next) + ' after this action.' + (u.nextHost && !view.you.isHost ? ' The host decided that.' : '')), mine && !u.nextHost || view.you.isHost ? btn({ class: 'wide', 'data-k': 'crewkeep', id: 'crewkeep', click: () => move(u.owner) }, 'Leave ' + u.name + ' with ' + (mine ? 'me' : nameOf(u.owner))) : null);
     if (mine || view.you.isHost) return h('div', { class: 'about', id: 'crewdo' }, h('p', null, 'Give ' + u.name + ' to:'), give.length ? h('div', { class: 'acts' }, give.map(x => btn({ 'data-give': x.seat, 'data-k': 'gv' + x.seat, disabled: x.state !== 'connected' && !view.you.isHost, click: () => move(x.seat) }, x.seat === me ? 'Me' : nameOf(x.seat) + (x.state === 'connected' ? '' : ' (away)'))))
       : h('p', { class: 'dim' }, 'Nobody else is here yet.'));
     return h('div', { class: 'about', id: 'crewdo' }, asked ? [h('p', null, 'You asked ' + nameOf(u.owner) + ' for ' + u.name + '.' + (seatHere(u.owner) ? '' : ' They are away, so the host decides.')), btn({ class: 'wide', id: 'crewback', 'data-k': 'crewback', click: () => crewSay({ type: 'hero', verb: 'withdraw', id: asked.id }) }, 'Take it back')]

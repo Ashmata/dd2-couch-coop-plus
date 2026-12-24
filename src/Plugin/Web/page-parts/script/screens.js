@@ -35,7 +35,7 @@
       opts.btn && btn({ class: 'primary', id: 'again', click: opts.click }, opts.btn));
   }
 
-  // Typed code (task dd2-62): "Type the code from the host's screen" on a room page with no key.
+  // Typed code: "Type the code from the host's screen" on a room page with no key.
   function codeScreen() {
     const busy = tc.busy && !tc.quiet;
     if (busy) return msgScreen('Checking the code…', 'This takes a moment. The game checks the code without it ever being sent.', { spin: true });
@@ -90,7 +90,7 @@
   function myCards() {
     const mine = view.heroes.filter(u => u.owner === view.you.seat);
     return [h('h2', null, 'Your heroes'),
-      mine.length ? h('div', { class: 'cards' }, mine.map(heroCard)) : h('p', { class: 'dim' }, 'No heroes are assigned to you yet.')];
+      mine.length ? h('div', { class: 'cards' }, mine.map(heroCard)) : h('p', { class: 'dim' }, 'You have no hero right now. Tap Party below to ask for one. A new hero can join at the next Inn.')];
   }
 
   // Turn order: small tiles. A tap highlights that character on the Shared Screen and opens their stats; a second tap closes them.

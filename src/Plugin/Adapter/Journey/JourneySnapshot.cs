@@ -32,6 +32,10 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Journey
         public string GameMode;
         /// <summary>Which controller tab matches the window the host has open: "heroes", "bag", "map", "drive" (the main menu), or null.</summary>
         public string HostScreen;
+        /// <summary>On the road, the bag window is open; it is open with no loot or shop beside it; how many stacks too many the bag holds.
+        /// The game opens it by itself when there are too many, and keeps the coach still until it is 0.</summary>
+        public bool BagShown, BagOpen;
+        public int BagOver;
         public int ChangeTick;
         public string LastEvent;
         /// <summary>Goes up each time the adapter builds a new snapshot; the same number means the same object.</summary>

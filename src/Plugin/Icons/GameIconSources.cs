@@ -20,8 +20,7 @@ namespace Dd2CouchCoopPlus.Plugin.Icons
     /// Each lookup is its own non-inlined method, so a member that a game update removed breaks
     /// only that one route (the caller catches the load error) and never the plugin.
     ///
-    /// Members were chosen from signatures and from which game methods reference them
-    /// (see docs/experiments/s14-icons.md); none of it has run in the game yet.
+    /// Members were chosen from signatures and from which game methods reference them.
     /// </summary>
     internal static class GameIconSources
     {

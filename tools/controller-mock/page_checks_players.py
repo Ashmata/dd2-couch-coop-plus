@@ -37,11 +37,11 @@ def run(t):
     check("players: taken back", until(has("#crewask")) and last()["verb"] == "withdraw", last())
     ctl(heroto="274:2", note=".")
 
-    # A hero in the middle of a turn goes over later, and that can be stopped.
+    # A hero who is acting goes over later, and that can be stopped.
     click('[data-crew="271"]')
     until(has('[data-give="1"]'))
     click('[data-give="1"]')
-    check("players: Vann, whose turn it is, goes over after the turn", until(sheet("Vann goes to Host once this turn is over.")) and cdp.js("document.getElementById('crewheroes').textContent.includes('then Host')"), cdp.js("document.getElementById('sheet').textContent"))
+    check("players: Vann, who is acting, goes over after that", until("!!document.getElementById('crewkeep') && document.getElementById('crewdo').textContent.includes('Vann goes to Host after this action.') && document.getElementById('crewheroes').textContent.includes('then Host')"), cdp.js("document.getElementById('sheet').textContent"))
     click("#crewkeep")
     check("players: or stays after all", until("!" + has("#crewkeep")) and last() == {"type": "hero", "verb": "move", "hero": 271, "seat": 2}, last())
     ctl(hostmove="271:1", note=".")

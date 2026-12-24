@@ -401,7 +401,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
-        public void Removing_or_losing_a_guest_ends_their_watch_at_once()
+        public void Removing_a_guest_ends_their_watch_at_once()
         {
             var r = Seated();
             OpenShare(r);
@@ -413,7 +413,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal(0, r.Hub.ShareState.Joining + r.Hub.ShareState.Watching);
 
             r.Connect(30, r.HostToken, "Ash");                                       // the host's second phone
-            int w2 = Watch(r, 30);
+            int w2 = Watch(r, 30);                                                   // never connected: nothing to keep
             r.Hub.NetClosed(30);
             r.Step();
             Assert.Equal(w2, r.Net.Last(ShareConn, "gone").GetProperty("w").GetInt32());
@@ -423,6 +423,73 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             r.Say(31, new { type = "watch", on = false });
             r.Hub.Pump();
             Assert.Equal(w3, r.Net.Last(ShareConn, "gone").GetProperty("w").GetInt32());
+        }
+
+        private static int Gone(Rig r, int w) { return r.Net.For(ShareConn, "gone").Count(x => x.GetProperty("w").GetInt32() == w); }
+
+        // Play test 2026-12-23: the line through the relay dropped for a moment and took the picture with it.
+        [Fact]
+        public void A_picture_goes_on_when_its_line_drops_and_the_same_device_comes_back()
+        {
+            var r = Seated();
+            OpenShare(r);
+            r.Connect(30, r.HostToken, "Ash");
+            int w = Watch(r, 30);
+            r.Say(ShareConn, new { type = "peer", w, state = "connected" });
+            r.Hub.NetClosed(30);
+            r.Step(CoopHub.WatchKeepMs - 1000);
+            Assert.Equal(0, Gone(r, w));
+            r.Connect(31, r.HostToken, "Ash");
+            r.Say(31, new { type = "watch", on = true, keep = w });
+            r.Step(60000);
+            Assert.Equal(0, Gone(r, w));                                             // the same picture, no new offer
+            Assert.Equal(w, r.Net.Last(ShareConn, "want").GetProperty("w").GetInt32());
+            r.Say(31, new { type = "rtc", w, kind = "view", vw = 640, vh = 360 });
+            r.Hub.Pump();
+            Assert.Equal("view", r.Net.Last(ShareConn, "rtc").GetProperty("kind").GetString());
+
+            r.Connect(32, r.HostToken, "Ash");                                       // a new line while the old one still looks open
+            r.Step();
+            Assert.Equal(0, Gone(r, w));
+            int next = Watch(r, 32);                                                 // a reloaded page: a new picture, the old one ends
+            Assert.NotEqual(w, next);
+            Assert.Equal(1, Gone(r, w));
+
+            r.Say(ShareConn, new { type = "peer", w = next, state = "connected" });
+            r.Hub.NetClosed(32);
+            r.Step(); r.Step(CoopHub.WatchKeepMs);                                   // nobody came back
+            Assert.Equal(1, Gone(r, next));
+        }
+
+        [Fact]
+        public void A_kept_picture_is_only_for_its_own_device_and_ends_at_once_on_remove_new_link_and_stop()
+        {
+            foreach (string end in new[] { "other", "remove", "kick", "link", "stop" })
+            {
+                var r = Seated();
+                OpenShare(r);
+                int w = Watch(r, Rig.GuestConn);
+                r.Say(ShareConn, new { type = "peer", w, state = "connected" });
+                r.Hub.NetClosed(Rig.GuestConn);
+                r.Step();
+                Assert.Equal(0, Gone(r, w));
+                if (end == "other")                                                  // someone else names it: they get their own
+                {
+                    r.Say(Rig.HostConn, new { type = "watch", on = true, keep = w });
+                    r.Hub.Pump();
+                    Assert.NotEqual(w, r.Net.Last(ShareConn, "want").GetProperty("w").GetInt32());
+                    r.Say(Rig.HostConn, new { type = "rtc", w, kind = "view", vw = 640, vh = 360 });
+                    r.Hub.Pump();
+                    Assert.Empty(r.Net.For(ShareConn, "rtc"));
+                    continue;
+                }
+                if (end == "remove") r.Hub.KickSeat(2, forget: true);
+                else if (end == "kick") r.Hub.KickSeat(2);
+                else if (end == "link") r.Hub.RotateKey();
+                else r.Hub.StopShare();
+                Assert.Equal(1, Gone(r, w));
+                Assert.Equal(0, r.Hub.ShareState.Watching);
+            }
         }
 
         [Fact]

@@ -156,6 +156,18 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             return new RemotePanelInput { Status = routes[(int)shown], Overall = sum, Wanted = true, Route = shown, Switches = switches, Routes = routes, Link = "https://shown.example/#k=x" };
         }
 
+        [Fact]
+        public void A_relay_line_that_dropped_is_marked_so_the_panel_can_show_it_in_red()
+        {
+            var routes = AllOff();
+            routes[0] = new RemoteStatus { Phase = RemotePhase.On, Method = RemoteMethod.Relay, Warnings = new[] { RemoteAccess.WarnRelayAway } };
+            var m = RemotePanelPresenter.Build(Ways(RemoteRoute.Relay, routes, new[] { true, false, false }, new RoutesSummary { Phase = RemotePhase.On }));
+            Assert.True(m.LinkDown);
+            Assert.Equal(new[] { RemoteAccess.WarnRelayAway }, m.Warnings);
+            routes[0].Warnings = new string[0];
+            Assert.False(RemotePanelPresenter.Build(Ways(RemoteRoute.Relay, routes, new[] { true, false, false }, new RoutesSummary { Phase = RemotePhase.On })).LinkDown);
+        }
+
         private static RemoteStatus[] AllOff()
         {
             return new[] { new RemoteStatus { Phase = RemotePhase.Off }, new RemoteStatus { Phase = RemotePhase.Off }, new RemoteStatus { Phase = RemotePhase.Off } };

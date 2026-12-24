@@ -208,7 +208,7 @@ def run(t):
           and cdp.js("__t.opt('1').classList.contains('win') && !__t.dice()"), cdp.js("(__t.one('#plate') || {innerText: ''}).innerText"))
     check("... announced", cdp.js("document.getElementById('live2').textContent") == "Agreed: Right road.")
     check("... then back to the game view", back_to("lobby", 4500))
-    # Ashmata, 2026-12-23: the most votes win; the dice only settle a tie.
+    # 2026-12-23: the most votes win; the dice only settle a tie.
     ctl(clear=1, seat3=1)
     d = open_decision("fork2")
     ctl(hostpick="0", seat3pick="1")
@@ -220,7 +220,7 @@ def run(t):
     shots_dec.append(shot("decision-most-votes.png"))
     check("... then back to the game view", back_to("lobby", 4500))
     ctl(seat3=0)
-    # Ashmata, 2026-12-11: a vote waits for an away player until they are back or the host presses Play for Them or Remove.
+    # 2026-12-11: a vote waits for an away player until they are back or the host presses Play for Them or Remove.
     wl0 = "document.getElementById('waitline').innerText.replace(/\\s+/g, ' ').trim()"
     d = open_decision("fork2", hostaway=1)
     check("an away player holds the vote: named with '(phone asleep?)', and the line under it says what ends the wait",
@@ -321,7 +321,7 @@ def run(t):
           [(x["key"], x["pose"], x["u"], x["cls"]) for x in first] == [(x["key"], x["pose"], x["u"], x["cls"]) for x in before], [first, before])
     cdp.js("__t.one('#rolldice').click()")
     check("... through to the result", until("!!__t.dice() && __t.dice().stage === 'done'", 8000) and back_to("lobby", 6000), cdp.js("__t.dice()"))
-    # Ashmata, 2026-12-11: an away player's die is thrown by the host only, on the first throw as after a tie. My press
+    # 2026-12-11: an away player's die is thrown by the host only, on the first throw as after a tie. My press
     # throws the dice of the players who are here; the host's phone gets "Roll for <name>"; a guest's phone only waits.
     held = "(document.getElementById('diceheld') || {textContent: ''}).textContent"
     ctl(clear=1, hostquiet=1, tiedonly="1")
@@ -542,6 +542,10 @@ def run(t):
     check("in a fight: a quiet 'Suggest retreat' beside Pass", back_to("turn") and cdp.js(
         "!!__t.one('#retreat') && __t.one('#retreat').getBoundingClientRect().left >= __t.one('#pass').getBoundingClientRect().right && __t.one('#retreat').classList.contains('quiet')"))
     metrics("my turn with Suggest retreat")
+    cdp.js("__t.press('#retreat', 'pointerdown')")
+    time.sleep(0.8)
+    check("holding Suggest retreat only counts as the first tap", until("__t.one('#retreat').innerText.includes('Tap again to suggest retreat')") and len(decisions()) == 0, decisions())
+    until("!__t.one('#retreat').innerText.includes('Tap again')", 4500)
     cdp.js("__t.one('#retreat').click()")
     armed = "Tap again to suggest retreat" in cdp.js("__t.one('#retreat').innerText") and len(decisions()) == 0
     time.sleep(0.45)

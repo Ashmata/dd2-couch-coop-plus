@@ -97,6 +97,11 @@ namespace Dd2CouchCoopPlus.Core.Tests
             Assert.Equal("Seat 1", t.S.NameOf(1));
             t.Join("  Quinn\n ");
             Assert.Equal("Quinn", t.S.NameOf(2));
+            // Marks that turn the writing direction round are dropped; the joiner inside an emoji stays.
+            t.S.Rename(1, "\u202Eevil\u2066 \u200Fone\u061C");
+            Assert.Equal("evil one", t.S.NameOf(1));
+            t.S.Rename(1, "A\uD83D\uDC69\u200D\uD83D\uDE80 <3");
+            Assert.Equal("A\uD83D\uDC69\u200D\uD83D\uDE80 <3", t.S.NameOf(1));
         }
 
         [Fact]

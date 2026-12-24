@@ -47,7 +47,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         }
 
         /// <summary>
-        /// Under the tabs, on every tab, until a phone is the host controller (Ashmata, 2026-12-11: always one click away).
+        /// Under the tabs, on every tab, until a phone is the host controller (2026-12-11: always one click away).
         /// It stays put while the page under it scrolls. Not while the host code itself is on screen.
         /// </summary>
         private float HostLine(PanelTheme t, HostPanelModel m, HostPanelActions a, float x, float y)
@@ -70,7 +70,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             return y + 40f;
         }
 
-        /// <summary>HOST ONLY, big and bold: this code is not for the friends (Ashmata, 2026-12-23).</summary>
+        /// <summary>HOST ONLY, big and bold: this code is not for the friends (2026-12-23).</summary>
         private static float HostTitle(PanelTheme t)
         {
             GUI.Label(new Rect(0f, 0f, Wide - 110f, 44f), HostFlow.QrTitle(QrLink.Host), t.PanelHostOnly);
@@ -138,7 +138,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                 if (right && m.QrNote != null) Say(box.x + 16f, box.center.y - 30f, box.width - 32f, m.QrNote, t.PanelText);
             }
             y = box.yMax + 14f;
-            if (plan.Qr == QrLink.Home) y = Say(0f, y, Wide, HostFlow.LocalNetworkTip, t.PanelGoldText) + 4f;
+            if (plan.Qr == QrLink.Home) y = CannotOpen(t, m.Remote, a, Say(0f, y, Wide, HostFlow.LocalNetworkTip, t.PanelGoldText), 0f) + 4f;
+            else y = RelayDown(t, m.Remote, y, 0f) + 4f;
             y = Say(0f, y, Wide, HostFlow.QrAbout(QrLink.Host) + (m.HostQrLeftMs > 0 ? " " + HostFlow.HostLeft(m.HostQrLeftMs) + "." : ""), t.PanelSmall) + 8f;
             if (plan.Swap != null && B.Link(t, new Rect(0f, y, Wide, 26f), plan.Swap) && a.HostQrSwap != null) a.HostQrSwap();
             return plan.Swap != null ? y + 30f : y;

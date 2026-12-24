@@ -118,7 +118,7 @@
   }
   function retreatTap() {
     const now = Date.now();
-    if (retreatAt && now - retreatAt <= PASS_WINDOW) { if (now - retreatAt < 250) return; retreatAt = 0; propose('retreat'); return; }
+    if (retreatAt && now - retreatAt <= PASS_WINDOW) { if (now - retreatAt < BOUNCE) return; retreatAt = 0; propose('retreat'); return; }
     retreatAt = now;
     clearTimeout(retreatTimer);
     retreatTimer = setTimeout(() => { if (retreatAt === now) { retreatAt = 0; render(); } }, PASS_WINDOW);
@@ -127,7 +127,7 @@
   function retreatBtn(lock) {
     const can = !!view.place && view.place.canPropose.indexOf('retreat') >= 0;
     const armed = can && retreatAt && Date.now() - retreatAt <= PASS_WINDOW;
-    return btn({ class: 'quiet', id: 'retreat', 'data-k': 'retreat', disabled: !can || lock || !!ui.dpend, click: retreatTap }, armed ? 'Tap again to suggest retreat' : 'Suggest retreat');
+    return tapHold(btn({ class: 'quiet', id: 'retreat', 'data-k': 'retreat', disabled: !can || lock || !!ui.dpend }, armed ? 'Tap again to suggest retreat' : 'Suggest retreat'), retreatTap, retreatTap, () => false);   // a hold is only one tap: alone, the party would leave at once
   }
   const dBanner = () => h('div', { class: 'banner', id: 'dbanner', role: 'alert' }, h('p', null, ui.dbanner),
     btn({ 'data-k': 'dbannerok', click: () => { ui.dbanner = ''; render(); } }, 'OK'));

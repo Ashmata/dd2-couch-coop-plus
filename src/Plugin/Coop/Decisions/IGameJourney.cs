@@ -36,5 +36,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         bool TryConfirmConfession(out string error);
         bool TryConfirmDialog(bool yes, out string error);
         bool TryRetreat(out string error);
+        /// <summary>On the road: closes the bag window the game opened because the bag was too full to drive.</summary>
+        bool TryCloseBag(out string error);
     }
 }

@@ -1,5 +1,6 @@
 {
-  // The relay. Ashmata approved putting it online at play.ashmatonia.dev on 2026-12-08.
+  // The relay as a Cloudflare Worker. First put online at play.ashmatonia.dev on 2026-12-08.
+  // For a relay of your own, change "name" and the address under "routes".
   "name": "dd2-couch-relay",
   "main": "src/relay.js",
   "compatibility_date": "2026-11-01",

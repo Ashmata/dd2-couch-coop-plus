@@ -41,8 +41,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             _small.normal.textColor = new Color(0.72f, 0.7f, 0.66f);
             _title = new GUIStyle(_label) { fontSize = 17, wordWrap = false }; // no bold/alignment: those types live in a Unity module the project does not reference
             _title.normal.textColor = new Color(0.86f, 0.3f, 0.25f);
-            _button = new GUIStyle(GUI.skin.button) { fontSize = 14 };
-            _toggle = new GUIStyle(GUI.skin.toggle) { fontSize = 15 };
+            _button = new GUIStyle(GUI.skin.button) { fontSize = 14, richText = false };       // buttons carry player names
+            _toggle = new GUIStyle(GUI.skin.toggle) { fontSize = 15, richText = false };
             _toggle.normal.textColor = _label.normal.textColor;
             _toggle.onNormal.textColor = _label.normal.textColor;
             _panelStyle = new GUIStyle { padding = new RectOffset(12, 12, 10, 12) };
@@ -79,16 +79,16 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 var line = new GUIContent(text);
                 _banner.wordWrap = false;
                 Vector2 size = _banner.CalcSize(line);
-                if (size.x > PanelTokens.BannerMaxText)
+                if (size.x > PanelTokens.BannerMax(fight))
                 {
                     _banner.wordWrap = true;
-                    size = new Vector2(PanelTokens.BannerMaxText, _banner.CalcHeight(line, PanelTokens.BannerMaxText));
+                    size = new Vector2(PanelTokens.BannerMax(fight), _banner.CalcHeight(line, PanelTokens.BannerMax(fight)));
                 }
                 bottom -= size.y;
-                GUI.Label(new Rect(PanelTokens.BannerX(screen.x, size.x), bottom, size.x, size.y), line, _banner);
+                GUI.Label(new Rect(PanelTokens.BannerX(screen.x, size.x, fight), bottom, size.x, size.y), line, _banner);
                 bottom -= PanelTokens.CornerGap;
             }
-            _ping.Draw(_tag, _bgTex, Color.white, screen.x, bottom);
+            _ping.Draw(_tag, _bgTex, Color.white, screen.x, bottom, fight);
         }
 
         private JoinWay? _plainWay; // the plain panel's answer to "How Would You Like to Connect?"
@@ -311,7 +311,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             }
 
             // ---- Connect: how are your friends joining? then that way's steps ----
-            DrawPlainHostQr(hub); // the host's own phone first (Ashmata, 2026-12-23)
+            DrawPlainHostQr(hub); // the host's own phone first (2026-12-23)
             GUILayout.Label("Connect: " + HostFlow.WayQuestion, _title);
             GUILayout.BeginHorizontal();
             if (GUILayout.Button((_plainWay == JoinWay.Room ? "> " : "") + HostFlow.LocalName, _button)) { if (_plainHostQr) ClosePlainHostQr(hub); _uiActions.Add(() => _plainWay = JoinWay.Room); } // one code at a time: the friends' now

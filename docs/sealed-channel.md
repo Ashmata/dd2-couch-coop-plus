@@ -1,8 +1,8 @@
 # Sealed channel
 
 How controller messages are encrypted and authenticated between the page and the plugin. This is the
-"Sealed messages" item of the security model in [remote-design.md](remote-design.md), written down exactly
-enough that the page and the server can be wired up independently.
+"Sealed messages" part of the mod's security model, written down exactly
+enough that the page and the server can be built independently.
 
 Status: **in use by the mod and the phone page.** Every controller connection is sealed this way; `sealed.js` is part
 of the controller page.
@@ -147,8 +147,7 @@ Does **not** protect, and the integrator has to handle:
    for that session. The sealing cannot fix this: it defends against people who only *watch* the traffic or who
    connect to the port from elsewhere, not against someone who can *change* the page as it is delivered. Only
    the `https` relay path closes this (and then the trust moves to whoever runs the relay, which hands out the page, and its TLS). Host
-   Accept limits what a stolen key can do, because the thief still has to be approved as a player (the PIN
-   that also stood here was removed 2026-12-15, Ashmata). Until the host refuses them or presses New Link, a
+   Accept limits what a stolen key can do, because the thief still has to be approved as a player. Until the host refuses them or presses New Link, a
    stranger with the link can appear in the waiting list under any name they choose (up to 8 waiting); nobody
    sees or controls anything before Accept.
 2. **The key is a bearer secret.** Anyone who gets the link (screenshot, chat log, browser history, synced tabs,

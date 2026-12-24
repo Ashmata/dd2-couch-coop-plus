@@ -135,7 +135,7 @@ namespace Dd2CouchCoopPlus.Core.Tests
             Assert.Equal(5, t.Random.RollCount);
         }
 
-        // Ashmata, 2026-12-23: the most votes win; the dice only settle a tie. In the game a 2 to 1 vote had gone to the
+        // 2026-12-23: the most votes win; the dice only settle a tie. In the game a 2 to 1 vote had gone to the
         // dice and the one player won it with a 20.
         [Fact]
         public void Two_against_one_is_settled_without_dice()
@@ -219,11 +219,10 @@ namespace Dd2CouchCoopPlus.Core.Tests
         }
 
         [Fact]
-        public void Propose_by_the_only_present_seat_completes_at_once()
+        public void Propose_by_the_only_seat_waited_for_completes_at_once()
         {
             var t = new Table();
-            t.S.MarkAway(2);
-            t.Clock.NowMs += 10000;                               // past the ten seconds a dropped connection is waited for
+            t.S.SetTakeover(1, 2, true);
             var ask = t.Req(1, ActionKind.ConfirmPropose);
             ask.Title = "Leave the Inn?";
             Assert.Equal(InstructionKind.ConfirmCompleted, t.S.Submit(ask).Instruction.Kind);
@@ -328,54 +327,25 @@ namespace Dd2CouchCoopPlus.Core.Tests
             Assert.Equal(InstructionKind.ConfirmCompleted, t.S.Submit(t.Req(1, ActionKind.ConfirmReady)).Instruction.Kind);
         }
 
-        // Ashmata, 2026-12-11: in a ready check (Inn "Set out", retreat) a seat whose connection drops is waited for ten
-        // seconds, so a Wi-Fi blip does not leave it behind. After that, and for a seat that only went quiet, the others go.
+        // 2026-12-23 (play test: the party left while a phone was reconnecting): a ready check waits like a vote.
         [Fact]
-        public void A_ready_check_gives_a_dropped_connection_ten_seconds_then_goes_without_it()
+        public void A_ready_check_waits_for_an_away_seat_until_the_host_plays_for_it_or_removes_it()
         {
-            var t = new Table();
-            t.S.OpenConfirm("Retreat?", true);
-            t.S.Submit(t.Req(1, ActionKind.ConfirmReady));
-            t.S.MarkAway(2);                                        // the line drops
-            Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);
-            Assert.True(t.S.HoldsReadyCheck(2));
-            t.Clock.NowMs += 9000;
-            Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);   // a blip under ten seconds holds
-            Assert.Equal(new[] { 2 }, t.S.GetViewFor(1).Party.WaitingOnSeats.ToArray());
-            t.Clock.NowMs += 1000;
-            Assert.False(t.S.HoldsReadyCheck(2));
-            Assert.Equal(InstructionKind.ConfirmCompleted, t.S.ResolveIfComplete().Instruction.Kind);   // over ten: the others go
-
-            var back = new Table();
-            back.S.OpenConfirm("Retreat?", true);
-            back.S.Submit(back.Req(1, ActionKind.ConfirmReady));
-            back.S.MarkAway(2);
-            back.Clock.NowMs += 5000;
-            back.S.Reconnect(back.GuestToken);                      // back within the grace: waited for like anyone
-            back.Clock.NowMs += 20000;
-            back.S.Touch(2);
-            Assert.Equal(ResultCode.Waiting, back.S.ResolveIfComplete().Code);
-
-            var quiet = new Table();                                // quiet only (line open): as before, not waited for once away
-            quiet.S.OpenConfirm("Retreat?", true);
-            quiet.S.Submit(quiet.Req(1, ActionKind.ConfirmReady));
-            quiet.Clock.NowMs += 15000;
-            quiet.S.Tick();
-            Assert.Equal(InstructionKind.ConfirmCompleted, quiet.S.ResolveIfComplete().Instruction.Kind);
-
-            var played = new Table();                               // played for: never holds, grace or not
-            played.S.OpenConfirm("Retreat?", true);
-            played.S.SetTakeover(1, 2, true);
-            played.S.MarkAway(2);
-            Assert.False(played.S.HoldsReadyCheck(2));
-            Assert.Equal(InstructionKind.ConfirmCompleted, played.S.Submit(played.Req(1, ActionKind.ConfirmReady)).Instruction.Kind);
-
-            var removed = new Table();                              // removed: gone at once
-            removed.S.OpenConfirm("Retreat?", true);
-            removed.S.MarkAway(2);
-            removed.S.FreeSeat(1, 2);
-            Assert.False(removed.S.HoldsReadyCheck(2));
-            Assert.Equal(InstructionKind.ConfirmCompleted, removed.S.Submit(removed.Req(1, ActionKind.ConfirmReady)).Instruction.Kind);
+            foreach (bool dropped in new[] { true, false })             // the line closed, or the phone only went quiet
+                foreach (bool remove in new[] { true, false })
+                {
+                    var t = new Table();
+                    t.S.OpenConfirm("Retreat?", true);
+                    t.S.Submit(t.Req(1, ActionKind.ConfirmReady));
+                    if (dropped) t.S.MarkAway(2);
+                    t.Clock.NowMs += 600000;
+                    t.S.Tick();
+                    Assert.Equal(SeatState.Away, t.S.StateOf(2));
+                    Assert.Equal(ResultCode.Waiting, t.S.ResolveIfComplete().Code);
+                    Assert.Equal(new[] { 2 }, t.S.GetViewFor(1).Party.WaitingOnSeats.ToArray());
+                    if (remove) t.S.FreeSeat(1, 2); else t.S.SetTakeover(1, 2, true);
+                    Assert.Equal(InstructionKind.ConfirmCompleted, t.S.ResolveIfComplete().Instruction.Kind);
+                }
         }
 
         // Play test 2026-12-10: a locked phone stops pinging, goes away after 15 s, and the vote used to settle on

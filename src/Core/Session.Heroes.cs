@@ -5,7 +5,7 @@ namespace Dd2CouchCoopPlus.Core
     /// <summary>
     /// Who plays which hero, and how that changes: a player passes their own hero on or asks for someone else's, the
     /// host moves any hero at once, and a hero who joins a party goes to the player who lost one.
-    /// A change for a hero in the middle of a turn waits until that turn is over.
+    /// A hero waiting for an order goes over at once, and the new player gives it; one that is acting goes over when that is done.
     /// </summary>
     public sealed partial class Session
     {
@@ -57,21 +57,22 @@ namespace Dd2CouchCoopPlus.Core
         {
             if (actingSeat != HostSeat) return Fail(ResultCode.NotYours, "Only the host can assign heroes.");
             if (GetSeat(seat) == null) return Fail(ResultCode.InvalidOption, "That seat does not exist.");
-            if (_hero != null && _hero.HeroId == heroId) return Fail(ResultCode.Busy, "That hero is in the middle of a turn.");
+            if (_hero != null && _hero.HeroId == heroId && _hero.InFlight) return Fail(ResultCode.Busy, "That hero is acting. Try again in a moment.");
             if (HasManageFor(heroId)) return Fail(ResultCode.Busy, "That hero is being changed. Try again in a moment.");
             Give(heroId, seat, false);
             return Okay("Hero assigned to " + NameOf(seat) + ".");
         }
 
         /// <summary>
-        /// A player passes their own hero to someone who is here; the host moves any hero to anyone. A hero in the
-        /// middle of a turn or a change goes over when that is finished. Moving a waiting hero to its present player takes the change back.
+        /// A player passes their own hero to someone who is here; the host moves any hero to anyone. A hero who is
+        /// acting or being changed goes over when that is finished; one still waiting for an order goes at once (play test 2026-12-24:
+        /// a player gave the last living hero away on its turn, and the turn could not end for the change to happen). Moving a waiting hero to its present player takes the change back.
         /// </summary>
         public ActionResult MoveHero(int actingSeat, uint heroId, int toSeat)
         {
             var s = GetSeat(actingSeat);
             if (s == null) return Fail(ResultCode.NotYours, "You have no seat.");
-            MarkPresent(s, true);
+            MarkPresent(s, toSeat == actingSeat); // giving a hero away is not coming back: "Play for Them" stays on
             if (!_inParty.Contains(heroId)) return Fail(ResultCode.InvalidOption, "That hero is not in the party.");
             int owner = OwnerOf(heroId);
             if (actingSeat != HostSeat && owner != actingSeat) return Fail(ResultCode.NotYours, "That hero belongs to " + NameOf(owner) + ".");
@@ -114,7 +115,7 @@ namespace Dd2CouchCoopPlus.Core
             var s = GetSeat(seat);
             var a = _asks.Find(x => x.Id == askId);
             if (s == null) return Fail(ResultCode.NotYours, "You have no seat.");
-            MarkPresent(s, true);
+            MarkPresent(s, !yes); // a Yes gives a hero away: "Play for Them" stays on, as in MoveHero
             if (a == null) return Fail(ResultCode.InvalidOption, "That question is gone.");
             if (!MayAnswer(seat, a)) return Fail(ResultCode.NotYours, "That is for " + NameOf(OwnerOf(a.HeroId)) + " to say.");
             _asks.Remove(a);
@@ -171,7 +172,12 @@ namespace Dd2CouchCoopPlus.Core
             return owner == seat || seat == HostSeat && (IsTakenOver(owner) || !IsPresent(GetSeat(owner)));
         }
 
-        private bool InTheMiddle(uint heroId) { return _onTurn == heroId || _hero != null && _hero.HeroId == heroId || HasManageFor(heroId); }
+        private bool InTheMiddle(uint heroId)
+        {
+            if (HasManageFor(heroId)) return true;
+            if (_hero != null && _hero.HeroId == heroId) return _hero.InFlight; // still waiting for an order: anyone may take it from here
+            return _onTurn == heroId;
+        }
 
         private ActionResult HandOver(uint heroId, int seat, string notice, bool byHost = false)
         {
@@ -181,7 +187,7 @@ namespace Dd2CouchCoopPlus.Core
                 Move was;
                 if (!_moves.TryGetValue(heroId, out was) || was.Seat != seat || was.ByHost != byHost) Bump();
                 _moves[heroId] = new Move { Seat = seat, ByHost = byHost };
-                return Okay(HeroName(heroId) + " goes to " + NameOf(seat) + " after this turn.");
+                return Okay(HeroName(heroId) + " goes to " + NameOf(seat) + " after this action.");
             }
             Give(heroId, seat, true);
             AddNotice(notice);

@@ -72,5 +72,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         {
             using (NativeInputGuard.Trusted()) return GameJourneyApi.TryRetreat(out error);
         }
+
+        public bool TryCloseBag(out string error)
+        {
+            using (NativeInputGuard.Trusted()) return GameJourneyApi.TryCloseBag(out error);
+        }
     }
 }

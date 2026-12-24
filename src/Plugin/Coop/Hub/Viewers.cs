@@ -10,7 +10,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     {
         public int Id;
         public string Name, How, From;
-        public bool Approved, Watching;
+        /// <summary>Lost: its connection dropped a moment ago; the picture still runs and it may come back.</summary>
+        public bool Approved, Watching, Lost;
     }
 
     /// <summary>
@@ -116,6 +117,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 if (old == v || old.Token != v.Token) continue;
                 _viewers.Remove(old.Id);
                 Send(old.Conn, new JsonOut().Obj().Str("type", "bye").Str("message", "This watch link was opened again on this device.").EndObj().ToString());
+                old.Conn.MayReturn = true;
                 CloseConn(old.Conn, 1000, "watch moved");
             }
             if (v.Id == 0) { v.Id = ++_nextViewer; _viewers[v.Id] = v; }
@@ -152,12 +154,27 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         public bool RemoveViewer(int id)
         {
             Viewer v;
-            if (!_viewers.TryGetValue(id, out v)) return false;
+            if (!_viewers.TryGetValue(id, out v))
+            {
+                // Its line dropped a moment ago: the picture stops now, and the device has to ask again.
+                foreach (var w in _watches.Values)
+                    if (id != 0 && w.ViewerId == id && !HasLine(w, _conns))
+                    {
+                        string gone = w.Token;
+                        if (gone != null) _viewerTokens.Remove(gone);
+                        EndKeptWatches(x => x.Token == gone);
+                        _viewerRev++;
+                        _log("host removed watcher " + w.Name);
+                        return true;
+                    }
+                return false;
+            }
             _viewers.Remove(id);
             _viewerRev++;
             if (v.Token != null) _viewerTokens.Remove(v.Token);
             Send(v.Conn, new JsonOut().Obj().Str("type", "bye").Str("message", ViewerRemoved).EndObj().ToString());
             CloseConn(v.Conn, 1000, "watch removed");
+            EndKeptWatches(w => w.Token == v.Token);
             _log("host removed watcher " + v.Name);
             return true;
         }
@@ -172,6 +189,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 foreach (var w in _watches.Values) if (w.Conn == v.Conn && w.State == "connected") watching = true;
                 list.Add(new ViewerDetail { Id = v.Id, Name = v.Name, How = v.How, From = v.From, Approved = v.Approved, Watching = watching });
             }
+            foreach (var w in _watches.Values)                   // lines that dropped a moment ago: still here to be removed
+                if (w.ViewerId != 0 && !HasLine(w, _conns) && !_viewers.ContainsKey(w.ViewerId))
+                    list.Add(new ViewerDetail { Id = w.ViewerId, Name = w.Name, How = w.Conn.How, From = w.Conn.From, Approved = true, Watching = true, Lost = true });
             return list;
         }
 

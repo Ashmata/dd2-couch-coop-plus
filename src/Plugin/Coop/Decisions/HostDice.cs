@@ -36,7 +36,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         /// Decision dice: every die is thrown by a press (<see cref="Die.CastMs"/>), and a round is thrown
         /// (<see cref="Thrown"/> goes up) once all its dice are. A present player's press throws the dice of the players
         /// who are here; the die of a player who is away or played for is thrown by the host only ("Roll for Quinn";
-        /// Ashmata, 2026-12-11). False = the Inn's dice: one press, every round in one go.
+        /// 2026-12-11). False = the Inn's dice: one press, every round in one go.
         /// </summary>
         public bool Stepwise;
 

@@ -30,8 +30,8 @@
       loot.note ? h('p', { class: 'why', id: 'lootnote', role: 'status' }, loot.note) : null,
       d.items.length ? [btn({ class: 'primary wide', id: 'takeall', 'data-k': 'takeall', click: () => askLoot('all') }, 'Take all'),
         btn({ class: 'wide', id: 'lootleave', 'data-k': 'lootleave', click: () => leaveRest(what) }, sure ? 'Sure? Tap again to leave it' : 'Leave the rest'),
-        d.items.some(x => !x.fits) ? h('p', { class: 'dim' }, 'The bag has no room for some of it.') : null] : btn({ class: 'primary wide', id: 'lootleave', 'data-k': 'lootleave', click: () => askLoot('leave') }, 'Continue'),
-      it ? tip(icon('tip' + it.key, it.icon, 'it', initial(it.name)), it.name, h('p', null, it.desc),
+        d.items.some(x => !x.fits) ? h('p', { class: 'dim' }, 'The bag has no room for some of it. On the Bag tab you can suggest things to drop.') : null] : btn({ class: 'primary wide', id: 'lootleave', 'data-k': 'lootleave', click: () => askLoot('leave') }, 'Continue'),
+      it ? tip(icon('tip' + it.key, it.icon, 'it', initial(it.name)), it.name, h('p', null, descLines(it.desc)),
         btn({ class: 'primary wide', id: 'takeone', 'data-k': 'takeone', disabled: !it.fits, click: () => askLoot('take', it.key) }, it.fits ? 'Take' + (it.qty > 1 ? ' ' + it.qty : '') : 'No room in the bag')) : null];
   }
 
@@ -65,7 +65,7 @@
     } else if (c.kind === 'memory') {
       acts = [c.may ? null : h('p', { class: 'dim', id: 'swho' }, (c.chooserName || 'Their player') + ' chooses this memory.'),
         h('div', { id: 'sopts' }, c.options.map(o => btn({ class: 'wide', 'data-opt': o.id, 'data-k': 'so' + o.id, disabled: !c.may || busy, click: () => askScreen(c, 'choose', o.id) },
-          h('b', null, o.name), o.desc ? h('small', null, o.desc) : null)))];
+          h('b', null, o.name), o.desc ? h('small', null, descLines(o.desc, true)) : null)))];
     } else acts = [btn({ class: 'primary wide', id: 'sgo', 'data-k': 'sgo', disabled: busy, click: () => askScreen(c, 'continue') }, c.button)];
     return [h('div', { class: 'head', id: 'scard', 'data-kind': c.kind }, h('h1', null, c.title), c.text ? h('p', null, c.text) : null),
       c.lines.length ? h('div', { id: 'slines' }, c.lines.map(l => h('p', null, l))) : null, acts,
@@ -148,7 +148,7 @@
   function saleCard() {
     const o = inn.d.offers.find(x => x.id === inn.look);
     if (!o) return null;
-    return tip(icon('tip' + o.id, o.icon, 'it', initial(o.name)), o.name + (forHero(o) ? ' · ' + forHero(o) : ''), o.desc ? h('p', null, o.desc) : null, innNote(),
+    return tip(icon('tip' + o.id, o.icon, 'it', initial(o.name)), o.name + (forHero(o) ? ' · ' + forHero(o) : ''), o.desc ? h('p', null, descLines(o.desc)) : null, innNote(),
       o.sort === 'trinket' || wishedBy(offerItem(o), o.name).length ? wishBox(offerItem(o), o.name) : null,
       o.n ? h('div', { class: 'incart' }, h('span', null, 'In the cart ', money(o.n * o.cost, o.cur)), count(o)) : btn({ class: 'primary wide', id: 'addcart', 'data-k': 'addcart', disabled: inn.d.cart.busy, click: () => askInn('add', { offer: o.id }) }, 'Add to cart · ', money(o.cost, o.cur)));
   }
@@ -170,7 +170,7 @@
 
   function roadShop() {
     if (inn.at === 'list') return listRoom();
-    const d = inn.d, me = view.you, done = d.done.indexOf(me.seat) >= 0, left = view.seats.filter(s => s.state === 'connected' && d.done.indexOf(s.seat) < 0 && !s.takeover), heals = d.offers.filter(o => o.kind === 'heal');
+    const d = inn.d, me = view.you, done = d.done.indexOf(me.seat) >= 0, left = view.seats.filter(s => d.done.indexOf(s.seat) < 0 && !s.takeover), heals = d.offers.filter(o => o.kind === 'heal');
     const sick = d.heroes.filter(u => heals.some(o => o.hero === u.id)), pick = sick.find(u => u.id === inn.hero) || sick.find(u => { const x = view.heroes.find(q => q.id === u.id); return x && mine(x); }) || sick[0];
     return [h('h1', null, d.place === 'hospital' ? 'Field Hospital' : 'Shop'),
       purses(), listBtn(), inn.look ? null : innNote(),
@@ -206,7 +206,7 @@
           btn({ class: 'hammer', 'data-repair': id, 'data-k': 'rp' + id, 'aria-label': 'Repair ' + name.toLowerCase(), disabled: !o || cart >= o.qty || d.cart.busy, click: () => askInn('add', { offer: o.id }) }, art('hammer'), n >= max ? 'Full' : !o ? 'Not here' : cart >= o.qty ? 'In cart' : money(o.cost, o.cur)))); };
     return [backBar('Wainwright'), purses(), listBtn(), inn.look ? null : innNote(), h('h2', null, 'Repairs'), h('div', { class: 'fixes' }, fixing('Wheels', d.wheels, d.wheelsMax, 'wheels'), fixing('Armor', d.armor, d.armorMax, 'armor')),
       h('h2', null, 'On the coach'), h('div', { id: 'coachon' }, row(on.filter(x => x.kind === 'general')), row(on.filter(x => x.kind !== 'general'))), bag.length ? [h('h2', null, 'In the bag'), h('div', { class: 'wall', id: 'coachbag' }, bag.map(tile))] : null,
-      c ? tip(icon('tip' + c.key, c.icon, 'it', initial(c.name)), c.name, h('p', null, c.desc), innNote(),
+      c ? tip(icon('tip' + c.key, c.icon, 'it', initial(c.name)), c.name, h('p', null, descLines(c.desc)), innNote(),
         c.fixed && c.kind !== 'bag' ? h('p', { class: 'dim' }, 'The game does not let this be taken off.') : btn({ class: 'primary wide', id: 'docoach', 'data-k': 'docoach', click: () => askInn('coach', { offer: c.key }) }, c.kind === 'bag' ? 'Put on the coach' : 'Take off')) : saleCard()];
   }
   function restRoom() {
@@ -215,11 +215,11 @@
     const toggle = id => { const i = inn.heroes.indexOf(id); if (i >= 0) inn.heroes.splice(i, 1); else { if (inn.heroes.length >= need) inn.heroes.shift(); inn.heroes.push(id); } render(); };
     return [backBar('Inn items'), h('p', { class: 'dim' }, d.rest.length ? 'Food, drink and games from the shared bag. Pick one, then who it is for.' : 'No Inn items in the bag. The Provisioner may sell some.'), it ? null : innNote(),
       h('div', { class: 'wall', id: 'restitems' }, d.rest.map(x => btn({ class: 'gi' + (x === it ? ' sel' : ''), 'data-rest': x.key, 'data-k': 'rs' + x.key, click: () => { inn.look = x === it ? null : x.key; inn.heroes = []; render(); } }, icon('rs' + x.key, x.icon, 'it', initial(x.name)), x.qty > 1 ? h('span', { class: 'qty' }, '×' + x.qty) : null, h('span', { class: 'nm' }, x.name)))),
-      it ? tip(icon('tip' + it.key, it.icon, 'it', initial(it.name)), it.name, h('p', null, it.desc), innNote(),
+      it ? tip(icon('tip' + it.key, it.icon, 'it', initial(it.name)), it.name, h('p', null, descLines(it.desc)), innNote(),
         need ? h('div', { class: 'faces' }, d.heroes.map(u => face(heroPic(u.id), inn.heroes.indexOf(u.id) >= 0, () => toggle(u.id), null, { 'data-resthero': u.id }))) : h('p', { class: 'dim' }, 'For the whole party.'),
         btn({ class: 'primary wide', id: 'dorest', 'data-k': 'dorest', disabled: inn.heroes.length !== need, click: () => askInn('rest', { offer: it.key, heroes: inn.heroes.join(' ') }) }, inn.heroes.length !== need ? 'Pick ' + need + (need === 1 ? ' hero' : ' heroes') : 'Use')) : null];
   }
-  // Empty places in the party, for every player (Ashmata, play test 2026-12-23): whoever lost the hero picks the new one; a loss
+  // Empty places in the party, for every player (play test 2026-12-23): whoever lost the hero picks the new one; a loss
   // nobody saw (0 in pickers) is open to everyone; the host fills any place for anyone; the others can look and suggest.
   const mayFill = () => !!inn.d && inn.d.pickers.length > 0 && (view.you.isHost || inn.d.pickers.indexOf(0) >= 0 || inn.d.pickers.indexOf(view.you.seat) >= 0);
   const whoFills = () => { const p = inn.d.pickers, me = view.you.seat, others = [...new Set(p.filter(n => n && n !== me))].map(nameOf);
@@ -252,7 +252,7 @@
           : btn({ class: 'wide', id: 'dosuggest', 'data-k': 'dosuggest', disabled: !!d.joining, click: () => askInn('suggest', { hero: x.id }) }, 'Suggest ' + x.name),
         !inf ? h('p', { class: 'dim' }, 'Loading\u2026') : [heroFacts(inf.facts, inf.quote), path ? h('p', null, h('b', null, 'Path: '), path.name) : null,
           h('p', null, h('b', null, 'Skills: '), inf.skills.filter(k => k.on).map(k => k.name).join(', ')),
-          inf.quirks.length ? h('ul', { class: 'list' }, inf.quirks.map(k => h('li', null, h('b', null, (k.good ? '+ ' : '- ') + k.name), k.desc ? ': ' + k.desc : ''))) : null]) : null];
+          inf.quirks.length ? h('ul', { class: 'list' }, inf.quirks.map(k => h('li', null, h('b', null, (k.good ? '+ ' : '- ') + k.name), k.desc ? ': ' + descFlat(k.desc) : ''))) : null]) : null];
   }
   // The Inn itself: four rooms. Everyone walks around on their own; the tags show who is where.
   function innHub() {

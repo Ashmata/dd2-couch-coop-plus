@@ -173,7 +173,7 @@
   .card .bar { height: 9px; }
   .pips { display: flex; gap: 2px; } .pips i { flex: 1; height: 6px; border-radius: 2px; border: 1px solid var(--dim); max-width: 14px; }
   .pips i.on { background: var(--text); border-color: var(--text); }
-  .line2 { display: flex; justify-content: space-between; gap: 6px; font-size: .85rem; }
+  .line2 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 6px; font-size: .85rem; }
 
   .big { text-align: center; padding: 18px 6px; }
   .big h1 { font-size: 1.7rem; } .big p { color: var(--dim); margin-top: 6px; }
@@ -234,6 +234,14 @@
   .rowi { display: flex; gap: 6px; align-items: stretch; min-width: 0; } .rowi > :first-child { flex: 1; min-width: 0; }
   .info { flex: none; width: 46px; min-height: 46px; padding: 0; border-radius: 50%; align-self: center; background: transparent;
     font: italic 700 1.15rem var(--serif); color: var(--dim); }
+  .bonds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .bonds .bond { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 6px 4px; font-size: .8rem; background: var(--panel); }
+  .bond .nm { overflow-wrap: anywhere; line-height: 1.15; } .bond b { overflow-wrap: anywhere; line-height: 1.2; text-align: center; }
+  .bond.good b { color: var(--gold); } .bond.bad b { color: var(--blood); }
+  .bond.formed { border: 2px solid var(--gold); } .bond.formed.bad { border-color: var(--blood); }
+  .bbar { display: block; width: 100%; height: 6px; border-radius: 3px; background: #0c0908; border: 1px solid var(--line); overflow: hidden; } .bbar i { display: block; height: 100%; background: var(--dim); }
+  .bond.good .bbar i { background: var(--gold); } .bond.bad .bbar i { background: var(--blood); }
+  .bondbig { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r); margin-bottom: 10px; } .bondbig b { font-size: 1.15rem; }
   .tiles, .eqs { display: grid; gap: 6px; }
   .eqs.combat .eq { border-color: #b5452a; background: linear-gradient(#2a1410, #140a08); } .eqs.combat .eq .dim { color: #d98a6a; }
   .tile, .eq { display: flex; align-items: center; gap: var(--gap-sm); text-align: left; min-height: 56px; padding: 5px 10px 5px 6px;
@@ -594,6 +602,11 @@
   /* ---------- glossary: tap an effect, token or resistance to read what it does ---------- */
   [data-gloss] { cursor: pointer; } #info [data-gloss], .statlist [data-gloss] > span { text-decoration: underline dotted #8a6a3c; text-underline-offset: 3px; }
   #info li[data-gloss] { padding: 9px 0; } [data-gloss]:active { filter: brightness(1.3); }
+  /* Descriptions line by line (descLines). A line with pictures can be tapped: a full finger high, dotted under its words. */
+  .ln { display: block; } .ln + .ln { margin-top: 3px; } .ln.blocked { color: var(--blood); font-style: italic; }
+  .ln.pics { min-height: 44px; padding: 11px 0; margin: 0; cursor: pointer; text-decoration: underline dotted #8a6a3c; text-underline-offset: 4px; } .ln.pics:active { filter: brightness(1.3); }
+  .picnames { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; } .picnames li { display: flex; gap: 12px; align-items: center; } .picnames .pc { flex: none; width: 40px; text-align: center; }
+  .picnames img.fx { height: 34px; margin: 0; } .picnames b, .picnames .dim { display: block; }
   .gloss h2 { margin-top: 8px; } .gloss p { margin: 4px 0 0; } .gloss .whose { color: var(--dim); font-size: .8rem; font-style: italic; }
   /* ---------- your hero's moments: crits, Death's Door, meltdowns (the owner's phone only; none under less motion) ---------- */
   #moment { position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%); z-index: 40; pointer-events: none; max-width: 90vw; padding: 10px 22px; border: 2px solid; border-radius: 10px;
@@ -610,7 +623,7 @@
   #pings p.tip { display: flex; align-items: center; gap: 10px; pointer-events: auto; } #pings p.tip span { flex: 1; } #pings p.tip button { min-width: 44px; min-height: 44px; padding: 4px 10px; }
   #pings p.to { border-left-color: var(--ember); } #pings p.no { border-left-color: var(--blood); } #pings p.ok { border-left-color: var(--ok); font-size: .82rem; justify-self: center; }
   #pings p.missed { border-color: var(--iron); border-left-color: #6b5a3e; color: var(--dim); font-size: .85rem; animation: none; }
-  /* ---------- the bottom bar: carved plates with a painted sign and its name (Ashmata, 2026-12-23: "more stylised", "easily missed") ----------
+  /* ---------- the bottom bar: carved plates with a painted sign and its name (2026-12-23: "more stylised", "easily missed") ----------
      Each has its own colour, so it is found by colour as well as by shape. The plate is drawn inside a full-height button. */
   #dock .fb { --a: var(--gold); flex: none; position: relative; isolation: isolate; width: 50px; height: 54px; min-height: 54px; padding: 0 0 5px; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--a); }
   #dock .fb[hidden] { display: none; }
@@ -650,6 +663,7 @@
   .dibs, .wishbox { display: grid; gap: 6px; margin-top: 8px; } .dibs p, .wishbox p { margin: 0; }
   #wishlists ul { margin: 4px 0 0; padding-left: 18px; } #wishlists li { min-height: 44px; display: flex; align-items: center; gap: 8px; } #wishlists li span { flex: 1; }
   /* ---------- selling from the shared bag (Hub/Selling.cs, docs/inn-screens.md) ---------- */
+  .gi .droptag { position: absolute; bottom: 2px; left: 2px; padding: 0 3px; border-radius: 3px; font-size: .62rem; font-weight: 800; color: #fff; background: #8a2a22; } #dropadd, #indrop { margin-top: 12px; }
   .gi .sale { position: absolute; bottom: 2px; right: 2px; padding: 0 3px; border-radius: 3px; font-size: .62rem; font-weight: 800; color: #000; background: var(--gold); }
   .sellbox { display: grid; gap: 6px; margin-top: 8px; padding: 8px 10px; border: 1px solid #8a6a3c; border-left: 5px solid var(--gold); border-radius: var(--r); background: #1b140d; }
   .sellbox p { margin: 0; } .sellbox button { min-height: 48px; } .sellbox button.armed { border-color: var(--ember); background: linear-gradient(#5a2c14, #2a150b); }
@@ -1757,7 +1771,7 @@ var Dd2Code = (function () {
 (() => {
   'use strict';
   const PING_EVERY = 5000, PONG_LIMIT = 10000, WAKE_LIMIT = 3000, CONNECT_LIMIT = 6000;
-  const BACKOFF_MIN = 500, BACKOFF_MAX = 5000, ACT_WAIT = 3000, PASS_WINDOW = 3000, DONE_HOLD = 8000;
+  const BACKOFF_MIN = 500, BACKOFF_MAX = 5000, ACT_WAIT = 3000, PASS_WINDOW = 3000, BOUNCE = 80, DONE_HOLD = 8000;
   // Where this game lives: '/' on the host's own PC, '/g/<room>/' on the relay (a new room every time the game starts).
   const AT = location.pathname.replace(/[^\/]*$/, '');
   // The watch link (#k=...&w=1, docs/screen-share.md): this page only watches the host's game, with no seat. Kept for this
@@ -1790,11 +1804,19 @@ var Dd2Code = (function () {
   // Build DOM nodes. Server text only ever goes in as text nodes or attribute values, never as markup.
   // Game texts carry small pictures as "[token_block]". Show the game's own picture; until it has arrived, the word.
   const lateIcons = {};
-  function pictures(n, text) {
-    text.split(/(\[[a-z][a-z0-9_.+-]{2,60}\])/i).forEach((part, i) => {
+  const PIC = /(\[[a-z][a-z0-9.+]*[_-][a-z0-9_.+-]{1,60}\])/i, PIC_WORDS = { stress_white: 'stress', health_v2: 'health', healthup: 'healing', immoblize: 'immobilize', immoblize_permanent: 'immobilize', extratarget: 'extra target',
+    rangeup: 'longer range', healblock: 'heal block', heropoints: 'mastery points', candle_glyph: 'candle', trinket_glyph: 'trinket', treasure_glyph: 'treasure', disease_outline: 'disease', death_outline: 'death' };
+  // "token_dodge+" -> "Dodge+": what a picture is called, in words.
+  function picWord(name) {
+    const bare = name.toLowerCase().replace(/^(icon|token|dot|stat)_/, ''), w = PIC_WORDS[bare] || bare.replace(/-line$/, '').replace(/[_.-]/g, ' ');
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  }
+  // named: the picture's word follows in the text, so the picture itself says nothing (screen readers, or when it has not arrived).
+  function pictures(n, text, named) {
+    text.split(PIC).forEach((part, i) => {
       if (!(i % 2)) { if (part) n.appendChild(document.createTextNode(part)); return; }
-      const name = part.slice(1, -1).toLowerCase(), id = name.replace(/[^a-z0-9_]/g, '_'), word = name.replace(/^(icon|token|dot|stat)_/, '').replace(/-line$/, '').replace(/[_.-]/g, ' ');
-      const asWord = document.createTextNode(word.charAt(0).toUpperCase() + word.slice(1));
+      const name = part.slice(1, -1).toLowerCase(), id = name.replace(/[^a-z0-9_]/g, '_'), word = named ? '' : picWord(name);
+      const asWord = document.createTextNode(word);
       if (lateIcons[id] > Date.now()) { n.appendChild(asWord); return; }
       const img = document.createElement('img');
       img.className = 'fx'; img.alt = word; img.title = word; img.src = AT + 'icon/ui/' + id + '.png';
@@ -1802,6 +1824,26 @@ var Dd2Code = (function () {
       n.appendChild(img);
     });
   }
+  // An item's or quirk's description, line by line as in the game. A picture alone on its line gets its name written behind
+  // it; a line with several stays short. Tapping a line with pictures lists them with their names and what they do (picSheet).
+  // 2026-12-23: the Speed Bag's lone crescent looked like missing text.
+  const BLOCKED = '[!]';   // the host's mark on the game's "BLOCKED BY" line (TextClean.BlockedMark)
+  function descLines(text, noTap) {
+    return String(text || '').split('\n').filter(l => l.trim()).map(l => {
+      const no = l.indexOf(BLOCKED) === 0, bits = (no ? l.slice(BLOCKED.length) : l).split(PIC), pics = bits.filter((x, i) => i % 2).map(x => x.slice(1, -1).toLowerCase());
+      let line = bits.join(''), named = false;
+      if (pics.length === 1) {
+        const word = picWord(pics[0]), low = word.toLowerCase(), after = bits[2].trim();
+        named = true;
+        if (after.toLowerCase().indexOf(low) !== 0 && !bits[0].trim().toLowerCase().endsWith(low)) line = bits[0] + bits[1] + ' ' + word + (/^[.,;:)%]/.test(after) || !after ? '' : ' ') + after;
+      }
+      const tap = pics.length && !noTap, box = h('span', { class: 'ln' + (no ? ' blocked' : '') + (tap ? ' pics' : ''), 'data-pics': tap ? [...new Set(pics)].join(' ') : null, role: tap ? 'button' : null, tabindex: tap ? '0' : null });
+      pictures(box, line, named);
+      return box;
+    });
+  }
+  // The same in one running line, for lists and small print.
+  const descFlat = text => String(text || '').split('\n').map(l => l.indexOf(BLOCKED) === 0 ? l.slice(BLOCKED.length) : l).filter(l => l.trim()).join(' \u00b7 ');
   function h(tag, props, ...kids) {
     const n = document.createElement(tag);
     for (const k in (props || {})) {
@@ -1923,7 +1965,7 @@ var Dd2Code = (function () {
     linkKid = Dd2Sealed.keyId(linkKey); linkText = text;
     return other;
   }
-  // ---- typed code (task dd2-62): "#c=K7MP3QXD" from the relay's front page, or typed here on /g/<room>/ or / ----
+  // ---- typed code: "#c=K7MP3QXD" from the relay's front page, or typed here on /g/<room>/ or / ----
   // A code is run through Dd2Code.join (CPace) and turns into the normal link key. Every run costs one of the code's
   // five tries, so it is never retried by itself: an error shows Dd2Code.messages[err] and the guest types again.
   // On the game's own address (home network, own port forward, tunnel) the run goes to the game's /ws in the fixed
@@ -2093,6 +2135,7 @@ var Dd2Code = (function () {
       return {
         path: str(x.path, 40), facts: readFacts(x),
         quirks: arr(x.quirks).map(q => { q = obj(q); return { name: str(q.name, 40), good: q.good === true ? 1 : q.good === false ? -1 : 0, desc: str(q.desc, 300) }; }).filter(q => q.name),
+        bonds: arr(x.bonds).slice(0, 5).map(q => { q = obj(q); return { hero: idOrNull(q.hero), label: str(q.label, 40), tone: Math.sign(int(q.tone, 0)), formed: q.formed === true, score: int(q.score, 0), max: Math.max(1, int(q.max, 1)), desc: str(q.desc, 600) }; }).filter(q => q.hero !== null && q.label),
         skillSlots: Math.max(0, int(x.skillSlots, 0)),
         skills: arr(x.skills).map(q => {
           q = obj(q);
@@ -2152,6 +2195,7 @@ var Dd2Code = (function () {
       // itemsOpen / itemsWhy are server additions: skills may be changeable while trinkets and combat items are not.
       decision: decision(m.decision),
       hostScreen: ['heroes', 'bag', 'map', 'drive'].indexOf(m.hostScreen) >= 0 ? m.hostScreen : '',
+      bagOver: m.bagOver === undefined ? -1 : Math.max(0, int(m.bagOver, 0)),   // on the road: stacks too many (0 = fine again, its window still open); -1 = no such thing
       place: isObj(m.place) ? { kind: str(m.place.kind, 20), title: str(m.place.title, 80), lines: arr(m.place.lines).map(x => str(x, 160)).filter(Boolean).slice(0, 6),
         canPropose: arr(m.place.canPropose).map(x => str(x, 20)).filter(Boolean), resting: arr(m.place.resting).map(x => int(x, 0)), awake: arr(m.place.awake).map(x => int(x, 0)), where: options(m.place.where), wishes: arr(m.place.wishes).map(q => ({ seat: int(obj(q).seat, 0), option: str(obj(q).option, 64) })) } : null,
       joins: arr(m.joins).slice(0, 8).map(x => ({ id: int(obj(x).id, 0), name: str(obj(x).name, 24) })).filter(x => x.id > 0),
@@ -2356,6 +2400,7 @@ var Dd2Code = (function () {
 
   function stop(kind, title, text, label) {
     stopped = { kind, title, text, btn: label };
+    tvClose();                        // the host ended it, or this link is over: so is the picture
     clearPend(); clearM(); clearD();
     drop();
     clearTimeout(retryTimer); retryTimer = 0;
@@ -2411,7 +2456,7 @@ var Dd2Code = (function () {
         hostClaim = '';
         asHost = msg.hostClaim === true || (asHost && status === 'seated');
         if (asHost && status === 'seated' && !name && serverName) { name = serverName; store(K_NAME, name); }
-        tvLost();                          // screen share: a new socket starts a new watch
+        tvLost();                          // screen share: a picture that still plays goes on, else a new watch
         live = true; everLive = true; lastPong = Date.now();
         // Always keep the token from the latest welcome: the host forgets old ones every game launch.
         if (typeof msg.token === 'string') { deviceToken = msg.token.slice(0, 256); store(K_TOKEN, deviceToken); store(K_AT, AT); }
@@ -2421,6 +2466,7 @@ var Dd2Code = (function () {
         if (status === 'rejected' && /no longer waiting/i.test(welcomeNote)) stop('rejected', 'You are not in yet', welcomeNote + ' Ask again and the host can let you in.', 'Ask again');
         else if (status === 'rejected') stop('rejected', 'Not this time', welcomeNote || 'The host did not accept this controller.', 'Try again');
         inn.told = '';
+        scr.busy = ''; // a tap that went into a dead line gets no answer: the card comes back ready to press again
         view = null;   // never act on a picture from before the (re)connect; a fresh view follows
         if (ui.dec) endDecision(ui.dec.id, true);   // and never keep a vote or dice from before it: the next view brings what is still open
         ping();
@@ -2459,6 +2505,7 @@ var Dd2Code = (function () {
       case 'addonnote': onAddonNote(msg); break;
       case 'dibs': onDibs(msg); break;
       case 'wishlist': onWishlist(msg); break;
+      case 'drop': onDrop(msg); break;         // "Drop from bag" (Hub/Dropping.cs)
       case 'selling': onSelling(msg); break;   // selling from the shared bag (Hub/Selling.cs)
       case 'share': onShare(msg); break;       // screen share (docs/screen-share.md)
       case 'sharenote': onShareNote(msg); break;
@@ -2466,7 +2513,7 @@ var Dd2Code = (function () {
       case 'joinqr': onJoinQr(msg); break;
       case 'bye':
         dbg('< bye');
-        stop('bye', msg.over === true ? 'The game has ended' : 'Closed by the host', str(msg.message, 200) || 'This controller was disconnected.', 'Connect again');
+        stop('bye', msg.over === true ? 'The game has ended' : 'Disconnected', str(msg.message, 200) || 'This controller was disconnected.', 'Connect again');
         render();
         break;
       default: dbg('< unknown message "' + str(msg.type, 20) + '" ignored');
@@ -2480,7 +2527,12 @@ var Dd2Code = (function () {
     view = nv;
     if (status !== 'seated') status = 'seated';
     const tm = viewTiming, drawn = renders;
-    if (ui.skillV !== t.v) { ui.skill = null; ui.skillV = t.v; ui.passAt = 0; }
+    if (ui.skillV !== t.v) {
+      ui.skill = null; ui.skillV = t.v;
+      // The same turn opened again (its list of usable skills changed) without an order in between: the first tap on Pass turn still counts.
+      const same = !!prev && prev.turn.phase === 'choose' && prev.turn.youMayAct && t.phase === 'choose' && t.youMayAct && prev.turn.actor === t.actor;
+      if (!same) ui.passAt = 0;
+    }
     const p = ui.pend;
     if (p) {
       if (p.v !== t.v || !myTurn()) clearPend();                 // the choice moved on without us hearing back
@@ -2615,7 +2667,7 @@ var Dd2Code = (function () {
     const named = id => { const u = unitById(id); return u ? u.name : '?'; };
     return [lk && lk.why ? h('p', { class: 'whynot', id: 'whynot' }, lk.why) : null,
       lk && (lk.damage || lk.facts.length) ? h('p', { class: 'dmg' }, [lk.damage].concat(lk.facts).filter(Boolean).join(' \u00b7 ')) : null,
-      lk && lk.effects.length ? lk.effects.map(x => h('p', null, x)) : desc ? h('p', null, desc) : null,
+      lk && lk.effects.length ? lk.effects.map(x => h('p', null, x)) : desc ? h('p', null, descLines(desc)) : null,
       lk && lk.targets.some(x => x.text || x.notes.length) ? h('ul', { 'aria-label': 'Targets' }, lk.targets.filter(x => x.text || x.notes.length).map(x => h('li', null, h('b', null, named(x.id) + ': '),
         [x.text].concat(x.notes, x.also.length ? ['also reaches ' + [...new Set(x.also)].map(named).join(', ')] : []).filter(Boolean).join(' \u00b7 ')))) : null];
   }
@@ -2700,7 +2752,7 @@ var Dd2Code = (function () {
     if (key !== askedInfo && send({ type: 'look', actor: u.id, quiet: 1 })) askedInfo = key;
     const q = infos.get(u.id), fact = (k, v, res) => h('span', glossAttrs(res ? k + ' resist' : k), k, h('b', null, v === '' || v == null ? '\u2013' : v)), short = v => (/[-+]?\d+%/.exec(v) || [v])[0];
     const res = q ? q.resists : [], of = k => res.find(x => x.label.toLowerCase().indexOf(k.toLowerCase()) === 0), rest = res.filter(x => !RESIST.some(k => of(k) === x));
-    const moves = u.hero ? (myTurn() && u.id !== view.turn.actor ? heroMoves(u).map(s => s.name + (s.desc ? ': ' + s.desc : '')) : []) : q ? q.skills.filter(x => x !== 'Not seen yet') : [];
+    const moves = u.hero ? (myTurn() && u.id !== view.turn.actor ? heroMoves(u).map(s => s.name + (s.desc ? ': ' + descFlat(s.desc) : '')) : []) : q ? q.skills.filter(x => x !== 'Not seen yet') : [];
     return h('div', { class: 'unit', id: 'unit', 'data-for': u.id, role: 'status' },
       h('div', { class: 'uhead' }, h('b', null, u.name + (u.cls ? ' (' + u.cls + ')' : '')), h('span', null, u.hero ? (u.owner === view.you.seat ? 'Your hero' : ownerName(u)) : 'Enemy')),
       h('div', { class: 'ustats' }, fact('Health', u.hp + '/' + u.hpMax), fact('Stress', u.hero ? u.stress + '/10' : ''), fact('Speed', q && q.speed), fact('Rank', u.rank || ''),
@@ -2727,13 +2779,15 @@ var Dd2Code = (function () {
     const key = ui.off ? 'o' + ui.off.hero + ui.off.skill : ui.unit == null && move ? 'm' + ui.skill : n[0].id + (n[0].id === 'focusabout' ? fol.skill : u ? u.id : '');
     if (key !== infoKey) { infoKey = key; infoTop = 0; }
     infoBox.replaceChildren(...[ui.banner && myTurn() ? h('div', { class: 'banner', id: 'banner', role: 'alert' }, h('p', null, ui.banner), btn({ id: 'dismiss', 'data-k': 'dismiss', click: () => { ui.banner = ''; render(); } }, 'OK')) : null,
-      ui.dbanner ? dBanner() : null, holdLead(move), view.heroes.some(x => x.owner === view.you.seat) ? null : h('p', { class: 'dim' }, 'No heroes are assigned to you yet.'), n].flat(4).filter(Boolean));
+      ui.dbanner ? dBanner() : null, holdLead(move), view.heroes.some(x => x.owner === view.you.seat) ? null : h('p', { class: 'dim' }, 'You have no hero right now. Tap Party below to ask for one. A new hero can join at the next Inn.'), n].flat(4).filter(Boolean));
     return infoBox;
   }
   function fightScreen(head, legal, sk, move, lock) {
-    const armed = ui.passAt && Date.now() - ui.passAt <= PASS_WINDOW, may = myTurn() && view.turn.canPass;
+    const armed = ui.passAt && Date.now() - ui.passAt <= PASS_WINDOW, may = myTurn() && view.turn.canPass, who = view.turn.actor;
     return [orderRow(), h('div', { class: 'fstat' }, head,
-      btn({ class: 'quiet', id: 'pass', 'data-k': 'pass', disabled: lock || !may, click: () => passTap(false) }, armed && may ? 'Tap again to pass' : 'Pass turn', ' ', h('span', { class: 'kh', 'aria-hidden': 'true' }, armed && may ? 'P' : 'P P')), retreatBtn(myTurn() && lock)),
+      // Two taps, or a hold like any skill. tapHold also keeps a redraw from pulling the button out from under the finger.
+      tapHold(btn({ class: 'quiet', id: 'pass', 'data-k': 'pass', disabled: lock || !may }, armed && may ? 'Tap again to pass' : 'Pass turn', ' ', h('span', { class: 'kh', 'aria-hidden': 'true' }, armed && may ? 'P' : 'P P')),
+        () => passTap(false), () => { if (view.turn.actor === who && view.turn.canPass) act('pass'); }, () => false), retreatBtn(myTurn() && lock)),
       field(legal, lock), movesFrame(sk, lock), infoFrame(move)];
   }
   // What the host said about the skill picked now; null until it answers (or if it never does).
@@ -2749,7 +2803,7 @@ var Dd2Code = (function () {
     if (!myTurn() || locked() || !view.turn.canPass) return;
     const now = Date.now();
     if (ui.passAt && now - ui.passAt <= PASS_WINDOW) {
-      if (!fromKey && now - ui.passAt < 250) return;   // a bounced double tap is not a confirmation
+      if (!fromKey && now - ui.passAt < BOUNCE) return;   // one touch that bounced; people double-tap in 100 to 250 ms (play test 2026-12-24)
       act('pass');
       return;
     }
@@ -2828,7 +2882,7 @@ var Dd2Code = (function () {
       opts.btn && btn({ class: 'primary', id: 'again', click: opts.click }, opts.btn));
   }
 
-  // Typed code (task dd2-62): "Type the code from the host's screen" on a room page with no key.
+  // Typed code: "Type the code from the host's screen" on a room page with no key.
   function codeScreen() {
     const busy = tc.busy && !tc.quiet;
     if (busy) return msgScreen('Checking the code…', 'This takes a moment. The game checks the code without it ever being sent.', { spin: true });
@@ -2883,7 +2937,7 @@ var Dd2Code = (function () {
   function myCards() {
     const mine = view.heroes.filter(u => u.owner === view.you.seat);
     return [h('h2', null, 'Your heroes'),
-      mine.length ? h('div', { class: 'cards' }, mine.map(heroCard)) : h('p', { class: 'dim' }, 'No heroes are assigned to you yet.')];
+      mine.length ? h('div', { class: 'cards' }, mine.map(heroCard)) : h('p', { class: 'dim' }, 'You have no hero right now. Tap Party below to ask for one. A new hero can join at the next Inn.')];
   }
 
   // Turn order: small tiles. A tap highlights that character on the Shared Screen and opens their stats; a second tap closes them.
@@ -3101,7 +3155,7 @@ var Dd2Code = (function () {
     const at = [ui.tab, ui.dec ? ui.dec.id : '', !!loot.d, camp.d ? camp.d.screen : '', camp.area, inn.d ? inn.d.place : '', inn.at, view ? view.inCombat : '', view && view.place ? view.place.kind : '', (blockCard() || { key: '' }).key].join('|');
     if (at !== wasAt) { wasAt = at; closeCards(); hold.hint = false; hold.armed = 0; }   // "Keep holding" belongs to the circle it was said on
   }
-  document.addEventListener('click', e => { if (e.target.closest && !e.target.closest('button, input, a, label, #sheet, #tabs, #info, #dock') && closeCards()) render(); });
+  document.addEventListener('click', e => { if (e.target.closest && !e.target.closest('button, input, a, label, [data-pics], #sheet, #tabs, #info, #dock') && closeCards()) render(); });
   // One step back: what is open closes first, then the room, then the tab. False = nothing to go back from.
   function goBack() {
     if (ui.naming && everLive) { ui.naming = false; render(true); return true; }
@@ -3141,7 +3195,9 @@ var Dd2Code = (function () {
   }
   function closeSheet() {
     if (!ui.sheet) return;
+    const back = !followTab && ui.sheet.back;   // the list of pictures goes back to the item or quirk it came from
     ui.sheet = null;
+    if (back) { openSheet(back); return; }
     drawSheet(shown);
     if (followTab) render();   // the tab change that waited for this sheet
     const n = ui.sheetFrom && [...document.querySelectorAll('[data-k]')].find(x => x.getAttribute('data-k') === ui.sheetFrom);
@@ -3173,6 +3229,15 @@ var Dd2Code = (function () {
   const notAvailable = () => h('p', { class: 'dim', id: 'na' }, 'Not available yet.');
   const ownerName = u => { const s = view.seats.find(x => x.seat === u.owner); return (s && s.name) || 'Seat ' + u.owner; };
 
+  const bondTone = b => (b.tone > 0 ? ' good' : b.tone < 0 ? ' bad' : '') + (b.formed ? ' formed' : '');
+  const bondBar = b => { const f = h('i'); f.style.width = Math.max(0, Math.min(100, 100 * b.score / b.max)) + '%'; return h('span', { class: 'bbar', 'aria-hidden': 'true' }, f); };
+  // R, as in the game: the relationships of the hero shown on the Heroes tab.
+  function showBonds() {
+    setTab('heroes');
+    const n = $('bondshead');
+    if (n) n.scrollIntoView({ block: 'center' });
+  }
+
   function heroesTab() {
     const list = view.heroes.slice().sort((a, b) => (mine(b) ? 1 : 0) - (mine(a) ? 1 : 0));
     const out = [h('h1', { class: 'sr' }, 'Heroes')];
@@ -3198,6 +3263,16 @@ var Dd2Code = (function () {
       h('div', { class: 'line2' }, h('span', { class: 'num' }, u.alive ? 'HP ' + u.hp + '/' + u.hpMax : 'Dead'), h('span', { class: 'num' }, 'Stress ' + u.stress)),
       pips));
     if (!sh) return out.concat(notAvailable(), noticeList());
+
+    // relationships: the game's R page, for the hero picked above
+    const bonds = sh.bonds.filter(b => heroById(b.hero));
+    if (bonds.length) {
+      out.push(h('h2', { id: 'bondshead' }, 'Relationships'), h('div', { class: 'bonds', id: 'bonds' }, bonds.map(b => {
+        const o = heroById(b.hero);
+        return btn({ class: 'bond' + bondTone(b), 'data-bond': b.hero, 'data-k': 'b' + u.id + ':' + b.hero, click: () => openSheet({ t: 'bond', hero: u.id, other: b.hero }) },
+          icon('bo' + o.id, o.icon, 'un', initial(o.name)), h('span', { class: 'nm' }, o.name), h('b', null, b.label), bondBar(b), h('span', { class: 'num dim' }, b.score + ' / ' + b.max));
+      })));
+    }
 
     // skills
     const eq = sh.skills.filter(s => s.equipped).length, full = sh.skillSlots > 0 && eq >= sh.skillSlots;
@@ -3269,6 +3344,16 @@ var Dd2Code = (function () {
   }
 
   const BAGSORTS = [['', 'All', 'All'], ['combat', 'Combat items', 'Combat'], ['inn', 'Inn items', 'Inn'], ['trinket', 'Trinkets', 'Trinkets'], ['stagecoach', 'Coach items', 'Coach']];
+  // The game keeps the coach still while the bag holds too much.
+  const tooFull = () => view.bagOver > 0 ? h('p', { class: 'why', id: 'bagover', role: 'status' }, 'The bag holds ' + view.bagOver + (view.bagOver === 1 ? ' stack' : ' stacks') + ' too many, so the coach cannot drive on. Put something on a hero, or tap an item and add it to "Drop from bag".') : null;
+  // Room again: say so at once, with the way on. It stays until the player leaves the Bag tab or the coach reaches an Inn, also after the mod has closed the game's bag window.
+  let roomAgain = false;
+  function bagRoom() {
+    if (!view || view.inCombat || ui.tab !== 'bag' || view.bagOver > 0 || view.place && view.place.kind === 'inn') roomAgain = false;
+    else if (view.bagOver === 0) roomAgain = true;
+  }
+  const roomLine = () => roomAgain ? h('div', { class: 'wish', id: 'bagroom', role: 'status' }, h('b', null, 'There is room again'), h('p', null, 'The coach can drive on.'),
+    h('div', { class: 'acts' }, btn({ class: 'primary', id: 'bagon', 'data-k': 'bagon', click: () => setTab(mayPc() ? 'pc' : 'map') }, mayPc() ? 'Drive' : 'Map'))) : null;
   function bagTab() {
     const bag = view.bag, out = [h('h1', { class: 'sr' }, 'Bag')];
     if (!bag) return out.concat(notAvailable());
@@ -3279,6 +3364,8 @@ var Dd2Code = (function () {
     }
     out.push(h('div', { class: 'h2row' }, h('h2', null, 'Shared bag'),
       h('span', { class: 'num dim', id: 'bagcount' }, bag.slots ? bag.used + ' / ' + bag.slots + ' slots' : bag.items.length + ' items')));
+    out.push(tooFull(), roomLine());
+    out.push(dropBox());
     out.push(sellLine());
     const has = k => !k || bag.items.some(x => x.kind === k), on = has(ui.bagSort || '') ? ui.bagSort || '' : '', list = bag.items.filter(x => !on || x.kind === on);
     const free = on ? 0 : Math.max(0, Math.min(60, bag.slots) - bag.used);
@@ -3289,8 +3376,9 @@ var Dd2Code = (function () {
     out.push(h('div', { class: 'wall', id: 'items' }, list.map(it =>
       btn({ class: 'gi', 'data-item': it.id, 'data-k': tileKey.get(it), click: () => openSheet({ t: 'item', key: it.key, id: it.id, rep: null }) },
         icon(tileKey.get(it), it.icon, 'it', initial(it.name)), it.qty > 1 ? h('span', { class: 'qty' }, '×' + it.qty) : null,
-        h('span', { class: 'nm' }, it.name), h('span', { class: 'sr' }, ' ' + (KIND_LABEL[it.kind] || it.kind)), dibsBadge(it), wishBadge(it.id, it.name), saleTag(it))), Array.from({ length: free }, () => h('span', { class: 'gi void', 'aria-hidden': 'true' }))));
+        h('span', { class: 'nm' }, it.name), h('span', { class: 'sr' }, ' ' + (KIND_LABEL[it.kind] || it.kind)), dibsBadge(it), wishBadge(it.id, it.name), saleTag(it), dropTag(it))), Array.from({ length: free }, () => h('span', { class: 'gi void', 'aria-hidden': 'true' }))));
     if (!bag.items.length) out.push(h('p', { class: 'dim' }, 'The bag is empty.'));
+    else if (bagDrop.open && !bagDrop.items.length) out.push(h('p', { class: 'dim', id: 'drophint' }, 'To drop an item, tap it and add it to "Drop from bag".'));
     out.push(wishlistBox());
     return out.concat(noticeList());
   }
@@ -3298,13 +3386,14 @@ var Dd2Code = (function () {
   // What a sheet shows, from the latest view. Returns null when the thing it was about is gone (the sheet then closes).
   function sheetBody(s) {
     if (s.t === 'gloss') return glossSheet(s);
+    if (s.t === 'pics') return picSheet(s);
     if (s.t === 'legend') return legendSheet(s);
     if (s.t === 'thanks') return thanksSheet();
     if (s.t === 'crew') return crewSheet(s);
     const busy = mbusy(), mg = view.manage, closed = mg && !mg.open;
     const whyLine = () => closed ? h('p', { class: 'why' }, (mg.why || 'Not right now') + ': changes have to wait.')
       : itemsHeld() ? h('p', { class: 'why' }, itemsWhy()) : null;
-    if (s.t === 'skill' || s.t === 'quirk' || s.t === 'slot') {
+    if (s.t === 'skill' || s.t === 'quirk' || s.t === 'bond' || s.t === 'slot') {
       const u = heroById(s.hero), sh = u && u.sheet;
       if (!sh) return null;
       if (s.t === 'skill') {
@@ -3315,18 +3404,26 @@ var Dd2Code = (function () {
             k.mastered ? h('span', { class: 'tag' }, '★ mastered') : null, k.locked ? h('span', { class: 'tag' }, 'locked') : null),
           h('div', { class: 'desc skfx', id: 'sheetDesc' }, skillFacts(k))] };
       }
+      if (s.t === 'bond') {
+        const b = sh.bonds.find(x => x.hero === s.other), o = heroById(s.other);
+        if (!b || !o) return null;
+        return { title: u.name + ' and ' + o.name, icon: icon('sb' + o.id, o.icon, 'un', initial(o.name)), body: [
+          h('div', { class: 'bondbig bond' + bondTone(b) }, h('b', null, b.label), bondBar(b), h('span', { class: 'num dim' }, 'Affinity ' + b.score + ' / ' + b.max)),
+          b.desc ? h('p', { class: 'desc', id: 'sheetDesc' }, descLines(b.desc)) : null,
+          btn({ class: 'wide', id: 'bondgo', 'data-k': 'bondgo', click: () => { ui.sheet = null; ui.heroSel = o.id; ui.swap = null; render(); } }, 'Show ' + o.name)] };
+      }
       if (s.t === 'quirk') {
         const q = sh.quirks[s.i];
         if (!q || q.name !== s.name) return null;
         return { title: q.name, body: [q.good ? h('div', { class: 'tags' }, h('span', { class: 'tag' }, q.good > 0 ? '+ good quirk' : '− bad quirk')) : null,
-          h('p', { class: 'desc', id: 'sheetDesc' }, q.desc || 'No description yet.')] };
+          h('p', { class: 'desc', id: 'sheetDesc' }, q.desc ? descLines(q.desc) : 'No description yet.')] };
       }
       const it = s.what === 'combat' ? sh.combatItem : sh.trinkets[s.slot], label = s.what === 'combat' ? 'Combat item' : 'Trinket ' + (s.slot + 1);
       if (!!it !== s.filled || (s.what === 'trinket' && s.slot >= sh.trinkets.length)) return null;
       if (it) {
         return { title: it.name, icon: icon('sh' + it.id, it.icon, 'it', initial(it.name)), body: [
           h('div', { class: 'tags' }, h('span', { class: 'tag' }, label + ' · ' + u.name)),
-          h('p', { class: 'desc', id: 'sheetDesc' }, it.desc || 'No description yet.'),
+          h('p', { class: 'desc', id: 'sheetDesc' }, it.desc ? descLines(it.desc) : 'No description yet.'),
           s.what === 'trinket' ? wishBox(it.id, it.name) : null,
           mine(u) ? whyLine() : null,
           it.locked ? h('p', { class: 'why', id: 'itemlocked' }, 'The game does not let this item be taken off.') : null,
@@ -3339,7 +3436,7 @@ var Dd2Code = (function () {
         fits.length ? h('p', { class: 'dim' }, 'Pick something from the bag.') : h('p', { class: 'dim', id: 'nofit' }, 'Nothing in the bag fits here.'),
         h('div', { class: 'eqs', id: 'picks' }, fits.map(x => btn({ class: 'eq', 'data-act': 'pick', 'data-pick': x.id, 'data-k': 'pk' + x.id, disabled: busy,
             click: () => manage(u.id, 'equipItem', { item: x.key, slot: s.slot }, 'e' + u.id + s.what + s.slot) },
-          icon('pk' + x.id, x.icon, 'it', initial(x.name)), h('span', { class: 'nm' }, h('b', null, x.name), h('span', { class: 'dim' }, x.desc)),
+          icon('pk' + x.id, x.icon, 'it', initial(x.name)), h('span', { class: 'nm' }, h('b', null, x.name), h('span', { class: 'dim' }, descLines(x.desc, true))),
           x.qty > 1 ? h('span', { class: 'num' }, '×' + x.qty) : null)))] };
     }
     if (s.t === 'item') {
@@ -3349,7 +3446,7 @@ var Dd2Code = (function () {
       if (!it) return null;
       s.key = it.key;
       const body = [h('div', { class: 'tags' }, h('span', { class: 'tag' }, KIND_LABEL[it.kind] || it.kind), it.qty > 1 ? h('span', { class: 'tag' }, '×' + it.qty) : null),
-        h('p', { class: 'desc', id: 'sheetDesc' }, it.desc || 'No description yet.'), sellBox(it), dibsBox(it), it.kind === 'trinket' ? wishBox(it.id, it.name) : null];
+        h('p', { class: 'desc', id: 'sheetDesc' }, it.desc ? descLines(it.desc) : 'No description yet.'), sellBox(it), dibsBox(it), it.kind === 'trinket' ? wishBox(it.id, it.name) : null];
       if (it.kind === 'trinket' || it.kind === 'combat') {
         const who = view.heroes.filter(u => u.sheet && it.usableBy.indexOf(u.id) >= 0).sort((a, b) => (mine(b) ? 1 : 0) - (mine(a) ? 1 : 0));
         if (!who.length) body.push(h('p', { class: 'why', id: 'cant' }, 'No hero in the party can use this.'));
@@ -3376,13 +3473,14 @@ var Dd2Code = (function () {
         }
       } else if ((it.kind === 'inn' || it.kind === 'stagecoach') && inn.d && inn.d.place === 'inn' && !view.inCombat) {
         // At the Inn these are used in the Inn's own rooms. The bag used to say only "Used at the Inn.", a dead end
-        // (Ashmata, 2026-12-21): one button now goes to that room with this thing already picked.
+        // (2026-12-21): one button now goes to that room with this thing already picked.
         const rest = it.kind === 'inn';
         body.push(h('p', { class: 'dim', id: 'viewonly' }, rest ? 'Used in the Inn items room. You pick who it is for there.' : 'Fitted to the coach at the Wainwright.'),
           btn({ class: 'primary wide', id: 'toroom', 'data-k': 'toroom', click: () => innFromBag(it) }, rest ? 'Use it now' : 'Put it on the coach'));
       } else {
         body.push(h('p', { class: 'dim', id: 'viewonly' }, it.kind === 'inn' ? 'Used at the Inn.' : it.kind === 'stagecoach' ? 'Fitted to the coach at the Inn.' : 'Nothing to do with this from the phone yet.'));
       }
+      body.push(dropAdd(it));
       return { title: it.name, icon: icon('sh' + it.id, it.icon, 'it', initial(it.name)), body };
     }
     return null;
@@ -3760,7 +3858,7 @@ var Dd2Code = (function () {
   }
   function retreatTap() {
     const now = Date.now();
-    if (retreatAt && now - retreatAt <= PASS_WINDOW) { if (now - retreatAt < 250) return; retreatAt = 0; propose('retreat'); return; }
+    if (retreatAt && now - retreatAt <= PASS_WINDOW) { if (now - retreatAt < BOUNCE) return; retreatAt = 0; propose('retreat'); return; }
     retreatAt = now;
     clearTimeout(retreatTimer);
     retreatTimer = setTimeout(() => { if (retreatAt === now) { retreatAt = 0; render(); } }, PASS_WINDOW);
@@ -3769,7 +3867,7 @@ var Dd2Code = (function () {
   function retreatBtn(lock) {
     const can = !!view.place && view.place.canPropose.indexOf('retreat') >= 0;
     const armed = can && retreatAt && Date.now() - retreatAt <= PASS_WINDOW;
-    return btn({ class: 'quiet', id: 'retreat', 'data-k': 'retreat', disabled: !can || lock || !!ui.dpend, click: retreatTap }, armed ? 'Tap again to suggest retreat' : 'Suggest retreat');
+    return tapHold(btn({ class: 'quiet', id: 'retreat', 'data-k': 'retreat', disabled: !can || lock || !!ui.dpend }, armed ? 'Tap again to suggest retreat' : 'Suggest retreat'), retreatTap, retreatTap, () => false);   // a hold is only one tap: alone, the party would leave at once
   }
   const dBanner = () => h('div', { class: 'banner', id: 'dbanner', role: 'alert' }, h('p', null, ui.dbanner),
     btn({ 'data-k': 'dbannerok', click: () => { ui.dbanner = ''; render(); } }, 'OK'));
@@ -4285,7 +4383,7 @@ var Dd2Code = (function () {
   const campNote = () => camp.note ? h('p', { class: camp.bad ? 'why' : 'state', id: 'campnote', role: 'status' }, camp.note) : null;
   // "1 of 3 Ready to Embark": the same words as on the Shared Screen. Nobody else to wait for: no count.
   const readyCount = () => { const d = camp.d, all = d.in + d.wait.length; return all > 1 ? h('b', null, d.in + ' of ' + all + ' Ready to Embark') : null; };
-  const readyNames = () => camp.d.in && camp.d.wait.length ? 'Waiting for ' + camp.d.wait.map(s => s === view.you.seat ? 'you' : seatName(s)).join(', ') : '';
+  const readyNames = () => camp.d.in && camp.d.wait.length ? 'Waiting for ' + camp.d.wait.map(s => waitName(s, 'you')).join(', ') : '';
   // With everyone else gone, a ready player's next press sets out instead of taking it back.
   function embarkBox(label, can, why) {
     const on = camp.d.ready.includes(view.you.seat) && camp.d.wait.length > 0, names = readyNames(), count = can ? readyCount() : null;
@@ -4330,7 +4428,7 @@ var Dd2Code = (function () {
       () => { camp.skill = x.id; render(); }, () => { camp.skill = x.id; if (edit && !x.locked) askCamp('skill', { hero: u.id, skill: x.id, on: !x.on }); else render(); }, () => camp.skill === x.id))));
     if (sk) out.push(h('div', { class: 'about', id: 'campskill' }, h('h3', null, sk.name), skillFacts(sk), h('p', { class: 'dim' }, sk.locked ? 'Locked: unlock it at the Altar of Hope or a Shrine.' : (sk.on ? 'Equipped.' : 'Not equipped.') + (edit ? sk.on ? ' Hold its picture to take it off.' : ' Hold its picture to equip it.' : ''))));
     out.push(h('h2', null, 'Stats'), statList(inf.hpMax, inf.facts.stats));
-    if (inf.quirks.length) out.push(h('h2', null, 'Quirks'), h('ul', { class: 'list' }, inf.quirks.map(x => h('li', null, h('b', null, (x.good ? '+ ' : '- ') + x.name), x.desc ? ': ' + x.desc : ''))));
+    if (inf.quirks.length) out.push(h('h2', null, 'Quirks'), h('ul', { class: 'list' }, inf.quirks.map(x => h('li', null, h('b', null, (x.good ? '+ ' : '- ') + x.name), x.desc ? ': ' + descFlat(x.desc) : ''))));
     return out;
   }
   // A track's line: milestones sit by price, but never so close that the diamonds touch (the game does the same).
@@ -4496,16 +4594,17 @@ var Dd2Code = (function () {
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => pad.addEventListener(n, up));   // a lost finger must not hold every button
     return [h('div', { class: 'pcdeck' + (road ? ' road' : '') },
       h('div', { class: 'pchead' }, pcArt(road ? 'wheel' : 'lmb'), h('div', null, h('h1', null, road ? 'Take the reins' : 'PC controls'), h('p', { class: 'dim' }, road ? (map.d && [map.d.region, map.d.distance].filter(Boolean).join(' · ')) || 'On the road' : 'Mouse and keys for the Shared Screen'))),
+      tooFull(),
       pc.front ? null : h('p', { class: 'why', id: 'pcfront' }, 'The game is not in front on the PC. Click its window there once.'), pc.panel ? h('p', { class: 'why', id: 'pcpanel' }, 'The F8 panel is open on the Shared Screen. You can drive, but clicks wait until it is closed.') : null,
       pad,
       h('div', { class: 'pcmouse' }, pcKey('lmb', [pcArt('lmb'), 'Click'])),
       h('div', { class: 'pcnav' }, pcKey('esc', 'Esc'), pcKey('enter', 'Enter'), pcKey('space', 'Space')),
       h('div', { class: 'reins' }, pcKey('a', [pcArt('left'), 'Left']), pcKey('d', [pcArt('right'), 'Right']), pcKey('w', [pcArt('wheel'), 'Drive']), pcKey('s', [pcArt('back'), 'Back'])))];
   }
-  // ---------- the player screen (Ashmata, 2026-12-23): who is here, who plays which hero, passing heroes on and asking for them ----------
+  // ---------- the player screen (2026-12-23): who is here, who plays which hero, passing heroes on and asking for them ----------
   // Opened with Party in the bottom bar. The rules are the PC's (Core/Session.Heroes.cs): a player passes their own hero
   // on, or asks for one and its player says yes or no; the host moves any hero at once and answers for someone who is away.
-  // A hero in the middle of a turn goes over when the turn is done.
+  // A hero waiting for an order goes over at once; one that is acting goes over when that is done.
   const crew = { ask: 0, note: '', bad: false, sig: '', body: null };
   const nameOf = n => { const x = seatInfo(n); return (x && x.name) || 'Seat ' + n; };
   function crewSay(m) {
@@ -4568,7 +4667,7 @@ var Dd2Code = (function () {
   function crewChoices(u) {
     const me = view.you.seat, mine = u.owner === me, asked = view.asks.find(x => x.hero === u.id && x.from === me);
     const give = view.seats.filter(x => x.seat !== u.owner), move = seat => crewSay({ type: 'hero', verb: 'move', hero: u.id, seat });
-    if (u.next) return h('div', { class: 'about', id: 'crewdo' }, h('p', null, u.name + ' goes to ' + seatName(u.next) + ' once this turn is over.' + (u.nextHost && !view.you.isHost ? ' The host decided that.' : '')), mine && !u.nextHost || view.you.isHost ? btn({ class: 'wide', 'data-k': 'crewkeep', id: 'crewkeep', click: () => move(u.owner) }, 'Leave ' + u.name + ' with ' + (mine ? 'me' : nameOf(u.owner))) : null);
+    if (u.next) return h('div', { class: 'about', id: 'crewdo' }, h('p', null, u.name + ' goes to ' + seatName(u.next) + ' after this action.' + (u.nextHost && !view.you.isHost ? ' The host decided that.' : '')), mine && !u.nextHost || view.you.isHost ? btn({ class: 'wide', 'data-k': 'crewkeep', id: 'crewkeep', click: () => move(u.owner) }, 'Leave ' + u.name + ' with ' + (mine ? 'me' : nameOf(u.owner))) : null);
     if (mine || view.you.isHost) return h('div', { class: 'about', id: 'crewdo' }, h('p', null, 'Give ' + u.name + ' to:'), give.length ? h('div', { class: 'acts' }, give.map(x => btn({ 'data-give': x.seat, 'data-k': 'gv' + x.seat, disabled: x.state !== 'connected' && !view.you.isHost, click: () => move(x.seat) }, x.seat === me ? 'Me' : nameOf(x.seat) + (x.state === 'connected' ? '' : ' (away)'))))
       : h('p', { class: 'dim' }, 'Nobody else is here yet.'));
     return h('div', { class: 'about', id: 'crewdo' }, asked ? [h('p', null, 'You asked ' + nameOf(u.owner) + ' for ' + u.name + '.' + (seatHere(u.owner) ? '' : ' They are away, so the host decides.')), btn({ class: 'wide', id: 'crewback', 'data-k': 'crewback', click: () => crewSay({ type: 'hero', verb: 'withdraw', id: asked.id }) }, 'Take it back')]
@@ -4620,8 +4719,8 @@ var Dd2Code = (function () {
       loot.note ? h('p', { class: 'why', id: 'lootnote', role: 'status' }, loot.note) : null,
       d.items.length ? [btn({ class: 'primary wide', id: 'takeall', 'data-k': 'takeall', click: () => askLoot('all') }, 'Take all'),
         btn({ class: 'wide', id: 'lootleave', 'data-k': 'lootleave', click: () => leaveRest(what) }, sure ? 'Sure? Tap again to leave it' : 'Leave the rest'),
-        d.items.some(x => !x.fits) ? h('p', { class: 'dim' }, 'The bag has no room for some of it.') : null] : btn({ class: 'primary wide', id: 'lootleave', 'data-k': 'lootleave', click: () => askLoot('leave') }, 'Continue'),
-      it ? tip(icon('tip' + it.key, it.icon, 'it', initial(it.name)), it.name, h('p', null, it.desc),
+        d.items.some(x => !x.fits) ? h('p', { class: 'dim' }, 'The bag has no room for some of it. On the Bag tab you can suggest things to drop.') : null] : btn({ class: 'primary wide', id: 'lootleave', 'data-k': 'lootleave', click: () => askLoot('leave') }, 'Continue'),
+      it ? tip(icon('tip' + it.key, it.icon, 'it', initial(it.name)), it.name, h('p', null, descLines(it.desc)),
         btn({ class: 'primary wide', id: 'takeone', 'data-k': 'takeone', disabled: !it.fits, click: () => askLoot('take', it.key) }, it.fits ? 'Take' + (it.qty > 1 ? ' ' + it.qty : '') : 'No room in the bag')) : null];
   }
 
@@ -4655,7 +4754,7 @@ var Dd2Code = (function () {
     } else if (c.kind === 'memory') {
       acts = [c.may ? null : h('p', { class: 'dim', id: 'swho' }, (c.chooserName || 'Their player') + ' chooses this memory.'),
         h('div', { id: 'sopts' }, c.options.map(o => btn({ class: 'wide', 'data-opt': o.id, 'data-k': 'so' + o.id, disabled: !c.may || busy, click: () => askScreen(c, 'choose', o.id) },
-          h('b', null, o.name), o.desc ? h('small', null, o.desc) : null)))];
+          h('b', null, o.name), o.desc ? h('small', null, descLines(o.desc, true)) : null)))];
     } else acts = [btn({ class: 'primary wide', id: 'sgo', 'data-k': 'sgo', disabled: busy, click: () => askScreen(c, 'continue') }, c.button)];
     return [h('div', { class: 'head', id: 'scard', 'data-kind': c.kind }, h('h1', null, c.title), c.text ? h('p', null, c.text) : null),
       c.lines.length ? h('div', { id: 'slines' }, c.lines.map(l => h('p', null, l))) : null, acts,
@@ -4738,7 +4837,7 @@ var Dd2Code = (function () {
   function saleCard() {
     const o = inn.d.offers.find(x => x.id === inn.look);
     if (!o) return null;
-    return tip(icon('tip' + o.id, o.icon, 'it', initial(o.name)), o.name + (forHero(o) ? ' · ' + forHero(o) : ''), o.desc ? h('p', null, o.desc) : null, innNote(),
+    return tip(icon('tip' + o.id, o.icon, 'it', initial(o.name)), o.name + (forHero(o) ? ' · ' + forHero(o) : ''), o.desc ? h('p', null, descLines(o.desc)) : null, innNote(),
       o.sort === 'trinket' || wishedBy(offerItem(o), o.name).length ? wishBox(offerItem(o), o.name) : null,
       o.n ? h('div', { class: 'incart' }, h('span', null, 'In the cart ', money(o.n * o.cost, o.cur)), count(o)) : btn({ class: 'primary wide', id: 'addcart', 'data-k': 'addcart', disabled: inn.d.cart.busy, click: () => askInn('add', { offer: o.id }) }, 'Add to cart · ', money(o.cost, o.cur)));
   }
@@ -4760,7 +4859,7 @@ var Dd2Code = (function () {
 
   function roadShop() {
     if (inn.at === 'list') return listRoom();
-    const d = inn.d, me = view.you, done = d.done.indexOf(me.seat) >= 0, left = view.seats.filter(s => s.state === 'connected' && d.done.indexOf(s.seat) < 0 && !s.takeover), heals = d.offers.filter(o => o.kind === 'heal');
+    const d = inn.d, me = view.you, done = d.done.indexOf(me.seat) >= 0, left = view.seats.filter(s => d.done.indexOf(s.seat) < 0 && !s.takeover), heals = d.offers.filter(o => o.kind === 'heal');
     const sick = d.heroes.filter(u => heals.some(o => o.hero === u.id)), pick = sick.find(u => u.id === inn.hero) || sick.find(u => { const x = view.heroes.find(q => q.id === u.id); return x && mine(x); }) || sick[0];
     return [h('h1', null, d.place === 'hospital' ? 'Field Hospital' : 'Shop'),
       purses(), listBtn(), inn.look ? null : innNote(),
@@ -4796,7 +4895,7 @@ var Dd2Code = (function () {
           btn({ class: 'hammer', 'data-repair': id, 'data-k': 'rp' + id, 'aria-label': 'Repair ' + name.toLowerCase(), disabled: !o || cart >= o.qty || d.cart.busy, click: () => askInn('add', { offer: o.id }) }, art('hammer'), n >= max ? 'Full' : !o ? 'Not here' : cart >= o.qty ? 'In cart' : money(o.cost, o.cur)))); };
     return [backBar('Wainwright'), purses(), listBtn(), inn.look ? null : innNote(), h('h2', null, 'Repairs'), h('div', { class: 'fixes' }, fixing('Wheels', d.wheels, d.wheelsMax, 'wheels'), fixing('Armor', d.armor, d.armorMax, 'armor')),
       h('h2', null, 'On the coach'), h('div', { id: 'coachon' }, row(on.filter(x => x.kind === 'general')), row(on.filter(x => x.kind !== 'general'))), bag.length ? [h('h2', null, 'In the bag'), h('div', { class: 'wall', id: 'coachbag' }, bag.map(tile))] : null,
-      c ? tip(icon('tip' + c.key, c.icon, 'it', initial(c.name)), c.name, h('p', null, c.desc), innNote(),
+      c ? tip(icon('tip' + c.key, c.icon, 'it', initial(c.name)), c.name, h('p', null, descLines(c.desc)), innNote(),
         c.fixed && c.kind !== 'bag' ? h('p', { class: 'dim' }, 'The game does not let this be taken off.') : btn({ class: 'primary wide', id: 'docoach', 'data-k': 'docoach', click: () => askInn('coach', { offer: c.key }) }, c.kind === 'bag' ? 'Put on the coach' : 'Take off')) : saleCard()];
   }
   function restRoom() {
@@ -4805,11 +4904,11 @@ var Dd2Code = (function () {
     const toggle = id => { const i = inn.heroes.indexOf(id); if (i >= 0) inn.heroes.splice(i, 1); else { if (inn.heroes.length >= need) inn.heroes.shift(); inn.heroes.push(id); } render(); };
     return [backBar('Inn items'), h('p', { class: 'dim' }, d.rest.length ? 'Food, drink and games from the shared bag. Pick one, then who it is for.' : 'No Inn items in the bag. The Provisioner may sell some.'), it ? null : innNote(),
       h('div', { class: 'wall', id: 'restitems' }, d.rest.map(x => btn({ class: 'gi' + (x === it ? ' sel' : ''), 'data-rest': x.key, 'data-k': 'rs' + x.key, click: () => { inn.look = x === it ? null : x.key; inn.heroes = []; render(); } }, icon('rs' + x.key, x.icon, 'it', initial(x.name)), x.qty > 1 ? h('span', { class: 'qty' }, '×' + x.qty) : null, h('span', { class: 'nm' }, x.name)))),
-      it ? tip(icon('tip' + it.key, it.icon, 'it', initial(it.name)), it.name, h('p', null, it.desc), innNote(),
+      it ? tip(icon('tip' + it.key, it.icon, 'it', initial(it.name)), it.name, h('p', null, descLines(it.desc)), innNote(),
         need ? h('div', { class: 'faces' }, d.heroes.map(u => face(heroPic(u.id), inn.heroes.indexOf(u.id) >= 0, () => toggle(u.id), null, { 'data-resthero': u.id }))) : h('p', { class: 'dim' }, 'For the whole party.'),
         btn({ class: 'primary wide', id: 'dorest', 'data-k': 'dorest', disabled: inn.heroes.length !== need, click: () => askInn('rest', { offer: it.key, heroes: inn.heroes.join(' ') }) }, inn.heroes.length !== need ? 'Pick ' + need + (need === 1 ? ' hero' : ' heroes') : 'Use')) : null];
   }
-  // Empty places in the party, for every player (Ashmata, play test 2026-12-23): whoever lost the hero picks the new one; a loss
+  // Empty places in the party, for every player (play test 2026-12-23): whoever lost the hero picks the new one; a loss
   // nobody saw (0 in pickers) is open to everyone; the host fills any place for anyone; the others can look and suggest.
   const mayFill = () => !!inn.d && inn.d.pickers.length > 0 && (view.you.isHost || inn.d.pickers.indexOf(0) >= 0 || inn.d.pickers.indexOf(view.you.seat) >= 0);
   const whoFills = () => { const p = inn.d.pickers, me = view.you.seat, others = [...new Set(p.filter(n => n && n !== me))].map(nameOf);
@@ -4842,7 +4941,7 @@ var Dd2Code = (function () {
           : btn({ class: 'wide', id: 'dosuggest', 'data-k': 'dosuggest', disabled: !!d.joining, click: () => askInn('suggest', { hero: x.id }) }, 'Suggest ' + x.name),
         !inf ? h('p', { class: 'dim' }, 'Loading\u2026') : [heroFacts(inf.facts, inf.quote), path ? h('p', null, h('b', null, 'Path: '), path.name) : null,
           h('p', null, h('b', null, 'Skills: '), inf.skills.filter(k => k.on).map(k => k.name).join(', ')),
-          inf.quirks.length ? h('ul', { class: 'list' }, inf.quirks.map(k => h('li', null, h('b', null, (k.good ? '+ ' : '- ') + k.name), k.desc ? ': ' + k.desc : ''))) : null]) : null];
+          inf.quirks.length ? h('ul', { class: 'list' }, inf.quirks.map(k => h('li', null, h('b', null, (k.good ? '+ ' : '- ') + k.name), k.desc ? ': ' + descFlat(k.desc) : ''))) : null]) : null];
   }
   // The Inn itself: four rooms. Everyone walks around on their own; the tags show who is where.
   function innHub() {
@@ -4872,7 +4971,7 @@ var Dd2Code = (function () {
     if (on !== inn.told && live && status === 'seated' && send({ type: 'at', room: on })) inn.told = on;
   }
 
-  // ---------- the map (docs/map-screen.md): one bounded canvas, kept across redraws ----------
+  // ---------- the map: one bounded canvas, kept across redraws ----------
   // The gate is at the bottom and the end of the region at the top, as on the game's own map. Positions are the game's map units.
   const ROADS = { safe: 'Safe', rough_patch: 'Rough', hazard: 'Hazard', combat: 'Fight', gang_combat: 'Big fight', oblivion_tear: 'Oblivion', unknown: 'Unscouted' };
   const PAD_X = 44, PAD_Y = 58;
@@ -5050,6 +5149,8 @@ var Dd2Code = (function () {
     if (ui.naming || !name && !asHost && !hostClaim) return ['name', nameScreen()];
     if (stopped) return [stopped.kind, msgScreen(stopped.title, stopped.text, { btn: stopped.btn, click: connectAgain })];
     if (!live && gameFull) return ['full', msgScreen('The game is full right now.', 'Try again in a moment.', { btn: 'Try again', click: connectAgain })];
+    // Watching: a short drop leaves the picture and its full screen alone (taking the box out of the page would end both).
+    if (!live && everLive && WATCH && watchRoot && watchRoot.isConnected && (tvLives() || attempt < 5)) return ['watch', watchScreen()];
     if (!live) { const note = netNote(), lost = note === LAN_LOST; return [everLive ? 'reconnecting' : 'connecting', msgScreen(attempt >= 5 || lost || note === LNA_BLOCKED ? 'Can\'t reach the game' : everLive ? 'Reconnecting…' : 'Connecting…', lost ? LAN_ASK : note, { spin: true, bad: lost ? 'lanLost' : note === LNA_BLOCKED })]; }
     if (status === 'pending' && asHost) return ['pending', msgScreen('Confirm on the PC', 'Press \u201CYes, That\u2019s Me\u201D at the top of the F8 panel. This phone then becomes your controller.', { spin: true })];
     if (status === 'pending') return ['pending', msgScreen(WATCH ? 'Waiting for the host to let ' + (serverName || name) + ' watch…' : 'Waiting for the host to let ' + (serverName || name) + ' in…', claimStale ? welcomeNote : '', { spin: true })];
@@ -5084,7 +5185,6 @@ var Dd2Code = (function () {
     $('reactBtn').hidden = !live || status !== 'seated' || !view;
     legendFoot();
     thanksFoot();
-    thanksMaybe();
     tvFoot();
     el.rename.hidden = !name || mode === 'none' || shown === 'name';
     appFoot();
@@ -5142,6 +5242,7 @@ var Dd2Code = (function () {
     if (holdActive && !force) { renderLater = true; return true; }   // a button is being held: do not pull it from under the finger
     renderLater = false;
     autoTab();
+    bagRoom();
     leftCards();
     let kind, node;
     renders++;
@@ -5150,7 +5251,7 @@ var Dd2Code = (function () {
     const game = GAME_SCREENS.indexOf(kind) >= 0;
     // The watch page keeps its one root (with the playing video) in place: moving a playing video can make it stutter.
     if (!(kind === 'watch' && el.screen.childNodes.length === 1 && el.screen.firstChild === node))
-      el.screen.replaceChildren(...[].concat(game ? joinCards() : null, game ? askCards() : null, game ? deathCards() : null, node).flat(4).filter(Boolean));
+      el.screen.replaceChildren(...[].concat(game ? joinCards() : null, game ? askCards() : null, game ? dropCards() : null, game ? deathCards() : null, node).flat(4).filter(Boolean));
     el.screen.setAttribute('data-screen', kind);
     document.body.classList.toggle('title', el.screen.contains(logo));
     document.body.classList.toggle('fight', kind === 'turn' || kind === 'wait');
@@ -5180,7 +5281,7 @@ var Dd2Code = (function () {
     return true;
   }
 
-  // ---------- comfort settings (Ashmata's "Ideas for later", 2026-12-09): kept on this phone only ----------
+  // ---------- comfort settings ("Ideas for later", 2026-12-09): kept on this phone only ----------
   // Left-handed layout, text size, high contrast, less motion, and switches for vibration and the fight alerts below.
   // "Less motion" follows the phone's own setting; the switch can add it, not take it away from a phone that asks for it.
   const K_COMFORT = 'dd2ss.comfort', TEXT_SIZES = [['Normal', 100], ['Large', 115], ['Larger', 130]];
@@ -5230,7 +5331,7 @@ var Dd2Code = (function () {
   }
   try { matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', applyComfort); } catch (e) {}
 
-  // ---------- "Up next" (dd2-48): one turn before my hero acts, a calm notice at the top of every tab ----------
+  // ---------- "Up next": one turn before my hero acts, a calm notice at the top of every tab ----------
   // From the view's turn order only: the next living unit after whoever acts now (the first one when the game's list does
   // not hold the one acting now). Nothing is guessed past the end of the known order. One short buzz per new notice.
   COMFORT_SWITCHES.push(['upNext', 'Up next alert', 'One turn before your hero acts, a calm notice and a short buzz.']);
@@ -5260,7 +5361,7 @@ var Dd2Code = (function () {
     return !!u && !fight;
   }
 
-  // ---------- glossary (dd2-50): tap an effect, token or resistance to read what it does ----------
+  // ---------- glossary: tap an effect, token or resistance to read what it does ----------
   // First the game's own words when the host sent them (the unit answer's "Name: description" lines), then a short note
   // in plain words. The notes are the mod's own text, said so on screen, written from how DD2's tokens work.
   const GLOSS = {
@@ -5304,18 +5405,32 @@ var Dd2Code = (function () {
       g.note ? [h('h2', null, 'In plain words'), h('p', { id: 'glossNote' }, g.note), h('p', { class: 'whose' }, 'A note from Couch Co-op+, not the game’s own text.')] : null,
       g.note || g.game ? null : h('p', { class: 'dim' }, 'No description for this one yet.')) };
   }
-  document.addEventListener('click', e => { const g = e.target.closest ? e.target.closest('[data-gloss]') : null; if (g && view) openSheet({ t: 'gloss', term: g.getAttribute('data-gloss') }); });
+  // Every picture of one line of a description: the picture, its name, and what it does where we know.
+  function picSheet(s) {
+    return { title: 'What the icons mean', icon: null, body: h('ul', { class: 'gloss picnames', id: 'picnames' }, s.pics.map(p => {
+      const word = picWord(p), about = h('span', null, h('b', null, word), glossFind(word).note ? h('span', { class: 'dim' }, glossFind(word).note) : null), li = h('li', { 'data-pic': p });
+      const box = h('span', { class: 'pc', 'aria-hidden': 'true' });
+      pictures(box, '[' + p + ']', true);
+      li.append(box, about);
+      return li;
+    })) };
+  }
+  const openPics = n => openSheet({ t: 'pics', pics: n.getAttribute('data-pics').split(' '), back: ui.sheet && ui.sheet.t !== 'pics' ? ui.sheet : null });
+  document.addEventListener('click', e => {
+    const g = e.target.closest ? e.target.closest('[data-gloss], [data-pics]') : null;
+    if (g && view) g.hasAttribute('data-pics') ? openPics(g) : openSheet({ t: 'gloss', term: g.getAttribute('data-gloss') });
+  });
   document.addEventListener('keydown', e => {
-    const g = e.target && e.target.closest ? e.target.closest('[data-gloss]') : null;
-    if (g && (e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); e.stopPropagation(); openSheet({ t: 'gloss', term: g.getAttribute('data-gloss') }); }
+    const g = e.target && e.target.closest ? e.target.closest('[data-gloss], [data-pics]') : null;
+    if (g && view && (e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); e.stopPropagation(); g.hasAttribute('data-pics') ? openPics(g) : openSheet({ t: 'gloss', term: g.getAttribute('data-gloss') }); }
   }, true);
 
-  // ---------- icon legend (Ashmata, 2026-12-10): what the marks on screen mean right now, like holding Ctrl in the game ----------
+  // ---------- icon legend (2026-12-10): what the marks on screen mean right now, like holding Ctrl in the game ----------
   // A footer button in a fight (the dock is fixed, so the fight itself never moves). Tokens and effects on anyone alive
   // now: the game's own words when a unit answer carried them, else the glossary note, marked as the mod's. Then the
   // phone's own marks, all marked as Couch Co-op+'s.
   const legendBtn = $('legendBtn');
-  // Made easier to notice (Ashmata, 2026-12-22: "easily missed, looks like part of the game config"): a "?" with the word
+  // Made easier to notice (2026-12-22: "easily missed, looks like part of the game config"): a "?" with the word
   // Icons, a count of the effects on the field that this phone has never opened the key for, a short glow while there are
   // some (three pulses, none under less motion), and one hint the first time a fight is seen.
   const LEGEND_SEEN = 'dd2ss.legendseen', LEGEND_TIP = 'dd2ss.legendtip';
@@ -5354,13 +5469,12 @@ var Dd2Code = (function () {
     legendTold = true;
   }
 
-  // ---------- special thanks (Ashmata, 2026-12-22) ----------
-  // Shown once per game when a phone joins, in a quiet moment (not the host's own phone; see thanksCalm), and any time
-  // from Settings. If a fight or a vote starts while the automatic card is up, it closes by itself. Thanks first; the tip link is one soft line. Nexus's rules forbid hinting that
-  // development depends on donations, so the words only thank and say it is never needed.
+  // ---------- special thanks (2026-12-22) ----------
+  // Only from Settings, never by itself (2026-12-24): play is not interrupted to ask for a tip. Thanks first; the tip
+  // link is one soft line. Nexus's rules forbid hinting that development depends on donations, so the words only thank
+  // and say it is never needed.
   const TIP_URL = 'https://ko-fi.com/ashmatonia';
-  const THANKS = [['Maxamillion', 'Supporting staff and playtest'], ['Clay G.', 'Dev ops'], ['Cosmo M.', 'Supporter and playtest'], ['Wynnie', 'Supporter and playtest']];
-  let thanksTimer = 0, thanksDone = false, thanksAuto = false;
+  const THANKS = [['Maxamillion', 'Supporting staff and playtest'], ['Clay G.', 'Dev ops'], ['Cosmo M.', 'Supporter and playtest'], ['Wynnie', 'Supporter and playtest'], ['Spirey', 'Supporter and playtest']];
   function thanksSheet() {
     return { title: 'Thank you for playing', icon: null, body: h('div', { class: 'thanks', id: 'thanks' },
       h('img', { class: 'by', src: AT + 'icon/brand/studio.png', alt: 'Ashmatonia Studios', draggable: 'false' }),
@@ -5372,27 +5486,6 @@ var Dd2Code = (function () {
         h('a', { class: 'btnlink', id: 'thanksTip', href: TIP_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Leave a tip on Ko-fi'),
         btn({ id: 'thanksOk', 'data-k': 'thanksOk', click: closeSheet }, 'Continue'))) };
   }
-  // A quiet moment only: nothing the group is waiting on (a fight, a vote or dice, loot, the Inn, a card to answer),
-  // nothing under a finger, and not behind the big Watch view.
-  function thanksCalm() {
-    return !!(live && status === 'seated' && view && !view.you.isHost && !view.inCombat && !ui.dec && !loot.d && !camp.d && !inn.d
-      && !blockCard() && !holdActive && !tv.big && ['lobby', 'place', 'map'].indexOf(shown) >= 0);
-  }
-  // Once per game: the game's key id is remembered, so a reload, a reconnect or scanning the code again does not repeat it,
-  // and next evening's game (a new key) shows it once more. With storage blocked it is once per page load.
-  const thanksGame = () => linkKid || 'plain';
-  function thanksMaybe() {
-    if (thanksAuto && !(ui.sheet && ui.sheet.t === 'thanks')) thanksAuto = false;
-    if (thanksAuto && !thanksCalm()) { thanksAuto = false; closeSheet(); return; }   // the game moved on: get out of the way
-    if (thanksDone || thanksTimer || ui.sheet || !thanksCalm()) return;
-    if (store('dd2ss.thanked') === thanksGame()) { thanksDone = true; return; }
-    thanksTimer = setTimeout(() => {
-      thanksTimer = 0;
-      if (thanksDone || ui.sheet || !thanksCalm()) return;
-      thanksDone = true; store('dd2ss.thanked', thanksGame());
-      thanksAuto = true; openSheet({ t: 'thanks' });
-    }, 2500);
-  }
   $('thanksBtn').addEventListener('click', () => { if (!$('menu').hidden) roll('menu'); if (view) openSheet({ t: 'thanks' }); });
   function thanksFoot() { $('thanksBtn').hidden = !live || status !== 'seated' || !view; }
   function gameWords(name) {
@@ -5400,7 +5493,7 @@ var Dd2Code = (function () {
     for (const q of infos.values()) for (const line of q.lines) { const g = glossFind(line); if (g.game && g.name.toLowerCase().replace(/\s+x\d+$/, '') === low) return g.game; }
     return '';
   }
-  // What the moves could add (Ashmata, 2026-12-23: "the ones that COULD be added that turn by looking at all available moves").
+  // What the moves could add (2026-12-23: "the ones that COULD be added that turn by looking at all available moves").
   // Read by the PC from the game's own skill data when the key is open: on a hero's turn the moves they can use now, else all
   // they have equipped. Asked again when the turn moves on, and a few times more while a picture is still on its way.
   const could = { key: '', hero: 0, turn: false, list: null, tries: 0, timer: 0 };
@@ -5461,7 +5554,7 @@ var Dd2Code = (function () {
       h('h2', null, 'Marks on this phone'), h('p', { class: 'whose' }, 'These are Couch Co-op+’s own marks, not the game’s.'), h('ul', { id: 'legendMarks' }, mine)) };
   }
 
-  // ---------- your hero's moments (dd2-46): crits, Death's Door, meltdowns, on the owner's phone only ----------
+  // ---------- your hero's moments: crits, Death's Door, meltdowns, on the owner's phone only ----------
   // From what every view already carries: the host's log lines ("Vann used Wicked Slice: Cultist 7 damage (crit)", as
   // HitLog writes them), each hero's deathsDoor, and stress reaching 10. A flash and a buzz; under less motion, neither
   // (screen readers still hear one line). Nothing fires for what was already there when the page (re)connected.
@@ -5516,7 +5609,7 @@ var Dd2Code = (function () {
     while (box.childNodes.length > 3) box.removeChild(box.firstChild);
     setTimeout(() => p.remove(), ms || 4500);
   }
-  // ---- pings and suggestions (dd2-42) ----
+  // ---- pings and suggestions ----
   function signal(m) { if (!send(Object.assign({ type: 'signal' }, m))) toast('Not connected. Try again in a moment.', 'no'); }
   $('reacts').replaceChildren(...REACTS.map(([k, w]) => btn({ 'data-react': k, click: () => { signal({ kind: 'react', react: k }); roll('reactPanel'); } }, w)));
   $('reactBtn').addEventListener('click', () => roll('reactPanel'));
@@ -5583,7 +5676,7 @@ var Dd2Code = (function () {
       if (hn.target !== null) mark('[data-target="' + hn.target + '"], [data-unit="' + hn.target + '"]', 'sugg');
     }
   }
-  // ---- dibs on loot (dd2-47): marks only, never blocks ----
+  // ---- dibs on loot: marks only, never blocks ----
   function onDibs(m) {
     const d = arr(m.items).map(x => { x = obj(x); return { key: str(x.key, 128), id: str(x.id, 80), seats: arr(x.seats).map(n => int(n, 0)).filter(n => n > 0), names: arr(x.names).map(n => str(n, 24)), yours: x.yours === true }; }).filter(x => x.key && x.seats.length);
     if (!sameJson(d, ext.dibs)) { ext.dibs = d; render(); }
@@ -5596,7 +5689,7 @@ var Dd2Code = (function () {
       h('p', { class: 'dim', id: 'dibswho' }, d ? 'Called by ' + who.join(', ') + '. Dibs never block anyone.' : 'Nobody has called dibs. Dibs only tell the others; they block nothing.'),
       btn({ id: 'dibsBtn', 'data-k': 'dibsBtn', click: () => { if (!send({ type: 'dibs', item: it.key, on: !(d && d.yours) })) toast('Not connected. Try again in a moment.', 'no'); } }, d && d.yours ? 'Release my dibs' : 'Call dibs'));
   }
-  // ---- wishlist (dd2-53): trinkets each player hopes to find ----
+  // ---- wishlist: trinkets each player hopes to find ----
   function onWishlist(m) {
     const l = arr(m.lists).map(x => { x = obj(x); return { seat: int(x.seat, 0), name: str(x.name, 24), yours: x.yours === true, items: arr(x.items).map(i => ({ id: str(obj(i).id, 80), name: str(obj(i).name, 64) })).filter(i => i.id) }; }).filter(x => x.seat > 0 && x.items.length);
     if (!sameJson(l, ext.lists)) { ext.lists = l; render(); }
@@ -5641,7 +5734,7 @@ var Dd2Code = (function () {
   tvVideo.setAttribute('webkit-playsinline', '');
   const tvSay = h('p', { class: 'say', role: 'status', 'aria-live': 'polite' });
   const tvAgain = btn({ class: 'primary tap', id: 'tvAgain', hidden: true, click: () => { tv.held = false; tvAsk(); tvApply(); } }, 'Watch again');
-  const tvTap = btn({ class: 'primary tap', id: 'tvTap', hidden: true, click: () => tvSound() }, 'Tap for sound');
+  const tvTap = btn({ class: 'primary tap', id: 'tvTap', hidden: true, click: () => { if (!tv.playing && tv.muted) { tv.needTap = false; tvApply(); tvPlay(); } else tvSound(); } }, 'Tap for sound');   // a viewer who muted keeps it
   const tvMute = btn({ id: 'tvMute', class: 'tvwide', 'aria-pressed': 'false', click: () => { tv.muted = !tv.muted; tvApply(); tvKeep(); if (!tv.muted) tvSound(); } }, 'Mute');
   const tvVol = h('input', { type: 'range', id: 'tvVol', class: 'tvwide', min: 0, max: 100, step: 5, 'aria-label': 'Volume', title: 'Volume' });
   tvVol.addEventListener('input', () => { tv.vol = (+tvVol.value || 0) / 100; if (tv.vol > 0) tv.muted = false; tvApply(); tvKeep(); });
@@ -5729,7 +5822,8 @@ var Dd2Code = (function () {
     tvVol.value = Math.round(tv.vol * 100);
     tvMute.textContent = tv.muted ? 'Unmute' : 'Mute';
     tvMute.setAttribute('aria-pressed', tv.muted ? 'true' : 'false');
-    tvTap.hidden = !tv.needTap || !tv.playing;
+    tvTap.hidden = !tv.needTap || !tvVideo.srcObject;
+    tvTap.textContent = tv.playing ? 'Tap for sound' : 'Tap to play';
     tvAgain.hidden = !(WATCH && tv.held && tv.share.on);
     // The Full screen button says what a press does now (also after Esc or the browser leaves full screen by itself).
     const fs = tvIsFull(), fsWords = fs ? 'Exit full screen' : 'Full screen';
@@ -5745,7 +5839,9 @@ var Dd2Code = (function () {
     const p = tvVideo.play();
     if (p && p.catch) p.then(() => { tv.playing = true; tvApply(); }, e => {
       if (e && e.name === 'NotAllowedError') dbg('screen share: the browser wants a tap before the sound plays');
-      if (e && e.name === 'NotAllowedError' && !tv.muted) { tv.needTap = true; tvVideo.muted = true; tvVideo.play().then(() => { tv.playing = true; tvApply(); }, () => {}); tvApply(); }
+      // Muted or not: some phones (an iPhone in Low Power Mode) start no video by themselves at all, so the button shows
+      // either way and its tap starts the picture.
+      if (e && e.name === 'NotAllowedError') { tv.needTap = true; if (!tv.muted) { tvVideo.muted = true; tvVideo.play().then(() => { tv.playing = true; tvApply(); }, () => {}); } tvApply(); }
     });
   }
   function tvSound() { tv.needTap = false; tv.muted = false; tvApply(); tvPlay(); tvKeep(); }
@@ -5771,7 +5867,7 @@ var Dd2Code = (function () {
   function tvClose() {
     clearTimeout(tv.timer); tv.timer = 0;
     if (tv.pc) { try { tv.pc.close(); } catch (e) {} }
-    tv.pc = null; tv.w = 0; tv.playing = false; tv.asked = false; tvPrev = null;
+    tv.pc = null; tv.w = 0; tv.playing = false; tv.asked = false; tv.lost = false; tvPrev = null;
     tvVideo.srcObject = null;
     tvApply();
   }
@@ -5784,6 +5880,7 @@ var Dd2Code = (function () {
     tvDraw();
   }
   function tvAsk() {
+    if (tvResume()) return;
     if (!tv.want || tv.w || tv.pc || tv.held || tv.asked) return;   // asked once: a second ask would restart the watch
     if (!tv.share.on) { tvSet('The host is not sharing right now. The picture starts as soon as they do.'); return; }
     tvSet('Connecting to the host\'s screen…');
@@ -5811,14 +5908,30 @@ var Dd2Code = (function () {
     tvApply();
     foot();
   }
-  // The socket was replaced: the host ended the old watch with it. Ask again once the new one is in.
-  function tvLost() { tvClose(); }
+  // The socket was replaced. The picture does not run through it (WebRTC, straight from the host's PC), so a picture that
+  // still plays goes on: the host keeps the watch a moment and we take it up again (tvResume, from the "share" message
+  // that follows). A picture that stopped is asked for again. (Play test 2026-12-23: a short drop ended the picture and
+  // its full screen.)
+  const tvLives = () => !!tv.pc && tv.pc.connectionState === 'connected';
+  const tvMay = () => !!tv.pc && !!tv.pc.ran && /^(connected|disconnected)$/.test(tv.pc.connectionState);   // Wi-Fi gone: picture and line break off together, and the picture often comes back by itself
+  function tvLost() { if (tvMay()) tv.lost = true; else tvClose(); }
+  function tvResume() {
+    if (!tv.lost) return false;
+    tv.lost = false;
+    if (!tv.want || !tv.w || !tvMay()) { tvClose(); return false; }
+    send({ type: 'watch', on: true, keep: tv.w });     // not kept any more: the host sends a new offer instead
+    tvSent = null; tvView();
+    return true;
+  }
+  let tvTold = false;
   function onShare(m) {
     const was = tv.share.on;
     tv.share = { on: m.on === true, audio: m.audio === true, app: m.app === true, watching: int(m.watching, 0) };
     if (!tv.share.on) { tv.held = false; clearTimeout(tv.endTimer); if (tv.pc || tv.w) tvClose(); if (tv.want) tvSet(was ? 'The host stopped sharing.' : 'The host is not sharing right now. The picture starts as soon as they do.'); }
     else if (tv.want) tvAsk();
     if (WATCH && shown === 'watch') render(); else foot();
+    // Once per page load: the Watch button appears in the bottom bar without a word otherwise.
+    if (tv.share.on && !tvTold && !WATCH && !tv.want && !$('tvBtn').hidden) { tvTold = true; toast('The host is sharing the game: tap Watch below.'); }
   }
   function onShareNote(m) {
     const text = str(m.text, 200);
@@ -5826,6 +5939,12 @@ var Dd2Code = (function () {
     tv.asked = false;
     if (tv.want) tvSet(text, true);
     if (!WATCH) toast(text, 'no');
+  }
+  const TV_BROKE_MS = 6000;
+  function tvAgainNow() {
+    dbg('screen share: the picture broke off');
+    tvClose();
+    if (live && (status === 'seated' || status === 'watch')) tvAsk(); else tvSet('Reconnecting…');    // off line: the "share" message after the reconnect asks
   }
   async function onRtc(m) {
     const w = int(m.w, 0), kind = str(m.kind, 10);
@@ -5846,7 +5965,9 @@ var Dd2Code = (function () {
       pc.onconnectionstatechange = () => {
         if (tv.pc !== pc) return;
         const st = pc.connectionState;
-        if (st === 'connected') { clearTimeout(tv.timer); tvSet(''); dbg('screen share: video connected'); tvSent = null; tvView(true); if (WATCH && tv.stats) tvStatsStart(); }
+        if (st === 'connected') { pc.ran = true; clearTimeout(tv.timer); tvSet(''); dbg('screen share: video connected'); tvSent = null; tvView(true); if (WATCH && tv.stats) tvStatsStart(); }
+        // A picture that ran and broke off (Wi-Fi gone, another network): ask for a new one. Only one that never came is "blocked".
+        else if (pc.ran && (st === 'failed' || st === 'disconnected')) { clearTimeout(tv.timer); tv.timer = setTimeout(() => { if (tv.pc === pc && !tvLives()) tvAgainNow(); }, st === 'failed' ? 0 : TV_BROKE_MS); }
         else if (st === 'failed') tvBlocked();
       };
       clearTimeout(tv.timer);
@@ -6095,7 +6216,7 @@ var Dd2Code = (function () {
       watchJoin = h('div', { class: 'join', id: 'joinbox' });
       watchRoot.append(watchHead, tvBox, watchJoin);
     }
-    watchHead.textContent = 'Watching as ' + (serverName || name) + (tv.share.on ? tv.share.app ? ' · game sound' : tv.share.audio ? ' · sound' : ' · no sound' : ' · the host is not sharing yet');
+    watchHead.textContent = !live ? 'Connection lost. Reconnecting…' : 'Watching as ' + (serverName || name) + (tv.share.on ? tv.share.app ? ' · game sound' : tv.share.audio ? ' · sound' : ' · no sound' : ' · the host is not sharing yet');
     const q = tv.qr;
     if (watchJoinKey === (q ? q.link : '')) { if (!q && live) send({ type: 'qr', base: location.origin + AT }); tvApply(); return watchRoot; }
     watchJoinKey = q ? q.link : '';
@@ -6132,7 +6253,8 @@ var Dd2Code = (function () {
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installAsk = e; appFoot(); });
     window.addEventListener('appinstalled', () => { installAsk = null; dbg('app: installed'); appFoot(); });
   }
-  // iPhone: no install button exists, so say how once (dismissible), and again whenever "Install app" is tapped.
+  // iPhone: no install button exists, so "Install app" in Settings says how. Never by itself: an installed app on an
+  // iPhone has its own storage, so installing in the middle of a game means joining again as a new player.
   function iosHint() {
     if ($('ioshint')) return;
     const p = h('p', { class: 'tip', id: 'ioshint', role: 'note' }, h('span', null, 'Install it: tap Share, then ', h('b', null, 'Add to Home Screen'), '.'),
@@ -6143,7 +6265,6 @@ var Dd2Code = (function () {
     const iosCan = APP && IOS && !standalone();
     $('installBtn').hidden = !(installAsk || iosCan);
     $('startBtn').hidden = !(APP && standalone());
-    if (iosCan && live && status === 'seated' && !store('dd2ss.ioshint')) { store('dd2ss.ioshint', '1'); iosHint(); }
   }
   $('installBtn').addEventListener('click', () => {
     if (installAsk) { const a = installAsk; installAsk = null; Promise.resolve(a.prompt()).catch(() => {}); appFoot(); }
@@ -6163,7 +6284,7 @@ var Dd2Code = (function () {
 
   applyComfort();   // once every section above has added its switches
 
-  // ---------- selling from the shared bag (task dd2-67; Hub/Selling.cs, docs/inn-screens.md) ----------
+  // ---------- selling from the shared bag (Hub/Selling.cs, docs/inn-screens.md) ----------
   // Open while the game buys (an Inn that buys, the Hoarder). The bag is shared: anyone sells anything in it, unless
   // the host made spending host-only. Two taps: the first arms the button, the second (within 5 s) sells. The request
   // names the stack and the price this phone saw, so a changed price or a double tap never sells twice.
@@ -6201,6 +6322,52 @@ var Dd2Code = (function () {
         render();
       } }, armed ? 'Tap again to sell ' + what + ' for ' + o.price + ' ' + o.money : 'Sell ' + what + ' for ' + o.price + ' ' + o.money) : h('p', { class: 'why', id: 'sellwhy' }, sell.why));
   }
+  // ---------- "Drop from bag" (Hub/Dropping.cs, docs/inn-screens.md) ----------
+  // One list for the table, like the shopping cart: anyone adds or takes out, more than half press Drop. Lines count an
+  // item by kind, not by its place in the bag. The Bag tab has the list; once someone wants to drop, the vote shows on
+  // every screen outside a fight.
+  const bagDrop = { open: false, why: '', stamp: 0, need: 1, of: 1, busy: false, votes: [], keep: [], items: [] };
+  function onDrop(m) {
+    const was = JSON.stringify(bagDrop);
+    Object.assign(bagDrop, { open: m.open === true, why: str(m.why, 200), stamp: int(m.stamp, 0), need: int(m.need, 1), of: int(m.of, 1), busy: m.busy === true, votes: arr(m.votes).map(x => int(x, 0)),
+      keep: arr(m.keep).slice(0, 80).map(x => ({ id: str(obj(x).id, 128), why: str(obj(x).why, 120) })),
+      items: arr(m.items).slice(0, 40).map(x => { x = obj(x); return { id: str(x.id, 128), name: str(x.name, 80), n: int(x.n, 1), have: int(x.have, 1), by: int(x.by, 0) }; }).filter(x => x.id) });
+    if (was !== JSON.stringify(bagDrop)) render();
+  }
+  function askDrop(verb, extra) { if (!send(Object.assign({ type: 'drop', verb }, extra))) toast('Not connected. Try again in a moment.', 'no'); }
+  const inDrop = it => bagDrop.open ? bagDrop.items.find(x => x.id === it.id) || null : null;
+  const dropTag = it => { const l = inDrop(it); return l ? h('span', { class: 'droptag' }, l.have > 1 ? 'Drop ' + l.n : 'Drop') : null; };
+  const dropCount = l => h('span', { class: 'count' }, btn({ class: 'quiet', 'data-keep': l.id, 'data-k': 'dk-' + l.id, 'aria-label': (l.n > 1 ? 'Drop one less: ' : 'Keep ') + l.name, disabled: bagDrop.busy, click: () => askDrop('take', { item: l.id, n: 1 }) }, '\u2212'), h('b', null, l.n),
+    btn({ class: 'quiet', 'data-dropmore': l.id, 'data-k': 'dm-' + l.id, 'aria-label': 'Drop one more: ' + l.name, disabled: bagDrop.busy || !!bagDrop.why || l.n >= l.have, click: () => askDrop('add', { item: l.id, n: 1 }) }, '+'));
+  function dropVote() {
+    if (!bagDrop.items.length) return null;
+    if (bagDrop.busy) return h('p', { class: 'dim', id: 'dropbusy' }, 'Dropping\u2026');
+    if (bagDrop.why) return h('p', { class: 'why', id: 'dropwhy' }, bagDrop.why + '.');
+    const me = view.you.seat, mineIn = bagDrop.votes.indexOf(me) >= 0, others = bagDrop.votes.filter(x => x !== me).map(seatName), n = bagDrop.votes.length;
+    return h('div', { class: 'votebox' }, n ? h('p', { id: 'dropvotes' }, (others.length ? others.join(', ') + (mineIn ? ' and you' : '') : 'You') + (others.length === 1 && !mineIn ? ' wants' : ' want') + ' to drop this' + (mineIn ? '. Waiting for the others.' : '.')) : null,
+      h('div', { class: 'acts' }, mineIn ? null : btn({ class: 'primary', id: 'dropgo', 'data-k': 'dropgo', click: () => askDrop('vote', { list: bagDrop.stamp }) }, 'Drop' + (bagDrop.of > 1 ? ' \u00b7 ' + n + '/' + bagDrop.need : '')),
+        n ? btn({ class: 'quiet', id: 'dropwait', 'data-k': 'dropwait', click: () => askDrop('wait') }, mineIn ? 'Take back my vote' : 'Not yet') : null));
+  }
+  function dropBox() {
+    if (!bagDrop.open || !bagDrop.items.length) return null;
+    return h('div', { id: 'dropbox' }, h('h2', null, 'Drop from bag'), h('p', { class: 'dim' }, 'Dropped items are gone for good.' + (bagDrop.of > 1 ? ' More than half of you must agree.' : '')),
+      bagDrop.items.map(l => { const it = view.bag && view.bag.items.find(x => x.id === l.id);
+        return h('div', { class: 'cartrow', 'data-drop': l.id }, icon('dr' + l.id, it && it.icon, 'it', initial(l.name)), h('span', null, h('b', null, l.name), h('small', { class: 'dim' }, l.by === view.you.seat ? 'You added this' : l.by ? seatName(l.by) + ' added this' : '')), dropCount(l)); }), dropVote());
+  }
+  // The item's own card: into the list (the whole stack), or out of it again.
+  function dropAdd(it) {
+    if (!bagDrop.open) return null;
+    const kept = bagDrop.keep.find(x => x.id === it.id), l = inDrop(it), have = l ? l.have : 0;
+    if (kept && !l) return h('p', { class: 'dim', id: 'dropkept' }, kept.why + '.');
+    if (l) return h('div', { class: 'incart', id: 'indrop' }, h('span', null, 'In "Drop from bag"' + (have > 1 ? ': ' + l.n + ' of ' + have : '')), btn({ class: 'quiet', id: 'dropout', 'data-k': 'dropout', disabled: bagDrop.busy, click: () => askDrop('take', { item: it.id, n: l.n }) }, 'Keep it'));
+    return btn({ class: 'wide', id: 'dropadd', 'data-k': 'dropadd', disabled: !!bagDrop.why || bagDrop.busy, click: () => askDrop('add', { item: it.id, n: it.qty }) }, bagDrop.why ? 'Drop from bag: ' + bagDrop.why.toLowerCase() : 'Add to "Drop from bag"' + (it.qty > 1 ? ' \u00b7 \u00d7' + it.qty : ''));
+  }
+  // Someone wants to drop something: the vote comes to whatever screen is open. The Bag tab shows the list itself.
+  function dropCards() {
+    if (!view || view.inCombat || !bagDrop.open || !bagDrop.votes.length || bagDrop.why || ui.tab === 'bag') return null;
+    const names = bagDrop.items.map(l => l.name + (l.n > 1 ? ' \u00d7' + l.n : ''));
+    return h('div', { class: 'wish', id: 'dropcard' }, h('b', null, 'Drop from bag'), h('span', { class: 'dim' }, names.slice(0, 4).join(', ') + (names.length > 4 ? ' and ' + (names.length - 4) + ' more' : '')), dropVote());
+  }
 
   // ---------- keyboard ----------
   document.addEventListener('keydown', e => {
@@ -6212,6 +6379,7 @@ var Dd2Code = (function () {
     if (GAME_SCREENS.indexOf(shown) >= 0 && !e.shiftKey) {
       const tab = { b: 'battle', m: 'map', h: 'heroes', g: 'bag' }[k];
       if (tab) { setTab(tab); e.preventDefault(); return; }
+      if (k === 'r' && !(shown === 'turn' && ui.skill != null)) { showBonds(); e.preventDefault(); return; }   // with a skill picked, R is an ally's rank
       if (k === 'i') {
         const a = document.activeElement, row = a && a.closest ? a.closest('.rowi') : null, b = row && row.querySelector('.info');
         if (b && !b.disabled) { b.click(); e.preventDefault(); }

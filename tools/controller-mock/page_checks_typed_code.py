@@ -1,4 +1,4 @@
-"""Page checks for typed code (task dd2-62, docs/typed-code.md): joining by typing the host's short code, on the relay's
+"""Page checks for typed code (docs/typed-code.md): joining by typing the host's short code, on the relay's
 room page and on the game's own home page.
 
 Part of check_page.py, which runs it in this place of its order with the same browser, mocks and helpers (t).
@@ -9,7 +9,7 @@ import json, time, sync_sealed
 def run(t):
     KEY, check, base, cdp, csp_ok = t.KEY, t.check, t.base, t.cdp, t.csp_ok
     ctl, go, log, metrics, shot, until = t.ctl, t.go, t.log, t.metrics, t.shot, t.until
-    # ================= typed code (task dd2-62, docs/typed-code.md): join by typing the host's short code =================
+    # ================= typed code (docs/typed-code.md): join by typing the host's short code =================
     room_page = base + "/g/mockroomabcdefgh/"
     forget_key = "['dd2ss.k'].forEach(k => { localStorage.removeItem(k); sessionStorage.removeItem(k); })"
     codes = lambda: log().get("codes", [])

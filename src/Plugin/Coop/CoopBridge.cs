@@ -138,7 +138,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private string _manualAddress = "";
         private readonly string _relaySecret = RelayLink.NewSecret();
         private string _relayUrl, _pageId; // the relay (relay/README.md): null until an address is set
-        private volatile RelayLink _relayLink; // typed codes (dd2-62): the newest relay line, for its code desk
+        private volatile RelayLink _relayLink; // typed codes: the newest relay line, for its code desk
         private volatile TypedCodeDesk _homeCodes; // typed codes made without the relay: home network, router way, own port
         private float _homeCodesTickAt;
         private ConfigEntry<string> _cfgMode;
@@ -165,7 +165,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             try
             {
                 var l = Plugin.Log;
-                if (l != null) l.LogInfo(Prefix + line);
+                if (l != null) l.LogInfo(Prefix + DateTime.Now.ToString("HH:mm:ss ", System.Globalization.CultureInfo.InvariantCulture) + line); // the time lets "it stuttered at ten to two" be found
             }
             catch { }
         }
@@ -222,6 +222,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 hub.Camp.Clicker = () => hub.Clicker;
                 hub.Loot = new LootFeed(new Adapter.GameLootApi(), _session);
                 hub.Screens = new ScreenFeed(new Adapter.Screens.GameScreensApi(), _session, Log);
+                hub.Dropping = new DropFeed(new Adapter.Dropping.GameDropApi(), _session, Log); // "Drop from bag" (Hub/Dropping.cs)
                 hub.Selling = new SellFeed(new Adapter.Selling.GameSellApi(), _session, Log); // selling from the shared bag (Hub/Selling.cs)
                 if (_hits != null) _hits.Stop();
                 _hits = new Adapter.GameHits(new HitLog(_session.AddNotice), () => _clock.NowMs);
@@ -367,9 +368,20 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             }
             catch (Exception e)
             {
-                Log("update error: " + e.GetType().Name + " " + e.Message);
+                // Once, then every half minute with the count: never a line per frame.
+                string line = "update error: " + e.GetType().Name + " " + e.Message;
+                _updateErrors++;
+                if (line != _updateError || Time.unscaledTime >= _updateErrorAt)
+                {
+                    Log(line + (_updateErrors > 1 ? " (" + _updateErrors + " times so far)" : ""));
+                    _updateError = line;
+                    _updateErrorAt = Time.unscaledTime + 30f;
+                }
             }
         }
+        private string _updateError;
+        private float _updateErrorAt;
+        private int _updateErrors;
 
         /// <summary>
         /// The home-network addresses are read again when F8 opens and every few seconds while it stays open, so a PC

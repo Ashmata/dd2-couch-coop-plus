@@ -262,6 +262,20 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
+        public void A_description_keeps_the_games_lines_and_marks_what_blocks_it()
+        {
+            Assert.Equal("On Turn Start: 5%\n[token_dodge]\nBLOCKED BY: Slow", TextClean.Lines("<b>On Turn Start:</b>  5%\r\n\n  [token_dodge] \n<i>BLOCKED BY: Slow</i>\n"));
+            Assert.Equal("", TextClean.Lines(null));
+            Assert.Equal("", TextClean.Lines(" \n\n"));
+            // Never longer than asked, however many lines there are.
+            for (int max = 1; max < 40; max++) Assert.True(TextClean.Lines("first line here\nsecond line\nthird one", max).Length <= max, "max " + max);
+
+            Assert.Equal("5% [token_dodge]\n[!]Blocked by: Slow", TextClean.MarkBlocked("5% [token_dodge]\nBlocked by: Slow", "BLOCKED BY:"));
+            Assert.Equal("Not BLOCKED BY: anything", TextClean.MarkBlocked("Not BLOCKED BY: anything", "BLOCKED BY:"));
+            Assert.Equal("5%", TextClean.MarkBlocked("5%", ""));   // a language without the label: nothing is marked
+        }
+
+        [Fact]
         public void Phases_idle_enemy_acting()
         {
             var r = new Rig();
@@ -632,13 +646,17 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
-        public void Host_reassigns_heroes_but_not_in_the_middle_of_their_turn()
+        public void Host_reassigns_heroes_also_one_whose_turn_waits_for_an_order()
         {
             var r = new Rig();
             r.Show(Fight.Select(Fight.Vann));
-            var busy = r.Hub.CycleOwner(Fight.Vann);
-            Assert.Equal(ResultCode.Busy, busy.Code);
-            Assert.False(string.IsNullOrEmpty(busy.Message));
+            Assert.True(r.GuardBlocked);
+            Assert.True(r.Hub.CycleOwner(Fight.Vann).Ok);   // 2 -> 1: the host takes this turn
+            r.Step();
+            Assert.False(r.GuardBlocked);
+            Assert.True(r.Hub.CycleOwner(Fight.Vann).Ok);
+            r.Step();
+            Assert.True(r.GuardBlocked);
 
             Assert.True(r.Hub.CycleOwner(Fight.Dismas).Ok); // 1 -> 2
             Assert.Equal(2, r.S.OwnerOf(Fight.Dismas));

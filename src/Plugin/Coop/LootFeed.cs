@@ -33,7 +33,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
     /// <summary>
     /// The spoils after a fight (and every other loot window) for the phones. The bag is shared, so anyone may take things;
-    /// one player's press is enough to leave the rest behind and carry on (Ashmata, 2026-12-08). Game-free.
+    /// one player's press is enough to leave the rest behind and carry on (2026-12-08). Game-free.
     /// </summary>
     public sealed class LootFeed
     {
@@ -79,7 +79,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             j.EndArr().Key("items").Arr();
             foreach (LootItem x in _snap.Items)
             {
-                j.Obj().Str("key", x.Key).Str("name", TextClean.Plain(x.Name)).Str("desc", TextClean.Capped(x.Desc, 400)).Num("qty", x.Qty).Bool("fits", x.Fits);
+                j.Obj().Str("key", x.Key).Str("name", TextClean.Plain(x.Name)).Str("desc", TextClean.Lines(x.Desc, 400)).Num("qty", x.Qty).Bool("fits", x.Fits);
                 string icon = icons == null ? null : IconStore.Key(CoopView.ItemIcon, x.ItemId);
                 if (icon != null && icons.Has(icon)) j.Str("icon", IconStore.Url(icon));
                 j.EndObj();

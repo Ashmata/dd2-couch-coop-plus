@@ -1,14 +1,12 @@
 # Journey adapter: forks, encounters, the Inn, run start, and the region map (game side)
 
-> Since 1.0.4 the experiment components (`*Probe.cs`, their hotkeys and `CombatFeed.cs`) are gone from the mod. Their calls went straight to the `Game…Api` classes; what had to keep running (guards, travel events, coach hold, start-up check in the log) is in `src/Plugin/Adapter/GameHooks.cs`. Where this page names a probe, read the API class.
+Code: `src/Plugin/Adapter/Journey/` (`GameJourneyApi.cs` events, hold, startup check and helpers, split by area into the partial files `GameJourneyApi.Read.cs` (gate, detail, timing, kept widgets), `GameJourneyApi.Fork.cs` (fork, node choice), `GameJourneyApi.Inn.cs` (Inn, region) and `GameJourneyApi.Screens.cs` (embark, confession, dialogs, retreat); `GameMapApi.cs` map and coach position, `JourneySnapshot.cs` plain models). All game types for this slice stay in those `Game*Api*.cs` files. Picture lookups for `ui/<id>` are in `GameMapApi.FindUiSprite`, plugged into the icon harvester.
 
-Code: `src/Plugin/Adapter/Journey/` (`GameJourneyApi.cs` events, hold, startup check and helpers, split by area into the partial files `GameJourneyApi.Read.cs` (gate, detail, timing, kept widgets), `GameJourneyApi.Fork.cs` (fork, node choice), `GameJourneyApi.Inn.cs` (Inn, region) and `GameJourneyApi.Screens.cs` (embark, confession, dialogs, retreat); `GameMapApi.cs` map and coach position, `JourneySnapshot.cs` plain models, `JourneyProbe.cs`, `JourneyInput.cs`). All game types for this slice stay in those `Game*Api*.cs` files. Picture lookups for `ui/<id>` are in `GameMapApi.FindUiSprite`, plugged into the icon harvester.
-
-**State on 2026-12-06:** written and compiled against the real game files (build 24911282), 0 errors. Names and parameter types of every directly called member are confirmed by the compiler; private members are reached by reflection and checked by name at startup. **Nothing here has run in the game yet.** `docs/experiments/s16-journey.md` is the play session that settles it. Members were chosen from signatures and from which game methods reference which (call-site scan); no game code was read or copied, and the MIT reference project was not opened.
+Written against the real game files (build 24911282). Names and parameter types of every directly called member are confirmed by the compiler; private members are reached by reflection and checked by name at startup. Members were chosen from signatures and from which game methods reference which (call-site scan); no game code was read or copied, and the MIT reference project was not opened.
 
 ## How to call it
 
-Unity main thread only. Nothing throws. `GameJourneyApi` and `GameMapApi` are `internal static`. `JourneyProbe` (a component on the plugin's host object) must exist: its `Update` keeps the event listeners subscribed and runs the hold timer.
+Unity main thread only. Nothing throws. `GameJourneyApi` and `GameMapApi` are `internal static`. `GameHooks` (`src/Plugin/Adapter/GameHooks.cs`, a component on the plugin's host object) must exist: its `Update` keeps the event listeners subscribed and runs the hold timer.
 
 ```csharp
 bool GameJourneyApi.TryReadJourney(out JourneySnapshot snap, out string error);   // about once a second
@@ -44,7 +42,7 @@ Place comes from `GameModeMgr.CurrentMode` (COMBAT, INN, DRIVING, EMBARK, HERO_S
 
 ## Moment by moment
 
-For each: where the options come from, the native handler chain a host click goes through (for the guard builder), and the call that replays it.
+For each: where the options come from, the native handler chain a host click goes through (for the input guard), and the call that replays it.
 
 ### Fork in the road
 
@@ -60,15 +58,15 @@ Native click chain:
 
 Replay: `TryChooseFork(optionId)` releases the hold, then calls `OnClick()` on that sign and confirms the game raised the selection event.
 
-What happens natively if nobody chooses (from names and call sites only, **needs an in-game answer**): entering the fork, the game calls `AVehicleControl.EnterIntersectionSlowdown()` and registers its own "may drive" test; the coach slows rather than stops, the sign nearest the coach's heading is highlighted as the assumed choice, and whichever branch the coach is steered onto is taken. No sign of a timer or a random auto-pick.
+What happens natively if nobody chooses (from names and call sites only): entering the fork, the game calls `AVehicleControl.EnterIntersectionSlowdown()` and registers its own "may drive" test; the coach slows rather than stops, the sign nearest the coach's heading is highlighted as the assumed choice, and whichever branch the coach is steered onto is taken. No sign of a timer or a random auto-pick.
 
 ### Holding the coach
 
-`SetHold(HoldKind.Fork, true, reason)` registers one delegate with `MapMgrBhv.GetVehicleControl().RegisterCanDriveDelegate(...)`, the hook the game's own loot window, character sheet, name editing and encounters use to stop driving. The delegate answers "no" until `Time.unscaledTime` passes a deadline 2.5 s ahead; each `SetHold(true)` pushes the deadline. If nobody refreshes, the answer returns to "yes" by itself, even if the plugin's components are gone, and `TickHold` (run by the probe every frame) takes the delegate off the coach. `SetHold(false)` releases at once. `TryChooseFork` releases before it clicks.
+`SetHold(HoldKind.Fork, true, reason)` registers one delegate with `MapMgrBhv.GetVehicleControl().RegisterCanDriveDelegate(...)`, the hook the game's own loot window, character sheet, name editing and encounters use to stop driving. The delegate answers "no" until `Time.unscaledTime` passes a deadline 2.5 s ahead; each `SetHold(true)` pushes the deadline. If nobody refreshes, the answer returns to "yes" by itself, even if the plugin's components are gone, and `TickHold` (run by `GameHooks` every frame) takes the delegate off the coach. `SetHold(false)` releases at once. `TryChooseFork` releases before it clicks.
 
-Known from call sites: that delegate is asked by `StageCoachVehicleControlBhv.IsPlayerInputEnabled`. So it blocks the **player's driving input**; whether a coach already rolling then stops, coasts, or keeps going (the "always move forward" setting) is the first thing the test must show.
+Known from call sites: that delegate is asked by `StageCoachVehicleControlBhv.IsPlayerInputEnabled`. So it blocks the **player's driving input**; whether a coach already rolling then stops, coasts, or keeps going (the "always move forward" setting) cannot be told from the call sites alone.
 
-Second lever, off by default: `GameJourneyApi.HoldSpeedCap = true` also calls `RegisterSpeedAdjustment(requester, 1000, 0)` (top speed zero) while held. It does not expire by itself (it is removed on release or when the hold runs out, both of which need the plugin alive), so it is only switched on by the probe's hold test, second half, to compare.
+Second lever, off by default: `GameJourneyApi.HoldSpeedCap = true` also calls `RegisterSpeedAdjustment(requester, 1000, 0)` (top speed zero) while held. It does not expire by itself (it is removed on release or when the hold runs out, both of which need the plugin alive), so nothing in the mod switches it on.
 
 Nothing else is held: Inn, encounter and dialog screens wait on their own until a handler is called.
 
@@ -146,15 +144,15 @@ Native click chain: `BattleInfoUiBhv.OnRetreatDown` / `OnRetreatUp` (mouse), `Ha
 
 Intercept point: `BattleInfoUiBhv.ButtonFuncAttemptRetreat`. Replay: `TryRetreat()` (only in the battle's select state and when the retreat button is on screen; the game decides the rest).
 
-## For the input guard builder
+## For the input guard
 
 - Intercept the **bold** handlers above (they are where held clicks, plain clicks and gamepad input all end up).
 - This adapter calls those same handlers to carry out a settled choice. While it does, **`GameJourneyApi.IsReplaying` is true**: let the call through.
-- At a fork also block or ignore steering while a vote is open; the adapter's hold is meant to do that, but whether it is enough is test item 1.
+- At a fork also block or ignore steering while a vote is open; the adapter's hold is meant to do that, see the first assumption below.
 
 ## Events
 
-`GameJourneyApi.TrySubscribe` (retried by the probe until the game's event bus exists) listens to: `EventIntersectionStateChanged`, `EventIntersectionCalculatedChoices`, `EventRoadIntersectionOptionSelected`, `EventNodePathTaken`, `EventStoryTriggered`, `EventStoryStateChanged`, `EventSelectStoryChoice`, `EventStoryEngageStateChanged`, `EventInnStateChanged`, `EventNextBiomeSelected`, `EventNextBiomeEmbarked`, `EventReachedNode`, `EventLeftNode`, `EventSelectBoss`, `EventMapStateChanged`, `EventTriggerScout`. Each adds one to `ChangeTick`, sets `LastEventName`, and logs `[Dd2CouchCoopPlus][journey] event <Name> <detail> (tick N)`. Set `GameJourneyApi.LogEvents = false` to silence the log lines. Handlers never throw into the game.
+`GameJourneyApi.TrySubscribe` (retried by `GameHooks` until the game's event bus exists) listens to: `EventIntersectionStateChanged`, `EventIntersectionCalculatedChoices`, `EventRoadIntersectionOptionSelected`, `EventNodePathTaken`, `EventStoryTriggered`, `EventStoryStateChanged`, `EventSelectStoryChoice`, `EventStoryEngageStateChanged`, `EventInnStateChanged`, `EventNextBiomeSelected`, `EventNextBiomeEmbarked`, `EventReachedNode`, `EventLeftNode`, `EventSelectBoss`, `EventMapStateChanged`, `EventTriggerScout`. Each adds one to `ChangeTick`, sets `LastEventName`, and logs `[Dd2CouchCoopPlus][journey] event <Name> <detail> (tick N)`. Set `GameJourneyApi.LogEvents = false` to silence the log lines. Handlers never throw into the game.
 
 Not every change raises an event (a dialog opening, the region screen opening, the Confession screen). Read once a second as well.
 
@@ -165,7 +163,7 @@ Not every change raises an event (a dialog opening, the region screen opening, t
 | `MapSnapshot` field | Game member |
 |---|---|
 | `RegionTypeId`, `RegionName` | static `MapMgrBhv.LoadedBiome` (name is the id in title case; the game's localised region name was not found as one call) |
-| `RegionNumber`, `RegionTotal` | derived: `BiomeManager.BiomeCount` of `GetRunNumberOfTypicalBiomes() + BiomeOptionalCount`. **A guess**; the raw counters (`BiomeIndex`, `BiomeCount`, `BiomeOptionalCount`, `BiomeTypicalTotal`) are in the snapshot and the F3 log to correct it. |
+| `RegionNumber`, `RegionTotal` | derived: `BiomeManager.BiomeCount` of `GetRunNumberOfTypicalBiomes() + BiomeOptionalCount`. **A guess**; the raw counters (`BiomeIndex`, `BiomeCount`, `BiomeOptionalCount`, `BiomeTypicalTotal`) are in the snapshot to correct it. |
 | `Rows[].Nodes[]`: `Id` | `b<region>r<row>n<index in row>` |
 | node `X`, `Y` | `MinimapIcon.GetPosition()`: the minimap's own layout units |
 | node `Revealed`, `TypeId`, `Name`, `Icon` | `MinimapIcon.IsRevealed()`; only then `GetNodeType()` and the road-sign name; otherwise `unknown`, empty, null |
@@ -233,10 +231,12 @@ All are looked up once, cached, null-checked, and listed by the startup line `ho
 - Lair prompt: confirm and decline labels are fixed words ("Continue", "Leave"); the dialog's own text is in `Lines`.
 - Map: the game's "leagues to the Inn" text; localised region name; lane or steer offset.
 
-## Assumptions only a game run can confirm, riskiest first
+## Assumptions, riskiest first
 
-1. **The hold stops the coach.** The "may drive" delegate gates player input; a rolling coach may coast or keep moving. The probe compares it with the speed cap. If neither holds it, the fork vote needs another mechanism.
-2. **The delegate's meaning is "true = may drive".** If inverted, Shift+F3 does nothing and the coach is blocked forever only in the sense of 2.5 s; the log shows it at once.
+This list was written before the adapter first ran in the game. It is kept because these are the first things to look at when a game update changes how something behaves.
+
+1. **The hold stops the coach.** The "may drive" delegate gates player input; a rolling coach may coast or keep moving. If it does not hold, the speed cap (`HoldSpeedCap`) is the second lever.
+2. **The delegate's meaning is "true = may drive".** If inverted, the hold does nothing, and the coach is never blocked for longer than 2.5 s.
 3. **What the game does at a fork with no click** (slows and follows steering, as the names suggest).
 4. **Calling `RoadIndicatorUIBhv.OnClick()` directly** is accepted without the hold ring having filled, and the coach then drives itself down that road.
 5. **Calling `StoryChoiceButtonBhv.OnChoiceSelected()`** is accepted for every story type (the handler special-cases hero stories).
@@ -257,5 +257,5 @@ The first in-game run measured 23 to 31 ms per journey read, four times a second
 - **Full (detail):** runs when the gate changes, after any adapter action (`Invalidate`), after a failed read, every 0.5 s while a decision screen may be up and every 2 s otherwise. Widgets are kept while alive.
 - **Fork signs** are searched for again until two searches in a row find the same signs (at least two), because a sign missed here would be missing from the vote.
 
-F3 prints the rolling cost. A read over 8 ms logs a `SLOW READ` warning naming the slow part. These costs are not yet measured in the game.
+A read over 8 ms logs a `SLOW READ` warning naming the slow part.
 Encounter preview icons are put into words by `PreviewText`; unknown ids are only tidied up, and `RawId` is kept.

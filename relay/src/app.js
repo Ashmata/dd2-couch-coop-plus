@@ -1,4 +1,4 @@
-// The installable app (Ashmata, 2026-12-10: "installable web app now, app stores later"). Plain words: relay/README.md,
+// The installable app (since 2026-12-10). Plain words: relay/README.md,
 // "Installable app". Everything here is the same for every mod version: the start screen, the app's name card
 // (manifest), its icons, a small service worker and the page it shows when the phone is offline.
 // The controller page itself is never kept by the service worker: the relay hands out the page of the host's mod

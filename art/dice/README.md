@@ -9,7 +9,7 @@ dice are drawn"). This folder makes its only art: the twenty numbered faces.
 |---|---|
 | `d20_layout.py` | Which number is on which face and which way each numeral points: opposite faces add up to 21, 20 is surrounded by 2, 8 and 14. Plain Python; run it to check the layout and print the table that `script/dice.js` (`D20_FACES`) and `DiceTrack.cs` (`FaceCorners`) carry. |
 | `bake_dice.py` | Blender script: builds the die (aged bone, rounded and chipped edges, ink in the edges, each numeral cut and inked into its face; 6 and 9 underlined), photographs every face straight on, and packs the sheets. |
-| `preview/faces.png` | The sheet on the page's dark panel colour, to look at. |
+| `preview/faces.png` | Written by `bake_dice.py`: the sheet on the page's dark panel colour, to look at. Not kept in the public repository. |
 | `out/` | Raw renders (not in Git). |
 
 ## Making the sheets

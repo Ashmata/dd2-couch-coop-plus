@@ -152,8 +152,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         /// <summary>The players can say they are ready: four heroes are placed, or the Altar is open.</summary>
         private bool Asking { get { return Full || _screen == "altar" && _altar != null && !_altar.Leaving; } }
 
-        /// <summary>The host and every connected guest the host does not play for.</summary>
-        private bool Counts(int seat) { return _session.SeatExists(seat) && (_session.StateOf(seat) == SeatState.Connected && (seat == Session.HostSeat || !_session.IsTakenOver(seat))); }
+        /// <summary>Everyone at the table, away or not, except a guest the host plays for: the same rule as a vote (2026-12-23).</summary>
+        private bool Counts(int seat) { return _session.SeatExists(seat) && (seat == Session.HostSeat || !_session.IsTakenOver(seat)); }
 
         private List<int> NotReady()
         {
@@ -176,7 +176,41 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             _session.AddNotice("The party changed: press Ready again");
         }
 
-        /// <summary>Only a press can set out, never someone's phone dropping off.</summary>
+        private readonly List<int> _heldBy = new List<int>(); // who was waited for at the last look (GoIfLetGo)
+
+        /// <summary>The host let go of the last one missing (Play for Them, Remove): the others are ready, so it goes on, as a vote settles then.</summary>
+        private void GoIfLetGo()
+        {
+            _ready.RemoveWhere(seat => !_session.SeatExists(seat)); // the next player to get that seat starts clean
+            bool letGo = _heldBy.Exists(i => !_session.SeatExists(i) || _session.IsTakenOver(i));
+            _heldBy.Clear();
+            if (letGo && _screen == "heroSelect") { Own(); CheckParty(); } // their places went to someone else: another party, so everyone is asked again
+            if (_goBy != 0 || !Asking || _ready.Count == 0) return;
+            _heldBy.AddRange(NotReady());
+            if (!letGo || _heldBy.Count > 0) return;
+            string problem = Ready(Session.HostSeat, true); // nobody is missing, so the host is ready already
+            if (problem != null) _session.AddNotice(problem);
+            _next = 0;
+        }
+
+        /// <summary>Guests who are away and hold up the others now. Empty while nobody is ready.</summary>
+        private List<int> Away() { return !Asking || _ready.Count == 0 ? new List<int>() : NotReady().FindAll(i => i != Session.HostSeat && _session.StateOf(i) != SeatState.Connected); }
+
+        /// <summary>"The party waits for Quinn, who is away. ..." for F8 and the Shared Screen, or null.</summary>
+        public string AwayLine(bool corner)
+        {
+            List<int> away = Away();
+            // Their empty places hold up the others too: only they or the host can fill those.
+            if (_screen == "heroSelect" && _pick != null && !_pick.Confirmed)
+                for (int i = 0; i < _pick.Slots.Count && i < 4; i++)
+                {
+                    int seat = SeatOf(i);
+                    if (_pick.Slots[i] == 0u && seat != Session.HostSeat && !away.Contains(seat) && !_session.IsTakenOver(seat) && _session.StateOf(seat) != SeatState.Connected) away.Add(seat);
+                }
+            return Decisions.DecisionDirector.HeldLine("The party waits for ", away.ConvertAll(i => _session.NameOf(i)), corner);
+        }
+
+        /// <summary>Only a press can set out (or the host letting go of the last one missing), never someone's phone dropping off.</summary>
         private string Ready(int seat, bool on, bool onPc = false)
         {
             if (_screen == "heroSelect") { PickSnapshot p; if (_game.TryReadHeroes(out p)) { _pick = p; Own(); } }
@@ -231,7 +265,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             _ready.Add(seat);
             bool alone = NotReady().Count == 0;
             _ready.Remove(seat);
-            if (!_session.AnyGuestPresent || _screen != "heroSelect" && !Asking) return true;
+            if (!_session.AnyGuestCounted || _screen != "heroSelect" && !Asking) return true;
             string problem = Ready(seat, true, true);
             _next = 0;
             return alone && problem != null; // on any doubt the host gets on with it
@@ -242,10 +276,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         {
             get
             {
-                if (!Asking || !_session.AnyGuestPresent) return null;
+                if (!Asking || !_session.AnyGuestCounted) return null;
                 int ready = ReadyCount;
                 var names = new List<string>();
-                foreach (int i in NotReady()) names.Add(_session.NameOf(i));
+                foreach (int i in NotReady()) names.Add(_session.NameOf(i) + (i != Session.HostSeat && _session.StateOf(i) != SeatState.Connected ? " (away)" : ""));
                 return ready + " of " + (ready + names.Count) + " Ready to Embark" + (ready == 0 || names.Count == 0 ? "" : ". Waiting for " + string.Join(", ", names.ToArray()));
             }
         }
@@ -306,6 +340,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 _readyFor = null;
                 if (screen == "heroSelect") Spread();
             }
+            GoIfLetGo();
             GoAfterReward();
             BuyLater();
             if (now < _next) return;
@@ -318,11 +353,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             Rev++;
         }
 
-        /// <summary>A new selection starts with the places shared out evenly: 2 players get 2 each, 3 get 2, 1 and 1.</summary>
+        /// <summary>A new selection starts with the places shared out evenly: 2 players get 2 each, 3 get 2, 1 and 1. A player who is away gets theirs too.</summary>
         private void Spread()
         {
             var seats = new List<int>();
-            for (int s = 1; s <= Session.MaxSeats; s++) if (_session.SeatExists(s) && _session.StateOf(s) == SeatState.Connected) seats.Add(s);
+            for (int s = 1; s <= Session.MaxSeats; s++) if (_session.SeatExists(s)) seats.Add(s);
             _placed = seats.Count > 1;
             if (seats.Count == 0) seats.Add(Session.HostSeat);
             for (int i = 0; i < 4; i++) _seats[i] = seats[i * seats.Count / 4 < seats.Count ? (seats.Count >= 4 ? i : i * seats.Count / 4) : 0];
@@ -559,7 +594,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             j.Obj().Str("type", "heroinfo").Num("id", hero).Num("hpMax", h.HpMax).Num("slots", h.SkillSlots).Str("quote", TextClean.Capped(h.Quote, 200));
             CoopView.HeroFacts(j, h);
             j.Key("quirks").Arr();
-            foreach (QuirkLine q in h.Quirks) j.Obj().Str("name", TextClean.Plain(q.Name, q.Id)).Bool("good", q.Good).Str("desc", TextClean.Capped(q.Description, 200)).EndObj();
+            foreach (QuirkLine q in h.Quirks) j.Obj().Str("name", TextClean.Plain(q.Name, q.Id)).Bool("good", q.Good).Str("desc", TextClean.Lines(q.Description, 200)).EndObj();
             j.EndArr().Key("skills").Arr();
             foreach (SheetSkill k in h.Skills)
             {

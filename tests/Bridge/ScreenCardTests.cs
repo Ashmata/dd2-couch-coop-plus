@@ -104,7 +104,27 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
-        public void A_phone_that_leaves_does_not_hold_up_the_run_end()
+        public void The_run_end_waits_for_a_dropped_player_until_the_host_plays_for_them_or_removes_them()
+        {
+            foreach (bool remove in new[] { true, false })
+            {
+                var (r, g) = Make();
+                g.Up = FakeScreens.RunEnd();
+                Tick(r);
+                r.Hub.NetClosed(Rig.GuestConn);
+                r.Say(Rig.HostConn, new { type = "screen", key = "runEnd:1", verb = "ready" });
+                for (int i = 0; i < 30; i++) { r.Say(Rig.HostConn, new { type = "ping", n = 1 }); r.Step(1000); }
+                Assert.Empty(g.Calls);
+                Assert.Equal(new[] { 2 }, Cards(r, Rig.HostConn).Single().GetProperty("waiting").EnumerateArray().Select(x => x.GetInt32()));
+                Assert.Contains("The end of the expedition waits for Quinn, who is away.", r.Hub.Panel.Status);
+                if (remove) r.Hub.KickSeat(2, forget: true); else r.Hub.SetTakeover(2, true);
+                Tick(r);
+                Assert.Equal(new[] { "continue runEnd:1" }, g.Calls);
+            }
+        }
+
+        [Fact]
+        public void The_run_end_waits_for_the_host_too()
         {
             var (r, g) = Make();
             g.Up = FakeScreens.RunEnd();
@@ -112,6 +132,10 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             r.Hub.NetClosed(Rig.HostConn);
             Tick(r);
             r.Say(Rig.GuestConn, new { type = "screen", key = "runEnd:1", verb = "ready" });
+            r.Hub.Pump();
+            Assert.Empty(g.Calls);                                 // back on their phone, or a click on the PC
+            r.Connect(8, r.HostToken, "Ash");
+            r.Say(8, new { type = "screen", key = "runEnd:1", verb = "ready" });
             r.Hub.Pump();
             Assert.Equal(new[] { "continue runEnd:1" }, g.Calls);
         }
@@ -141,16 +165,31 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal(new[] { "choose memory:" + Fight.Vann + " m2" }, g.Calls);
         }
 
-        [Fact]
-        public void Without_the_owners_phone_anyone_may_choose_the_memory()
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void An_away_owners_memory_waits_until_the_host_plays_for_them_or_removes_them(bool remove)
         {
             var (r, g) = Make();
-            g.Up = FakeScreens.Memory(Fight.Vann);
             r.Hub.NetClosed(Rig.GuestConn);
             Tick(r);
+            Assert.DoesNotContain("memory", r.Hub.Panel.Status ?? "");
+            g.Up = FakeScreens.Memory(Fight.Vann);
+            Tick(r);
+            Assert.Contains("The memory waits for Quinn", r.Hub.Panel.Status);     // F8 says so as soon as the memory is up
             var host = Cards(r, Rig.HostConn).Single();
+            Assert.False(host.GetProperty("may").GetBoolean());
+            Assert.Contains("The memory waits for Quinn, who is away. Play for Them or Remove", host.GetProperty("text").GetString());
+            r.Say(Rig.HostConn, new { type = "screen", key = "memory:" + Fight.Vann, verb = "choose", option = "m1" });
+            r.Hub.Pump();
+            Assert.Empty(g.Calls);
+
+            if (remove) r.S.FreeSeat(1, 2); else r.S.SetTakeover(1, 2, true);
+            Tick(r);
+            host = Cards(r, Rig.HostConn).Single();
             Assert.True(host.GetProperty("may").GetBoolean());
-            Assert.Equal(0, host.GetProperty("chooser").GetInt32());
+            Assert.DoesNotContain("away", host.GetProperty("text").GetString());
+            Assert.DoesNotContain("memory", r.Hub.Panel.Status ?? "");
             r.Say(Rig.HostConn, new { type = "screen", key = "memory:" + Fight.Vann, verb = "choose", option = "m1" });
             r.Hub.Pump();
             Assert.Single(g.Calls);

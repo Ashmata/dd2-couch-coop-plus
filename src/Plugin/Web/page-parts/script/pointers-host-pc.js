@@ -108,6 +108,7 @@
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(n => pad.addEventListener(n, up));   // a lost finger must not hold every button
     return [h('div', { class: 'pcdeck' + (road ? ' road' : '') },
       h('div', { class: 'pchead' }, pcArt(road ? 'wheel' : 'lmb'), h('div', null, h('h1', null, road ? 'Take the reins' : 'PC controls'), h('p', { class: 'dim' }, road ? (map.d && [map.d.region, map.d.distance].filter(Boolean).join(' · ')) || 'On the road' : 'Mouse and keys for the Shared Screen'))),
+      tooFull(),
       pc.front ? null : h('p', { class: 'why', id: 'pcfront' }, 'The game is not in front on the PC. Click its window there once.'), pc.panel ? h('p', { class: 'why', id: 'pcpanel' }, 'The F8 panel is open on the Shared Screen. You can drive, but clicks wait until it is closed.') : null,
       pad,
       h('div', { class: 'pcmouse' }, pcKey('lmb', [pcArt('lmb'), 'Click'])),

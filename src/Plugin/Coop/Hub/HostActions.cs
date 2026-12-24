@@ -160,6 +160,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 Send(c, new JsonOut().Obj().Str("type", "bye").Str("message", "The host made a new link. Ask the host for it.").EndObj().ToString());
                 CloseConn(c, 1000, "new link");
             }
+            EndKeptWatches(w => true);                           // whoever dropped off a moment ago has no part in the new link
             _key = new KeyBox(SealedChannel.NewKey());
             _log("new link key " + _key.Id + "; earlier links no longer work");
         }
@@ -183,6 +184,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 CloseConn(c, 1000, "removed by the host");
                 closed++;
             }
+            EndKeptWatches(w => w.Seat == seat);
             _session.MarkAway(seat);
             string token;
             if (forget && _seatTokens.TryGetValue(seat, out token)) Remember(_forgotten, _forgottenOrder, token);

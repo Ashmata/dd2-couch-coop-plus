@@ -1,15 +1,13 @@
 # The F8 panel: two tabs and a step-by-step guide
 
-Ashmata (host, 2026-12-10): "what is the watch QR, the play QR, connect, PIN, copy. The whole menu is not intuitive at all."
+From hosting a session (2026-12-10): "what is the watch QR, the play QR, connect, PIN, copy. The whole menu is not intuitive at all."
 The problem was missing order and guidance, not the technical names. The panel now asks one question, then walks the
 host through that way in numbered steps. Nothing about networking, security, Accept, or the phone page
 changes: the same actions are reached in a clear order.
 
-PIN removed 2026-12-15 (Ashmata): joining is the link or QR code, then the host's Let Them In. The invite sent the
-link and the PIN together, so the PIN protected nothing that Accept does not already protect. The steps below are the
-panel without it.
+Joining is the link or QR code, then the host's Let Them In. There is no PIN (why: `docs/protocol.md`, "Version 3").
 
-## Rules for the words (Ashmata, 2026-12-23)
+## Rules for the words (2026-12-23)
 
 "The logon panel on the side always felt super busy and more words than anyone is actually going to read."
 
@@ -40,7 +38,7 @@ panel without it.
 seat or a watcher was let in. The host's own click wins until the panel closes; each F8 opening picks again.
 
 **Requests:** every phone or watcher that waits has a lit box of its own (`PanelBrush.Card`), the host's phone first
-(Ashmata, 2026-12-23: "so it stands out that action needs to be taken").
+(2026-12-23: "so it stands out that action needs to be taken").
 For 0.6 s after the boxes move, no press counts (`PanelDrawer.Settled`), so a click on its way to one person never lands on
 another. At most three boxes, two while the host's own code is up, then "and 1 more".
 
@@ -83,7 +81,7 @@ All done: "All set. The same link works for anyone else." Step 3 (the invite) st
 code) · New Link (use it if the link got out: old links and QR codes stop working at once; players already in keep
 their seats and get back in with the new link without a new Let Them In) · Stop Remote Play · which way the link uses.
 
-## Your phone as the host controller (Ashmata, 2026-12-10)
+## Your phone as the host controller (2026-12-10)
 
 "There is no clean way for the host to scan a QR code to connect their mobile as controller." Before, the host had to
 scan a player code and spot "This is my own phone" on their own request.
@@ -92,7 +90,7 @@ scan a player code and spot "This is my own phone" on their own request.
 **Later**, or the friends' way was chosen. After that: the gold **Connect Your Phone** line under the tabs until a phone
 is connected, **Use My Phone** / **Replace Phone** beside the host's seat, and **Replace** in the guides.
 
-**It comes up by itself** (Ashmata, 2026-12-23: "when the game launches automatically have the host's QR code with bold
+**It comes up by itself** (2026-12-23: "when the game launches automatically have the host's QR code with bold
 title HOST ONLY"). Earlier that day it needed a press, because the panel opens on the main menu and a friend watching over
 Discord could scan the code first. That is still possible: what protects the host seat is the single use and **Yes, That's
 Me**, which names the device. Our own screen share covers the code. No new code is made behind What's New or while a phone

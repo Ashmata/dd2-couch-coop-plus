@@ -1,14 +1,12 @@
 # Party adapter: character sheets and the shared bag (game side)
 
-> Since 1.0.4 the experiment components (`*Probe.cs`, their hotkeys and `CombatFeed.cs`) are gone from the mod. Their calls went straight to the `Game…Api` classes; what had to keep running (guards, travel events, coach hold, start-up check in the log) is in `src/Plugin/Adapter/GameHooks.cs`. Where this page names a probe, read the API class.
+Code: `src/Plugin/Adapter/Party/` (`GamePartyApi.cs`, `PartySnapshot.cs`). All game types for this slice stay in `GamePartyApi.cs`; item pictures are in `src/Plugin/Icons/`.
 
-Code: `src/Plugin/Adapter/Party/` (`GamePartyApi.cs`, `PartySnapshot.cs`, `PartyProbe.cs`, `PartyInput.cs`). All game types for this slice stay in `GamePartyApi.cs`; item pictures are in `src/Plugin/Icons/`.
-
-**State on 2026-12-06:** written and compiled against the real game files (build 24911282), 0 errors. Every game call is a direct, compile-checked call, so names and parameter types are confirmed; **behaviour has not run inside the game yet.** `docs/experiments/s15-party-and-bag.md` is the one play session that settles it.
+Written against the real game files (build 24911282). Every game call is a direct, compile-checked call, so names and parameter types are confirmed by the compiler.
 
 ## How to call it
 
-Unity main thread only. Nothing throws. `GamePartyApi` is `internal static`; `PartyProbe` (a component on the plugin's host object) exposes the same four calls as public instance methods.
+Unity main thread only. Nothing throws. `GamePartyApi` is `internal static`.
 
 ```csharp
 bool GamePartyApi.TryReadParty(out PartySnapshot snap, out string error);
@@ -55,7 +53,7 @@ All text is plain: picture tags become `[name]`, other markup is removed, whites
 
 ### Protocol version 2 fields this cannot fill yet
 
-- **Mastery points and candles** as currencies: only currencies that are items in the bag are listed (relics, baubles and whatever else the run holds as an item). Mastery points and candles are not bag items in the signatures read; where they live was not looked up. F4 in the game shows exactly what does come through.
+- **Mastery points and candles** as currencies: only currencies that are items in the bag are listed (relics, baubles and whatever else the run holds as an item). Mastery points and candles are not bag items in the signatures read; where they live was not looked up.
 - **`stats`** has speed and resistances only. Health and stress are top-level hero fields. Damage and crit belong to skills, not the hero.
 - **Whether currencies use bag slots** is unknown, so `Used`/`Capacity` are reported exactly as the game counts them and currencies are simply left out of `Items`.
 - **Icons** are not part of the snapshot. The view builder adds `icon` when `IconStore.Has("item/<safe id>")`, the same way as for skills (`IconStore.Key("item", id)`; kind constant `IconHarvester.Item`).
@@ -116,15 +114,17 @@ No item effect is applied by this code. Stat changes come from the game's own in
 1. `ui:item-slot`: an item slot on screen showing that item, then the game's own `InventoryItemBhv.ItemImage`.
 2. `data:loaded-prefab`: `InventoryUiUtils.IsItemIconLoaded(def)` then `GetItemIconPrefab(def)`, then the largest picture inside. If the game has not loaded the picture, the mod asks the game's own loader for it (`GameIconSources.LoadIcon`, one load per item) and answers "its icon prefab is being loaded".
 
-**While a load we started is running, the harvester looks again every 0.15 s** (`LoadRetrySeconds`, for at most 8 s, `LoadWaitSeconds`; after that the usual 5 s and 30 s pace). Fixed 2026-12-21, version 1.0.3. Ashmata's report: "at the victory screen icons still load slowly and are left with just a letter". Cause, read from the game's log of that session: every new item's first look answered "its icon prefab is being loaded", which the harvester counted as a failure and waited the full 5 s (`RetrySeconds`) before looking again, although the load takes a few frames. So the spoils after every fight, and a shop's whole shelf, showed letters for five seconds or more. The log line `FAILED item/…` is no longer written for this case. Not yet measured in the game: how long a picture now takes to reach a phone.
+**While a load we started is running, the harvester looks again every 0.15 s** (`LoadRetrySeconds`, for at most 8 s, `LoadWaitSeconds`; after that the usual 5 s and 30 s pace). Fixed 2026-12-21, version 1.0.3. Reported: "at the victory screen icons still load slowly and are left with just a letter". Cause, read from the game's log of that session: every new item's first look answered "its icon prefab is being loaded", which the harvester counted as a failure and waited the full 5 s (`RetrySeconds`) before looking again, although the load takes a few frames. So the spoils after every fight, and a shop's whole shelf, showed letters for five seconds or more. The log line `FAILED item/…` is no longer written for this case. Not yet measured in the game: how long a picture now takes to reach a phone.
 
-Item art is a prefab, not a single sprite, so a picture is there at once only for items the game has already shown; others arrive a moment later. Existing skill and portrait behaviour is unchanged. `IconHarvester.ReportItemsNow` (used by F4) logs every route for every item.
+Item art is a prefab, not a single sprite, so a picture is there at once only for items the game has already shown; others arrive a moment later. Existing skill and portrait behaviour is unchanged. `IconHarvester.ReportItemsNow` logs every route for every item.
 
 ## Reflection
 
 None for data or actions. `RunHookCheck` looks up member names once at startup and logs `hook check OK (N items)` or the missing names.
 
-## Assumptions only a game run can confirm
+## Assumptions
+
+This list was written before the adapter first ran in the game. It is kept because these are the first things to look at when a game update changes how something behaves.
 
 1. Game mode is `DRIVING` on the road outside a fight, and something else on loot and result screens.
 2. `SetCombatSkillEquipped(..., refreshStats: true)` behaves like the native click (the native call's third argument is a constant not visible in signatures).

@@ -289,6 +289,9 @@ func (s *server) icon(w http.ResponseWriter, r *http.Request, room, path string)
 	setSafe(w)
 	w.Header().Set("Content-Type", typ)
 	w.Header().Set("Cache-Control", "private, max-age=3600")
+	// These pictures come from whoever hosts the room. Only the room's own page may show them, so nobody can use
+	// this address to put a picture of theirs on another website.
+	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 	_, _ = w.Write(body)
 }
 

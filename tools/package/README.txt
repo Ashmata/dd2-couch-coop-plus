@@ -24,7 +24,7 @@ WHAT YOU NEED
   - A Windows PC with Darkest Dungeon II
     (made and tested on the Steam version; Epic is untested)
   - A phone, tablet or computer with a browser for each guest
-  - An internet connection
+  - An internet connection, if you play Online
 
 
 INSTALL (host only, about 1 minute)
@@ -54,11 +54,12 @@ INSTALL (host only, about 1 minute)
 4. Start the game. A panel opens on the left of the main menu.
    (F8 opens and closes it.)
 
-By hand instead (Steam Deck, Linux, or if you prefer): use the zip.
+By hand instead: use the zip.
    Copy everything INSIDE "COPY CONTENTS INTO GAME FOLDER" into the game's
    folder, so that "winhttp.dll" sits right beside "Darkest Dungeon II.exe".
    Already have BepInEx 5? Copy only BepInEx\plugins\Dd2CouchCoopPlus.
-   Steam Deck / Linux: also set the game's launch options in Steam to
+   Steam Deck / Linux (hosting there is not supported yet; if you try
+   anyway): also set the game's launch options in Steam to
      WINEDLLOVERRIDES="winhttp=n,b" %command%
    Back up your saves first. Press Windows+R, paste this, press Enter, and
    copy the SaveFiles folder somewhere safe:
@@ -128,6 +129,8 @@ shared: press Share My Screen again, or use Discord or a call for now.
 There is no way to pick a window by hand.
 The video goes straight from your PC to each watcher (peer to peer). The
 relay only passes the encrypted set-up messages; it never sees the picture.
+As in any direct video call, each side learns the other's public internet
+address.
 Tips: play in borderless or windowed mode (exclusive full screen can share
 a black picture). Quality is Auto by default: it climbs up to 4K while your
 upload and PC keep up. Each watcher uses part of your upload. F8 shows what
@@ -158,7 +161,8 @@ HOW TO PLAY ON THE PHONE
               are done, hold "Set out". When everyone has, the party
               leaves for the place most of you want. Dice settle a tie.
   Ready       Wherever the whole party has to agree, hold the circle.
-              A dropped connection is waited for 10 seconds.
+              The party waits for everyone, also for someone who is
+              away, until the host presses Play for Them or Remove.
   Quit, menu  Pause, options and quitting are the host's alone, never a
               vote. Abandoning the run is still a vote.
   After a fight
@@ -174,6 +178,9 @@ HOW TO PLAY ON THE PHONE
               for guests under Settings on the panel.
   Colours     Each player has a colour. A ring shows what they point at.
   Heroes/Bag  Change your own heroes' skills, trinkets and items.
+              To drop items: tap one in the Bag and add it to "Drop from
+              bag". It goes once more than half of the players agree.
+              Heroes also shows their relationships, like the game's R page.
 
 The phone switches screens by itself to follow the game.
 On a keyboard: first press looks, second press chooses.
@@ -208,11 +215,16 @@ Windows Firewall asks about the game
     Allow it for private networks if you want to use the same-Wi-Fi link.
     Setup adds that rule for you if you leave its box ticked ("DD2 Couch
     Co-op+ (Darkest Dungeon II mod)", private networks only). Removing the
-    mod removes the rule.
+    mod removes the rule. If Windows calls your Wi-Fi Public, the rule does
+    not apply: set the Wi-Fi to Private in Windows, or turn on remote play.
 
 A guest lost connection
     They reopen the same link and get their seat back. Meanwhile press
     "Play for Them" under Players & Settings to control their heroes.
+
+The game was restarted
+    That makes a new link and new QR codes. Everyone joins again with the
+    new one, and you let them in again.
 
 The game updated and the mod stopped working
     Game updates can break mods. Remove the mod (see below) until a new
@@ -236,8 +248,8 @@ SAFETY AND PRIVACY
     Anyone who has it can ask to join under any name they choose (up to 8
     can wait at once), but sees and controls nothing until you let them
     in. If the link got out, say No to strangers and press New Link under
-    More Options: old links and QR codes stop working at once, and players
-    already in keep their seats.
+    More Options: old links and QR codes stop working at once. Every phone
+    drops out and gets back in with the new link, keeping its seat.
   - The mod has no accounts. Friends reach your game through a small relay
     we run at play.ashmatonia.dev, on our own server with Cloudflare in
     front as a proxy. Your game calls out to it, so nothing on your router
@@ -250,8 +262,12 @@ SAFETY AND PRIVACY
     forwarding). Both need a port open on your router, so your PC can be
     reached from the internet, and the phone page then arrives over plain
     http (not encrypted), so someone on the network path could change it.
-    Game messages stay encrypted. They are less tested than Auto Relay: if
-    Auto Relay works, leave them off.
+    Game messages stay encrypted. They have never had a real test: if Auto
+    Relay works, leave them off.
+  - On the same Wi-Fi the phone page comes straight from your PC over plain
+    http. Game messages are still encrypted, but someone else on that Wi-Fi
+    could change the page as it loads, so use a Wi-Fi you trust. Remote
+    play uses https.
   - What the relay cannot see: game messages (they're encrypted with a key
     that only exists in your link and never reaches the relay) and names.
     It passes them on without being able to read them.
@@ -274,9 +290,10 @@ SAFETY AND PRIVACY
     for this PC's own address.
   - The encryption code is new and nobody outside the project has reviewed it.
   - Updates: once when the game starts, the mod asks GitHub
-    (api.github.com) whether a newer version is out. Nothing is sent but
-    that one request. Switch it off on the F8 panel (Players & Settings,
-    "Check for updates") and it never asks. It downloads only when you
+    (api.github.com) whether a newer version is out. The request carries
+    the mod's version number and nothing about you or your game. Switch it
+    off on the F8 panel (Players & Settings, "Check for updates") and it
+    never asks. It downloads only when you
     press "Update when I close the game", checks the file against the
     SHA-256 checksum GitHub publishes, and runs Setup only once the game
     has closed. A file that does not match is thrown away, never run.
@@ -298,11 +315,17 @@ winhttp.dll, doorstop_config.ini and .doorstop_version.
 KNOWN LIMITS
 ------------
   - Early release. Keep that save backup, and report what you find.
-  - Up to 4 players: the host and 3 guests. Only one or two guests have
-    been tested so far.
+  - Up to 4 players: the host and 3 guests. Few groups besides ours
+    have tried it so far.
   - Built-in screen share at 4K needs your graphics card's video encoder;
     it has not been tried on many PCs yet.
-  - Kingdoms mode is untested.
+  - Only the campaign (Confessions mode) has been tested. Kingdoms mode is
+    not supported yet.
+  - No DLC has been tested: the mod was made and tested with the base game
+    only.
+  - English only: the F8 panel and the phone page are in English. Names and
+    descriptions that come from the game should follow the game's language,
+    but only English has been tested.
 
 
 SAY THANKS
@@ -311,7 +334,11 @@ The mod is free and stays free. If you'd like to say thanks: https://ko-fi.com/a
 
 CREDITS
 -------
-Made by Ashmatonia Studios, owned and operated by Ashmata, with AI tools.
+Made by Ashmatonia Studios, owned and operated by Ashmata. The code was
+written with AI tools (Claude), and the logo and banner art with an AI
+image tool, all directed and play-tested by Ashmata. We would like to work
+with a graphic artist to replace the AI art. If you are interested, write
+to contactus@ashmatonia.com.
 Free (MIT licence).
 Includes BepInEx. See the "licences" folder.
 

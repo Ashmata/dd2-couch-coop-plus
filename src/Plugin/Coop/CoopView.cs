@@ -15,7 +15,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         public const int SealedProtocolVersion = 3;
         /// <summary>Icon kind for bag items, equipped items and currencies (same word as IconHarvester.Item).</summary>
         public const string ItemIcon = "item";
-        public const int MaxDesc = 300;
+        public const int MaxDesc = 300, MaxBondDesc = 600;
         public const string ManageClosedDefault = "Heroes cannot be changed right now.";
         /// <summary>Trim levels for <see cref="Build"/>: keep everything / empty the descriptions of spare skills / also of bag items.</summary>
         public const int TrimNone = 0, TrimSpareSkills = 1, TrimBag = 2;
@@ -279,8 +279,17 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
             j.Key("quirks").Arr();
             foreach (QuirkLine q in h.Quirks)
-                if (q != null) j.Obj().Str("name", TextClean.Plain(q.Name, q.Id)).Bool("good", q.Good).Str("desc", TextClean.Capped(q.Description, MaxDesc)).EndObj();
+                if (q != null) j.Obj().Str("name", TextClean.Plain(q.Name, q.Id)).Bool("good", q.Good).Str("desc", TextClean.Lines(q.Description, MaxDesc)).EndObj();
             j.EndArr();
+
+            if (h.Bonds.Count > 0)
+            {
+                j.Key("bonds").Arr();
+                foreach (BondLine b in h.Bonds)
+                    j.Obj().Num("hero", b.Hero).Str("label", TextClean.Plain(b.Label, "?")).Num("tone", b.Tone).Bool("formed", b.Formed).Num("score", b.Score).Num("max", b.Max)
+                     .Str("desc", TextClean.Lines(b.Description, MaxBondDesc)).EndObj();
+                j.EndArr();
+            }
 
             j.Num("skillSlots", h.SkillSlots);
             j.Key("skills").Arr();
@@ -311,7 +320,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         {
             if (it == null || string.IsNullOrEmpty(it.Id)) { j.Null(); return; }
             j.Obj().Str("key", it.Key ?? "").Str("id", it.Id).Str("name", TextClean.Plain(it.Name, it.Id))
-             .Str("desc", TextClean.Capped(it.Description, MaxDesc)).Num("qty", Math.Max(1, it.Quantity));
+             .Str("desc", TextClean.Lines(it.Description, MaxDesc)).Num("qty", Math.Max(1, it.Quantity));
             if (it.CannotUnequip) j.Bool("locked", true);
             Icon(j, icons, ItemIcon, it.Id);
             j.EndObj();
@@ -337,7 +346,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 if (it == null || string.IsNullOrEmpty(it.Id) || string.IsNullOrEmpty(it.Key)) continue;
                 string kind = it.Kind == "trinket" || it.Kind == "combat" || it.Kind == "inn" || it.Kind == "stagecoach" ? it.Kind : "other";
                 j.Obj().Str("key", it.Key).Str("id", it.Id).Str("name", TextClean.Plain(it.Name, it.Id))
-                 .Str("desc", trim >= TrimBag ? "" : TextClean.Capped(it.Description, MaxDesc)).Str("kind", kind).Num("qty", it.Quantity);
+                 .Str("desc", trim >= TrimBag ? "" : TextClean.Lines(it.Description, MaxDesc)).Str("kind", kind).Num("qty", it.Quantity);
                 Icon(j, icons, ItemIcon, it.Id);
                 if (kind == "trinket" || kind == "combat")
                 {

@@ -77,6 +77,8 @@ ICON_FILES.update({
     "/icon/ui/node_gate.png": (64, 64, (179, 165, 145), "disc"),
     "/icon/ui/node_storyassist.png": (64, 64, (240, 193, 75), "diamond"),
     "/icon/ui/node_watchtower.png": (64, 64, (111, 192, 187), "disc"),
+    "/icon/ui/token_dodge.png": (64, 64, (111, 192, 187), "disc"),       # token_blind is asked for too, but answers 404
+    "/icon/ui/token_block.png": (64, 64, (179, 165, 145), "diamond"),
 })
 ICON_PATH = re.compile(r"^/icon/(skill|hero|enemy|item|ui)/[a-z0-9_]{1,64}\.png$")
 
@@ -171,6 +173,8 @@ class Game:
         self.log["decisions"] = []
         self.decision, self.dseq = None, 16
         self.place = PLACES.get(a.place)
+        self.bag_over = None
+        self.drops, self.drop_votes, self.drop_stamp, self.drop_why = [], [], 1, ""
         self.me_taken = False                               # 'Play for Them' is on for the page's own seat
         self.reject_msg = ""                                # the sentence that comes with 'rejected' (rejectmsg=...)
         self.you_host = False                               # the page's seat is told it is the host (you.isHost), nothing else changes
@@ -278,9 +282,20 @@ class Game:
             out["icon"] = "/icon/item/%s.png" % it["id"]
         return out
 
+    BONDS = {(269, 271): ("Respectful", 1, True, 18), (271, 274): ("Friendly", 1, False, 15), (271, 276): ("Unfriendly", -1, False, 6),
+             (269, 274): ("Neutral", 0, False, 9), (269, 276): ("Hateful", -1, True, 2), (274, 276): ("Very Friendly", 1, False, 17)}
+
+    def bonds_out(self, hid):
+        out = []
+        for (a, b), (label, tone, formed, score) in self.BONDS.items():
+            if hid in (a, b):
+                out.append({"hero": b if hid == a else a, "label": label, "tone": tone, "formed": formed, "score": score, "max": 20,
+                            "desc": label + ": Possible to form a positive relationship.\nPositive Relationship (38%)\n33% Base\n5% Quirks"})
+        return out
+
     def sheet_out(self, hid):
         sh = self.sheets[hid]
-        return {**sh.get("facts", {}), "path": sh["path"], "stats": sh["stats"], "quirks": sh["quirks"], "skillSlots": sh["skillSlots"],
+        return {**sh.get("facts", {}), "path": sh["path"], "stats": sh["stats"], "quirks": sh["quirks"], "skillSlots": sh["skillSlots"], "bonds": self.bonds_out(hid),
                 "skills": [dict(k, icon=ICON_FOR[k["id"]]) if k["id"] in ICON_FOR and k["id"] != "hwm_take_aim" else dict(k) for k in sh["skills"]],
                 "trinketSlots": len(sh["trinkets"]),
                 "trinkets": [self.item_out(t, "t%d:%s" % (n, t["id"])) if t else None for n, t in enumerate(sh["trinkets"])],
@@ -447,7 +462,7 @@ class Game:
                 u.pop("next", None)
             elif self.turn.get("actor") == u["id"] and self.in_combat:
                 u["next"] = m["seat"]
-                note(True, "%s goes to %s after this turn." % (u["name"], names[m["seat"]]))
+                note(True, "%s goes to %s after this action." % (u["name"], names[m["seat"]]))
             else:
                 self.give_hero(u, m["seat"])
                 note(True, "%s is with %s now." % (u["name"], names[m["seat"]]))
@@ -883,6 +898,9 @@ class Game:
                 "turn": t, "notices": list(self.notices), "someFutureField": {"ignored": True}})
         if self.decision:
             view["decision"] = self.decision_out()
+        if self.bag_over is not None:     # DecisionDirector.WriteView: the game opened the bag because it is too full to drive
+            view["bagOver"] = self.bag_over
+            if self.bag_over: view["hostScreen"] = "bag"
         if self.place:
             view["place"] = dict(self.place, canPropose=["retreat"]) if self.in_combat else self.place
         return view
@@ -984,7 +1002,7 @@ class Game:
                                             for seat, items in sorted(self.wishes.items()) if items]}
         for c in ([only] if only else list(self.conns)):
             if c.status == "seated":
-                for m in (dibs, wl, self.selling_out()):
+                for m in (dibs, wl, self.selling_out(), self.drop_out()):
                     c.send(m)
 
     # ----- selling from the shared bag: what Hub/Selling.cs sends and answers -----
@@ -1022,6 +1040,60 @@ class Game:
         self.note_to(c, "sell", True, text)
         self.broadcast()
         self.push_extras()
+
+    # ----- "Drop from bag": what Hub/Dropping.cs sends and answers -----
+    DROP_KEEP = {"stagecoach_wheel_spikes": "This is the last trophy, and the coach needs one"}
+
+    def drop_out(self):
+        have = lambda i: sum(x["qty"] for x in self.bag if x["id"] == i)
+        for l in list(self.drops):
+            l["have"] = have(l["id"])
+            if l["n"] > l["have"]: l["n"] = l["have"]; self.drop_votes = []; self.drop_stamp += 1
+            if not l["n"]: self.drops.remove(l)
+        return {"type": "drop", "open": True, "why": self.drop_why, "stamp": self.drop_stamp, "need": 2, "of": 2, "busy": False, "votes": sorted(self.drop_votes),
+                "keep": [{"id": k, "why": v} for k, v in self.DROP_KEEP.items() if have(k)], "items": self.drops}
+
+    def push_drop(self):
+        for c in list(self.conns):
+            if c.status == "seated": c.send(self.drop_out())
+
+    def drop_say(self, seat, m):
+        """-> None, or why not."""
+        i, n, verb = m.get("item"), int(m.get("n", 1)), m.get("verb")
+        l = next((x for x in self.drops if x["id"] == i), None)
+        if verb == "add":
+            it = next((x for x in self.bag if x["id"] == i), None)
+            if not it: return "That item is no longer in the bag"
+            if not l:
+                l = {"id": i, "name": it["name"], "n": 0, "have": 0, "by": seat}
+                self.drops.append(l)
+            l["n"] += n
+            self.drop_out()
+        elif verb == "take" and l:
+            l["n"] -= n
+            if l["n"] <= 0: self.drops.remove(l)
+        elif verb == "vote":
+            if m.get("list") != self.drop_stamp: return "The list just changed. Have another look"
+            if seat not in self.drop_votes: self.drop_votes.append(seat)
+            if len(self.drop_votes) >= 2:
+                gone = ", ".join(x["name"] + (" x%d" % x["n"] if x["n"] > 1 else "") for x in self.drops)
+                for x in self.drops:
+                    for b in [b for b in self.bag if b["id"] == x["id"]]:
+                        k = min(b["qty"], x["n"]); b["qty"] -= k; x["n"] -= k
+                self.bag = [b for b in self.bag if b["qty"] > 0]
+                self.drops = []; self.drop_votes = []; self.drop_stamp += 1
+                self.note("Dropped: " + gone)
+                self.broadcast()
+            return None
+        elif verb == "wait": self.drop_votes = []; return None
+        self.drop_votes = []; self.drop_stamp += 1
+        return None
+
+    def on_drop(self, c, m):
+        self.log["extras"].append(dict(m, at=round(time.time(), 3)))
+        why = self.drop_say(2, m)
+        self.note_to(c, "drop", why is None, why or "")
+        self.push_drop()
 
     def note_to(self, c, about, ok, text):
         c.send({"type": "addonnote", "about": about, "ok": ok, "text": text})
@@ -1103,7 +1175,7 @@ hostclaim=<22-character code|off> (the HOST CONTROLLER QR's one-time code)  bade
 decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|off>  hostpick=<option>  hostready=0|1  hostdecline=1
         hostdecide=<option>  calloff=<why>  gamerefused=<why>  dupstack=<item id>  metaken=0|1 (the host plays the page's heroes)  youhost=0|1 (the page is told it is the host)  tiedonly=<seats, e.g. 1 or 1,3|off> (who is named as tied after a dice tie)  hostaway=0|1  hostquiet=0|1 (phone quiet, still waited for)  seat3=0|1  seat3pick=<option>  seat3ready=0|1  dice=7:7,14:9  rollms=<ms>  linger=<ms>
         place=<inn|hospital|hoarder|road|off>  dmode=<one of MODES>  ddelay=<ms>  dpartner=none|agree|disagree|decline  dpartnerms=<ms>
-        partner=1 (the host changes its own hero)  itemsopen=0|1  lockitem=<item id|empty>  resetparty=1   drop=1 (cut every line)   bye=<text>   garbage=1   forget=1 (forget devices)   newlink=1 (the host's New Link: new key, devices kept)   newkey=1 (a new game launch: new key, devices forgotten)
+        partner=1 (the host changes its own hero)  itemsopen=0|1  lockitem=<item id|empty>  resetparty=1   drop=1 (cut every line; 2 = all but the share page)   bye=<text>   garbage=1   forget=1 (forget devices)   newlink=1 (the host's New Link: new key, devices kept)   newkey=1 (a new game launch: new key, devices forgotten)
         hostdibs=<bag key>  hostwish=<id>:<name>  extrasreset=1  selling=inn|shop|stuck|hostonly|off
         code=<8 code characters>|off (a live typed code for the room page /g/<ROOM>/ and the home page /, room 'home')
         note=<text> (a log line)  stress=<id>:<n>  door=<id>:0|1  mark=<id>:<name>:<tone>:<n> (mark=<id> clears)
@@ -1168,6 +1240,9 @@ decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|
                 elif k == "hostroll" and self.decision and self.decision["state"] == "roll": self.go(1)   # the host presses Roll (seat 1)
                 elif k == "linger": self.linger_ms = int(v)
                 elif k == "place": self.place = PLACES.get(v)
+                elif k == "dropsay": self.drop_say(1, json.loads(v)); self.push_drop()      # the host presses something in "Drop from bag"
+                elif k == "dropwhy": self.drop_why = v; self.drop_votes = []; self.push_drop()
+                elif k == "bagover": self.bag_over = int(v) if v else None
                 elif k == "combat": self.in_combat = v == "1"           # the fight is over (or back on) without the mock's own reset
                 elif k == "dmode" and v in MODES: self.dmode = v
                 elif k == "ddelay": self.ddelay_ms = int(v)
@@ -1192,7 +1267,8 @@ decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|
                 elif k == "newkey":                              # like a new game launch: new link, old devices forgotten
                     self.key = sealed.new_key()
                     self.devices.clear()
-                    for c in list(self.conns): c.close()
+                    for c in list(self.conns):
+                        if v != "2" or not getattr(c, "share", False): c.close()
                 elif k == "shareblock": self.sh.block = v == "1"           # screen share: drop every network candidate
                 elif k == "sharekick": self.sh.kick(self, None if v in ("", "all") else int(v))
                 elif k == "sharequality" and self.sh.share_conn: self.sh.share_conn.send({"type": "quality", "q": v})   # as F8's quality chooser
@@ -1270,12 +1346,13 @@ decide=<fork|fork2|node|region|confession|shrine|empty|rest|embark|retreat|done|
                         c.send({"type": "bye", "message": v or "The host closed this controller."})
                         c.close()
                 elif k == "drop":
-                    for c in list(self.conns): c.close()
-            if any(k in q for k in ("decide", "hostpick", "seat3pick", "hostready", "seat3ready", "hostdecline", "hostdecide", "calloff", "gamerefused", "hostaway", "hostquiet", "hostplayed", "hostroll", "seat3", "seat4", "seat4pick", "place", "combat", "youhost", "tiedonly", "metaken")):
+                    for c in list(self.conns):
+                        if v != "2" or not getattr(c, "share", False): c.close()
+            if any(k in q for k in ("decide", "hostpick", "seat3pick", "hostready", "seat3ready", "hostdecline", "hostdecide", "calloff", "gamerefused", "hostaway", "hostquiet", "hostplayed", "hostroll", "seat3", "seat4", "seat4pick", "place", "bagover", "combat", "youhost", "tiedonly", "metaken")):
                 self.broadcast()
             return {"mode": self.mode, "hold": self.hold, "turn": self.turn, "conns": len(self.conns), "v": self.v, "manage": self.manage_state(),
                     "decision": self.decision_out(), "key": sealed.key_text(self.key), "kid": sealed.key_id(self.key), "wire": self.wire,
-                    "sharekey": sealed.key_text(self.sh.share_key)}
+                    "sharekey": sealed.key_text(self.sh.share_key), "resumed": self.sh.resumed, "dropstamp": self.drop_stamp}
 
     def goto(self, where):
         if where == "lobby":
@@ -1600,6 +1677,10 @@ class Handler(socketserver.BaseRequestHandler):
                     {"name": "Blind", "tone": "bad", "desc": "50% chance to miss the next attack.", "by": [{"skill": "Flashbang", "on": "the target"}, {"skill": "Smoke", "on": "the enemies"}]},
                     {"name": "Bleed", "tone": "dot", "desc": "", "by": [{"skill": "Wicked Slice", "on": "the target"}]},
                     {"name": "Block", "tone": "good", "desc": "Receive 50% less damage from the next attack.", "by": [{"skill": "Take Aim", "on": "themselves"}]}]})
+            return
+        if kind == "drop":
+            with g.lock:
+                g.on_drop(c, m)
             return
         if kind == "sell":
             with g.lock:

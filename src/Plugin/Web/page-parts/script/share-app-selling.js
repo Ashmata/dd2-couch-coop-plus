@@ -21,7 +21,7 @@
   tvVideo.setAttribute('webkit-playsinline', '');
   const tvSay = h('p', { class: 'say', role: 'status', 'aria-live': 'polite' });
   const tvAgain = btn({ class: 'primary tap', id: 'tvAgain', hidden: true, click: () => { tv.held = false; tvAsk(); tvApply(); } }, 'Watch again');
-  const tvTap = btn({ class: 'primary tap', id: 'tvTap', hidden: true, click: () => tvSound() }, 'Tap for sound');
+  const tvTap = btn({ class: 'primary tap', id: 'tvTap', hidden: true, click: () => { if (!tv.playing && tv.muted) { tv.needTap = false; tvApply(); tvPlay(); } else tvSound(); } }, 'Tap for sound');   // a viewer who muted keeps it
   const tvMute = btn({ id: 'tvMute', class: 'tvwide', 'aria-pressed': 'false', click: () => { tv.muted = !tv.muted; tvApply(); tvKeep(); if (!tv.muted) tvSound(); } }, 'Mute');
   const tvVol = h('input', { type: 'range', id: 'tvVol', class: 'tvwide', min: 0, max: 100, step: 5, 'aria-label': 'Volume', title: 'Volume' });
   tvVol.addEventListener('input', () => { tv.vol = (+tvVol.value || 0) / 100; if (tv.vol > 0) tv.muted = false; tvApply(); tvKeep(); });
@@ -109,7 +109,8 @@
     tvVol.value = Math.round(tv.vol * 100);
     tvMute.textContent = tv.muted ? 'Unmute' : 'Mute';
     tvMute.setAttribute('aria-pressed', tv.muted ? 'true' : 'false');
-    tvTap.hidden = !tv.needTap || !tv.playing;
+    tvTap.hidden = !tv.needTap || !tvVideo.srcObject;
+    tvTap.textContent = tv.playing ? 'Tap for sound' : 'Tap to play';
     tvAgain.hidden = !(WATCH && tv.held && tv.share.on);
     // The Full screen button says what a press does now (also after Esc or the browser leaves full screen by itself).
     const fs = tvIsFull(), fsWords = fs ? 'Exit full screen' : 'Full screen';
@@ -125,7 +126,9 @@
     const p = tvVideo.play();
     if (p && p.catch) p.then(() => { tv.playing = true; tvApply(); }, e => {
       if (e && e.name === 'NotAllowedError') dbg('screen share: the browser wants a tap before the sound plays');
-      if (e && e.name === 'NotAllowedError' && !tv.muted) { tv.needTap = true; tvVideo.muted = true; tvVideo.play().then(() => { tv.playing = true; tvApply(); }, () => {}); tvApply(); }
+      // Muted or not: some phones (an iPhone in Low Power Mode) start no video by themselves at all, so the button shows
+      // either way and its tap starts the picture.
+      if (e && e.name === 'NotAllowedError') { tv.needTap = true; if (!tv.muted) { tvVideo.muted = true; tvVideo.play().then(() => { tv.playing = true; tvApply(); }, () => {}); } tvApply(); }
     });
   }
   function tvSound() { tv.needTap = false; tv.muted = false; tvApply(); tvPlay(); tvKeep(); }
@@ -151,7 +154,7 @@
   function tvClose() {
     clearTimeout(tv.timer); tv.timer = 0;
     if (tv.pc) { try { tv.pc.close(); } catch (e) {} }
-    tv.pc = null; tv.w = 0; tv.playing = false; tv.asked = false; tvPrev = null;
+    tv.pc = null; tv.w = 0; tv.playing = false; tv.asked = false; tv.lost = false; tvPrev = null;
     tvVideo.srcObject = null;
     tvApply();
   }
@@ -164,6 +167,7 @@
     tvDraw();
   }
   function tvAsk() {
+    if (tvResume()) return;
     if (!tv.want || tv.w || tv.pc || tv.held || tv.asked) return;   // asked once: a second ask would restart the watch
     if (!tv.share.on) { tvSet('The host is not sharing right now. The picture starts as soon as they do.'); return; }
     tvSet('Connecting to the host\'s screen…');
@@ -191,14 +195,30 @@
     tvApply();
     foot();
   }
-  // The socket was replaced: the host ended the old watch with it. Ask again once the new one is in.
-  function tvLost() { tvClose(); }
+  // The socket was replaced. The picture does not run through it (WebRTC, straight from the host's PC), so a picture that
+  // still plays goes on: the host keeps the watch a moment and we take it up again (tvResume, from the "share" message
+  // that follows). A picture that stopped is asked for again. (Play test 2026-12-23: a short drop ended the picture and
+  // its full screen.)
+  const tvLives = () => !!tv.pc && tv.pc.connectionState === 'connected';
+  const tvMay = () => !!tv.pc && !!tv.pc.ran && /^(connected|disconnected)$/.test(tv.pc.connectionState);   // Wi-Fi gone: picture and line break off together, and the picture often comes back by itself
+  function tvLost() { if (tvMay()) tv.lost = true; else tvClose(); }
+  function tvResume() {
+    if (!tv.lost) return false;
+    tv.lost = false;
+    if (!tv.want || !tv.w || !tvMay()) { tvClose(); return false; }
+    send({ type: 'watch', on: true, keep: tv.w });     // not kept any more: the host sends a new offer instead
+    tvSent = null; tvView();
+    return true;
+  }
+  let tvTold = false;
   function onShare(m) {
     const was = tv.share.on;
     tv.share = { on: m.on === true, audio: m.audio === true, app: m.app === true, watching: int(m.watching, 0) };
     if (!tv.share.on) { tv.held = false; clearTimeout(tv.endTimer); if (tv.pc || tv.w) tvClose(); if (tv.want) tvSet(was ? 'The host stopped sharing.' : 'The host is not sharing right now. The picture starts as soon as they do.'); }
     else if (tv.want) tvAsk();
     if (WATCH && shown === 'watch') render(); else foot();
+    // Once per page load: the Watch button appears in the bottom bar without a word otherwise.
+    if (tv.share.on && !tvTold && !WATCH && !tv.want && !$('tvBtn').hidden) { tvTold = true; toast('The host is sharing the game: tap Watch below.'); }
   }
   function onShareNote(m) {
     const text = str(m.text, 200);
@@ -206,6 +226,12 @@
     tv.asked = false;
     if (tv.want) tvSet(text, true);
     if (!WATCH) toast(text, 'no');
+  }
+  const TV_BROKE_MS = 6000;
+  function tvAgainNow() {
+    dbg('screen share: the picture broke off');
+    tvClose();
+    if (live && (status === 'seated' || status === 'watch')) tvAsk(); else tvSet('Reconnecting…');    // off line: the "share" message after the reconnect asks
   }
   async function onRtc(m) {
     const w = int(m.w, 0), kind = str(m.kind, 10);
@@ -226,7 +252,9 @@
       pc.onconnectionstatechange = () => {
         if (tv.pc !== pc) return;
         const st = pc.connectionState;
-        if (st === 'connected') { clearTimeout(tv.timer); tvSet(''); dbg('screen share: video connected'); tvSent = null; tvView(true); if (WATCH && tv.stats) tvStatsStart(); }
+        if (st === 'connected') { pc.ran = true; clearTimeout(tv.timer); tvSet(''); dbg('screen share: video connected'); tvSent = null; tvView(true); if (WATCH && tv.stats) tvStatsStart(); }
+        // A picture that ran and broke off (Wi-Fi gone, another network): ask for a new one. Only one that never came is "blocked".
+        else if (pc.ran && (st === 'failed' || st === 'disconnected')) { clearTimeout(tv.timer); tv.timer = setTimeout(() => { if (tv.pc === pc && !tvLives()) tvAgainNow(); }, st === 'failed' ? 0 : TV_BROKE_MS); }
         else if (st === 'failed') tvBlocked();
       };
       clearTimeout(tv.timer);
@@ -475,7 +503,7 @@
       watchJoin = h('div', { class: 'join', id: 'joinbox' });
       watchRoot.append(watchHead, tvBox, watchJoin);
     }
-    watchHead.textContent = 'Watching as ' + (serverName || name) + (tv.share.on ? tv.share.app ? ' · game sound' : tv.share.audio ? ' · sound' : ' · no sound' : ' · the host is not sharing yet');
+    watchHead.textContent = !live ? 'Connection lost. Reconnecting…' : 'Watching as ' + (serverName || name) + (tv.share.on ? tv.share.app ? ' · game sound' : tv.share.audio ? ' · sound' : ' · no sound' : ' · the host is not sharing yet');
     const q = tv.qr;
     if (watchJoinKey === (q ? q.link : '')) { if (!q && live) send({ type: 'qr', base: location.origin + AT }); tvApply(); return watchRoot; }
     watchJoinKey = q ? q.link : '';
@@ -512,7 +540,8 @@
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installAsk = e; appFoot(); });
     window.addEventListener('appinstalled', () => { installAsk = null; dbg('app: installed'); appFoot(); });
   }
-  // iPhone: no install button exists, so say how once (dismissible), and again whenever "Install app" is tapped.
+  // iPhone: no install button exists, so "Install app" in Settings says how. Never by itself: an installed app on an
+  // iPhone has its own storage, so installing in the middle of a game means joining again as a new player.
   function iosHint() {
     if ($('ioshint')) return;
     const p = h('p', { class: 'tip', id: 'ioshint', role: 'note' }, h('span', null, 'Install it: tap Share, then ', h('b', null, 'Add to Home Screen'), '.'),
@@ -523,7 +552,6 @@
     const iosCan = APP && IOS && !standalone();
     $('installBtn').hidden = !(installAsk || iosCan);
     $('startBtn').hidden = !(APP && standalone());
-    if (iosCan && live && status === 'seated' && !store('dd2ss.ioshint')) { store('dd2ss.ioshint', '1'); iosHint(); }
   }
   $('installBtn').addEventListener('click', () => {
     if (installAsk) { const a = installAsk; installAsk = null; Promise.resolve(a.prompt()).catch(() => {}); appFoot(); }
@@ -543,7 +571,7 @@
 
   applyComfort();   // once every section above has added its switches
 
-  // ---------- selling from the shared bag (task dd2-67; Hub/Selling.cs, docs/inn-screens.md) ----------
+  // ---------- selling from the shared bag (Hub/Selling.cs, docs/inn-screens.md) ----------
   // Open while the game buys (an Inn that buys, the Hoarder). The bag is shared: anyone sells anything in it, unless
   // the host made spending host-only. Two taps: the first arms the button, the second (within 5 s) sells. The request
   // names the stack and the price this phone saw, so a changed price or a double tap never sells twice.

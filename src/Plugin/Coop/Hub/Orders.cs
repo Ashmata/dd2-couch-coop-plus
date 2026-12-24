@@ -57,6 +57,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
             ActionResult r = _session.Submit(req);
             string code = CodeName(r.Code), message = r.Message;
+            if (!r.Ok && !r.Duplicate) _log("seat " + c.Seat + " order for " + hero + " (" + kind + ") not taken: " + code + ", " + message);
 
             // A repeated id needs no memory here: the core amends its stored answer when the game refuses.
             if (r.Instruction != null)

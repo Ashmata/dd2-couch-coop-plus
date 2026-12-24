@@ -60,7 +60,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         public const string SetOut = "The coach has set out.";
         public const string HostAlone = "Nobody else is playing, so the host decides.";
         /// <summary>
-        /// Menu and quit questions are the host's alone (Ashmata, 2026-12-11): never a vote, and the host's click goes
+        /// Menu and quit questions are the host's alone (2026-12-11): never a vote, and the host's click goes
         /// straight to the game even while another vote is open. By the game's own dialog type
         /// (CommonUiBhv.ConfirmationDialogType): leaving to the main menu or to the desktop, from a run or from the main
         /// menu. <see cref="HostMenuDialogType"/> is the adapter's name for an untyped dialog ("Default",
@@ -141,6 +141,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         private Leave _leave;
         /// <summary>Who is ready to set out from this Inn. Nobody leaves the Inn's rooms until everyone is.</summary>
         private readonly SortedSet<int> _resting = new SortedSet<int>();
+        private readonly List<int> _heldBy = new List<int>(); // who "Set out" waited for at the last look (LeaveIfLetGo)
+        private bool _letGo; // the host let go of the last one missing, and the coach has not left yet
         /// <summary>The game refused the voted region at this Inn: the region is chosen on the Shared Screen.</summary>
         private bool _regionRefused;
         /// <summary>Seat -> the region that player wants next, chosen any time at the Inn; and the regions on offer.</summary>
@@ -153,6 +155,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         private int _seq;
         private ulong _rev;
         private string _placeSig = "|", _hostScreen;
+        /// <summary>The bag has been fine for this long before the window the game opened over it is closed.</summary>
+        public const int BagCloseMs = 1500;
+        private int _bagOver;
+        private bool _bagWasOver, _bagTheirs, _bagAlone; // the game opened the window; the host did; nothing is open beside it
+        private long _bagFineAt;
+        private string _bagRefusal;
         private string _placeKind, _placeTitle;
         private readonly List<string> _placeLines = new List<string>();
         private readonly List<string> _canPropose = new List<string>();
@@ -192,6 +200,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             if (inCombat) _afterFight = false;
             _wasInCombat = inCombat;
 
+            CloseBag(now);
             _session.ExpireResolvedParty();
             if (_active != null && _session.PartyDecisionId != _active.CoreId)
             {
@@ -259,7 +268,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             }
             else if (guests && !_session.PartyOpen && snap != null)
             {
-                bool opened = _leave == Leave.None && (!inCombat || snap.Moment == MomentKinds.Lair) && OpenForMoment(snap, MomentName(snap), false, now);
+                bool opened = _leave == Leave.None && (!inCombat || snap.Moment == MomentKinds.Lair || FightQuestion(snap)) && OpenForMoment(snap, MomentName(snap), false, now);
                 if (_afterFight && !inCombat)
                 {
                     // Leaving a major stop after its fight: everyone says "ready" first. The Lair's own
@@ -275,6 +284,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             else if (!guests) _afterFight = false;
 
             if (snap != null && snap.Inn == null) { _resting.Clear(); _where.Clear(); _regionRefused = false; }
+            LeaveIfLetGo(snap, now);
+            if (_heldBy.Count == 0 && _leave == Leave.None && _resting.Count > 0) _heldBy.AddRange(NotResting());
             StepLeave(snap, now);
             StepEmbark(snap, now);
             StepRetreat(inCombat, now);
@@ -362,13 +373,21 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             }
         }
 
+        /// <summary>A real yes/no question (two buttons) is on screen: the only road decision that is also asked during a fight.</summary>
+        private static bool FightQuestion(JourneySnapshot s)
+        {
+            return s != null && s.Moment == MomentKinds.Dialog && s.Dialog != null && s.Dialog.Kind == "confirm" && s.Dialog.HasDecline && !IsHostOnlyDialog(s.Dialog.Type);
+        }
+
         private static string DialogKey(DialogInfo d) { return d == null ? Dialog : Dialog + ":" + d.Type + ":" + d.Title + ":" + d.Body; }
 
         /// <summary>Why an open decision no longer matches the game, or null while it does.</summary>
         private string WhyGone(Active a, JourneySnapshot s, bool inCombat)
         {
             if (a.Moment == Retreat) return inCombat ? null : FightOver;
-            if (inCombat && a.Moment != Lair) return FightStarted;
+            // A yes/no question the game asks in the middle of a fight (abandon the run, from the pause menu) stays a
+            // vote: called off here, the host's second click on Yes would go straight to the game.
+            if (inCombat && a.Moment != Lair && !(a.Moment == Dialog && FightQuestion(s))) return FightStarted;
             if (s == null) return null;
             switch (a.Moment)
             {
@@ -598,7 +617,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         /// Someone pressed Roll. <paramref name="decision"/> is the id in the views; null = whatever is waiting (the Shared
         /// Screen's button). A press throws the dice of the players who are here: anyone's press on the first throw, a
         /// tied player's after a tie. The die of a player who is away or played for is thrown by the host's press only
-        /// (Ashmata, 2026-12-11), once the host has no die of the present players left to throw: "Roll for Quinn".
+        /// (2026-12-11), once the host has no die of the present players left to throw: "Roll for Quinn".
         /// The round is thrown, and the roll goes on, when every die of it has been.
         /// </summary>
         public bool Roll(int seat, string decision)
@@ -867,12 +886,17 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
 
         // ------------------------------------------------------------ leaving the Inn, retreat
 
-        /// <summary>The host and every guest a ready check waits for (connected, or dropped less than ten seconds ago; not played for), minus who is ready to rest.</summary>
+        /// <summary>
+        /// Everyone "Set out" still waits for: every seat that is not ready, connected or not, except one the host plays for.
+        /// The same rule as a vote (Session.VoteSeats): an away player is let go only by the host's Play for Them or Remove.
+        /// Until 1.0.4 a dropped phone was let go after ten seconds; with four players the coach left while the host's own
+        /// phone was reconnecting (play test 2026-12-23).
+        /// </summary>
         public List<int> NotResting()
         {
             var list = new List<int>();
             for (int i = 1; i <= Session.MaxSeats; i++)
-                if (!_resting.Contains(i) && _session.SeatExists(i) && (i == Session.HostSeat ? _session.StateOf(i) == SeatState.Connected || _session.HoldsReadyCheck(i) : _session.HoldsReadyCheck(i))) list.Add(i);
+                if (!_resting.Contains(i) && _session.SeatExists(i) && (i == Session.HostSeat || !_session.IsTakenOver(i))) list.Add(i);
             return list;
         }
 
@@ -883,13 +907,38 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         {
             get
             {
-                if (_resting.Count == 0 || !_session.AnyGuestPresent) return null;
+                if (_resting.Count == 0 || !_session.AnyGuestCounted) return null;
                 var yes = new List<string>();
                 var no = new List<string>();
+                List<int> away = AwayFromInn();
                 foreach (int i in _resting) yes.Add(_session.NameOf(i));
-                foreach (int i in NotResting()) no.Add(_session.NameOf(i));
-                return no.Count == 0 ? "Everyone is ready. The coach is leaving" : "Ready to set out: " + string.Join(", ", yes) + ". Waiting for " + string.Join(", ", no);
+                foreach (int i in NotResting()) no.Add(_session.NameOf(i) + (away.Contains(i) ? " (away)" : ""));
+                return no.Count == 0 ? "Everyone is ready. The coach is leaving" : "Ready to set out: " + string.Join(", ", yes) + ". Waiting for " + string.Join(", ", no)
+                    + (away.Count == 0 ? "" : away.Count == 1 ? ": press F8 to play for them" : ": press F8 to play for those away");
             }
+        }
+
+        /// <summary>Guests who are away and hold up "Set out" now: only the host can let them go. Empty while nobody is ready.</summary>
+        private List<int> AwayFromInn()
+        {
+            return _resting.Count == 0 ? new List<int>() : NotResting().FindAll(i => i != Session.HostSeat && _session.StateOf(i) != SeatState.Connected);
+        }
+
+        /// <summary>The host let go of someone (Play for Them, Remove) and that was the last one missing: the coach leaves, as a vote settles then.
+        /// Nothing else gets here: a phone dropping off lets nobody go.</summary>
+        private void LeaveIfLetGo(JourneySnapshot s, long now)
+        {
+            if (_heldBy.Exists(i => !_session.SeatExists(i) || _session.IsTakenOver(i))) _letGo = true;
+            _heldBy.Clear();
+            if (_leave != Leave.None || _resting.Count == 0 || !_session.AnyGuestCounted) { _letGo = false; return; }
+            List<int> left = NotResting();
+            if (left.Count > 0) { _heldBy.AddRange(left); _letGo = false; return; }
+            // Something else is going on (a question, the game is busy): remembered until the coach can go.
+            // (_canPropose: the regions to go to are only known from the look after the Inn is ready again.)
+            if (!_letGo || s == null || s.Inn == null || !s.Inn.WaitingOnPlayer || !_canPropose.Contains("rest") || Open() != null || IsRolling || _session.PartyOpen) return;
+            _letGo = false;
+            string problem = StartLeave(now);
+            if (problem != null) StayAtInn(problem);
         }
 
         /// <summary>Who wants which region: option index, seat. For the marks on the game's region cards.</summary>
@@ -976,11 +1025,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                 return "The game refused: " + (error ?? "no reason given");
             }
             // Who has no wish goes along with the others and does not count, or the first wish would win with their vote.
-            // Wishes of players who left only count when nobody else has one.
+            // Everyone here pressed Set out, so everyone's wish counts, also when their phone has gone to sleep since.
             var seats = new List<int>();
             // A seat the host plays for casts no pick: a pick is "the player did something", which would end Play for Them.
             for (int i = 1; i <= Session.MaxSeats; i++)
-                if (_session.SeatExists(i) && (i == Session.HostSeat || _session.StateOf(i) == SeatState.Connected && !_session.IsTakenOver(i))) seats.Add(i);
+                if (_session.SeatExists(i) && (i == Session.HostSeat || !_session.IsTakenOver(i))) seats.Add(i);
             string follow = null, wish;
             foreach (int i in seats) if (follow == null && _where.TryGetValue(i, out wish)) follow = wish;
             bool none = follow == null;
@@ -997,11 +1046,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                 Forward(new ActionRequest
                 {
                     Seat = i, ActionId = "director:" + (++_seq).ToString(CultureInfo.InvariantCulture), BasedOnVersion = _session.Version,
-                    Kind = ActionKind.VotePick, DecisionId = vote, OptionId = wish ?? follow
+                    Kind = ActionKind.VotePick, DecisionId = vote, OptionId = wish ?? follow, SaidEarlier = i != Session.HostSeat
                 });
             }
-            // Everyone who had to say "set out" has. The vote would still wait for a phone that just dropped (a vote
-            // waits for those, a ready check does not): settle it now from the wishes that are in.
+            // Everyone who had to say "set out" has: settle it now from the wishes that are in.
             if (_active != null && _active.CoreId == vote && !_active.Done && _active.Rolling == null && _session.PartyOpen)
             {
                 ActionResult settled = _session.ResolveVoteNow();
@@ -1046,7 +1094,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
                 if (s != null && s.Inn == null && s.Place.Kind != PlaceKinds.Embark) _setOut = false;
                 return;
             }
-            if (!_session.AnyGuestPresent || !e.CanConfirm) return;
+            if (!_session.AnyGuestCounted || !e.CanConfirm) return;
             if (_embarkSince == 0) _embarkSince = now;
             if (now - _embarkSince < EmbarkLookMs) return;
             string error;
@@ -1424,6 +1472,23 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
 
         // ------------------------------------------------------------ view
 
+        /// <summary>The bag is no longer too full, but the window the game opened for it is still up: closed a moment later,
+        /// so the coach can drive on from a phone. Tried again every second while something is in the way.</summary>
+        private void CloseBag(long now)
+        {
+            if (!_bagWasOver || _bagOver > 0) { _bagRefusal = null; return; }
+            if (!_bagAlone || _session.PartyOpen || _snap != null && _snap.Dialog != null) { _bagFineAt = 0; return; } // the wait starts over afterwards
+            if (_bagFineAt == 0) _bagFineAt = now;
+            if (now - _bagFineAt < BagCloseMs) return;
+            _bagFineAt = now - BagCloseMs + 1000;
+            string error;
+            bool ok = _journey.TryCloseBag(out error);
+            string said = ok ? "closed" : error ?? "refused";
+            if (said != _bagRefusal) _log("the bag is fine again; its window: " + said);
+            _bagRefusal = said;
+            _pollNow = true;
+        }
+
         private void RefreshPlace(JourneySnapshot s, bool inCombat)
         {
             string kind = inCombat ? PlaceKinds.Combat : s == null ? null : s.Place.Kind;
@@ -1466,7 +1531,22 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             _placeKind = kind;
             _placeTitle = Cut(title ?? "", 80);
             _hostScreen = inCombat || s == null ? null : s.HostScreen;
-            string sig = (_hostScreen ?? "") + "|" + (kind == null ? "" : kind + "\n" + _placeTitle + "\n" + string.Join("\n", _placeLines) + "\n" + string.Join(",", _canPropose) + "\n" + string.Join(",", _resting) + "|" + string.Join(",", NotResting())) + "\n" + string.Join(",", _where) + string.Join("|", _whereOptions.ConvertAll(o => o.Id + o.Label + o.Desc + o.Tags.Count));
+            // The game opens the bag by itself when it is too full to drive, and leaves it open once it is not. Nobody asked for
+            // that window, so from then on it no longer keeps the phones on their Bag tab: the driver gets the reins back.
+            // A bag the host opened while it was fine is theirs to close, whatever happens to it afterwards.
+            bool shown = _hostScreen != null && s.BagShown;
+            _bagOver = shown ? s.BagOver : 0;
+            if (!shown) _bagWasOver = _bagTheirs = false;
+            else if (_bagOver > 0 && !_bagTheirs)
+            {
+                if (!_bagWasOver) _log("the bag is " + _bagOver + " too full to drive");
+                _bagWasOver = true;
+            }
+            else if (s.BagOpen && !_bagWasOver) _bagTheirs = true;
+            _bagAlone = shown && s.BagOpen;
+            if (!_bagWasOver || _bagOver > 0 || !_bagAlone) _bagFineAt = 0;
+            else if (_hostScreen == "bag") _hostScreen = null;
+            string sig = (_hostScreen ?? "") + "|" + _bagOver + "|" + (_bagWasOver ? "open" : "") + "|" + (kind == null ? "" : kind + "\n" + _placeTitle + "\n" + string.Join("\n", _placeLines) + "\n" + string.Join(",", _canPropose) + "\n" + string.Join(",", _resting) + "|" + string.Join(",", NotResting())) + "\n" + string.Join(",", _where) + string.Join("|", _whereOptions.ConvertAll(o => o.Id + o.Label + o.Desc + o.Tags.Count));
             if (sig == _placeSig) return;
             _placeSig = sig;
             _rev++;
@@ -1479,6 +1559,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             PartyView pv = sv.Party;
             if (a != null && pv != null && pv.DecisionId == a.CoreId) WriteDecision(j, a, pv, icons);
             if (_hostScreen != null) j.Str("hostScreen", _hostScreen);
+            if (_bagWasOver || _bagOver > 0) j.Num("bagOver", _bagOver);
             if (_placeKind == null) return;
             j.Key("place").Obj().Str("kind", _placeKind).Str("title", _placeTitle);
             j.Key("lines").Arr();
@@ -1673,7 +1754,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             }
             else sb.Append(pv.YouAreReady ? "ready" : "not ready yet");
             sb.Append('.');
-            // An away player holds a vote until the host acts: never a dead end the host cannot see.
+            // An away player holds a vote or a ready check until the host acts: never a dead end the host cannot see.
             var others = new List<string>();
             int away = 0;
             foreach (int seat in pv.WaitingOnSeats)
@@ -1696,7 +1777,6 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
         public string AwayHoldLine(bool corner = false)
         {
             Active a = Open();
-            if (corner && a != null && !a.Vote) return null; // a ready check goes on by itself
             var names = new List<string>();
             if (a != null)
             {
@@ -1707,10 +1787,19 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Decisions
             }
             else if (IsRolling && _active.Dice.Waiting)
                 foreach (int seat in AwayRollers(_active.Dice)) if (!_session.IsTakenOver(seat)) names.Add(_session.NameOf(seat));
+            bool inn = a == null && !IsRolling;
+            if (inn) foreach (int seat in AwayFromInn()) names.Add(_session.NameOf(seat));
             if (names.Count == 0) return null;
             string who = string.Join(" and ", names.ToArray());
-            if (a == null) return "The dice wait for " + who + (names.Count == 1 ? ", who is away." : ", who are away.") + " Press Roll for " + who + " on the Shared Screen.";
-            return (a.Vote ? "The vote waits for " : "The others wait a moment for ") + who + (names.Count == 1 ? ", who is away." : ", who are away.") + (!a.Vote ? "" : corner ? " Press F8 to play for them or remove them." : AwayHoldsTail);
+            if (a == null && !inn) return "The dice wait for " + who + (names.Count == 1 ? ", who is away." : ", who are away.") + " Press Roll for " + who + " on the Shared Screen.";
+            return HeldLine(inn ? "The coach waits for " : a.Vote ? "The vote waits for " : "The party waits for ", names, corner);
+        }
+
+        /// <summary>Who is away and holds the others up, and what the host can do about it; null when nobody is. The same words for votes, ready checks and road shops.</summary>
+        internal static string HeldLine(string what, List<string> names, bool corner)
+        {
+            if (names.Count == 0) return null;
+            return what + string.Join(" and ", names.ToArray()) + (names.Count == 1 ? ", who is away." : ", who are away.") + (corner ? " Press F8 to play for them or remove them." : AwayHoldsTail);
         }
 
         // ------------------------------------------------------------ words

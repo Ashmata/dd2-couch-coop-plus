@@ -34,8 +34,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
     /// /share and sealed with its own key) captures the game window; every seated guest who taps Watch gets their
     /// own WebRTC connection from it. The hub only passes the set-up messages (offer, answer, network candidates)
     /// between the share page and each guest, inside the sealed channels, and decides who may watch: seated
-    /// connections only, at most <see cref="MaxWatchers"/>, and a watch ends as soon as its connection leaves,
-    /// loses its seat, or the host stops sharing. No picture or sound passes through the mod.
+    /// connections only, at most <see cref="MaxWatchers"/>, and a watch ends as soon as it loses its seat, the host
+    /// removes it, or the host stops sharing. A line that dropped by itself gets <see cref="WatchKeepMs"/> to come back. No picture or sound passes through the mod.
     /// </summary>
     public sealed partial class CoopHub
     {
@@ -91,7 +91,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             public int W;
             public Conn Conn;
             public int Seat;           // 0 for a watcher without a seat
+            public string Token;       // the device it belongs to: only the same device may take it up again. Never logged.
+            public long LostAtMs = -1; // its line dropped at this time; -1 = it has one
             public string Name;
+            public int ViewerId;       // the watcher in the F8 list; 0 for a player
+            public bool Ran;           // it had a picture: a short break in it is waited out while its line is down
             public bool Home;          // same home network (or this PC): gets the .local copy with the PC's address
             public string State = "asked";
             public string Stat;        // the share page's measured line for this watcher
@@ -492,6 +496,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (w == null || (state != "connecting" && state != "connected" && state != "failed")) return;
             if (w.State == state) return;
             w.State = state;
+            if (state == "connected") w.Ran = true;
             ShareChanged();
         }
 
@@ -508,13 +513,57 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
         // ------------------------------------------------------------ guests
 
-        /// <summary><c>{type:"watch", on}</c> from a phone.</summary>
+        /// <summary>
+        /// How long a watch lives without its connection. The picture goes straight from this PC to the watcher, so when
+        /// only the line through the relay drops it can simply go on (play test 2026-12-23: a short drop ended the
+        /// picture and its full screen). Only for a line that dropped by itself or was replaced by the same device; a
+        /// watcher the host removed, a new link and the end of the share stop the picture at once.
+        /// </summary>
+        public const int WatchKeepMs = 15000;
+
+        private static bool HasLine(Watch w, Dictionary<int, Conn> conns)
+        {
+            Conn now;
+            return conns.TryGetValue(w.Conn.Id, out now) && now == w.Conn && !w.Conn.Closed;
+        }
+
+        /// <summary>Its picture runs, or did a moment ago: when Wi-Fi drops, the picture breaks off together with the line and often comes back by itself.</summary>
+        private static bool Worth(Watch w) { return w.State == "connected" || w.Ran && w.State == "connecting"; }
+
+        /// <summary>The watch's device is still let in: its seat, or its place as a watcher, has not been given up.</summary>
+        private bool StillKnown(Watch w)
+        {
+            if (string.IsNullOrEmpty(w.Token)) return false;
+            string token;
+            return w.Seat == 0 ? _viewerTokens.ContainsKey(w.Token) : _session.SeatExists(w.Seat) && _seatTokens.TryGetValue(w.Seat, out token) && token == w.Token;
+        }
+
+        /// <summary>Ends watches that are only being kept for a dropped line. For the host's Remove and New Link.</summary>
+        private void EndKeptWatches(System.Predicate<Watch> which)
+        {
+            foreach (var w in new List<Watch>(_watches.Values)) if (!HasLine(w, _conns) && which(w)) EndWatch(w, "left", false);
+        }
+
+        /// <summary><c>{type:"watch", on, keep}</c> from a phone. <c>keep</c>: the watch whose picture still runs there after a dropped line.</summary>
         private void WatchMessage(Conn c, Dictionary<string, string> m)
         {
             bool viewer = c.Seat == 0 && ViewerOk(c);
             if (c.Seat == 0 && !viewer) return;
             Watch mine = null;
+            string me = viewer ? ViewerOf(c).Token : c.Token;
             foreach (var w in _watches.Values) if (w.Conn == c) { mine = w; break; }
+            if (mine == null) // the same device's watch from before its line dropped
+                foreach (var w in _watches.Values) if (w.Seat == c.Seat && !HasLine(w, _conns) && !string.IsNullOrEmpty(me) && w.Token == me) { mine = w; break; }
+            string keep; int kept;
+            if (mine != null && mine.Conn != c && Flag(m, "on") && _shareOn && m.TryGetValue("keep", out keep) && int.TryParse(keep, out kept) && kept == mine.W && Worth(mine) && mine.Conn.MayReturn)
+            {
+                mine.Conn = c;
+                mine.LostAtMs = -1;
+                if (viewer) mine.ViewerId = ViewerOf(c).Id;
+                _log((mine.Seat > 0 ? "seat " + mine.Seat : "watcher w" + mine.W) + " is back on conn " + c.Id + ": its screen share went on");
+                ShareNote(c, true, "");
+                return;
+            }
             if (!Flag(m, "on"))
             {
                 if (mine != null) EndWatch(mine, "stopped", false);
@@ -523,7 +572,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (!_shareOn || _shareConn == null || !_shareConn.HelloOk || _shareConn.Closed) { ShareNote(c, false, ShareNotOn); return; }
             if (mine != null) EndWatch(mine, "watching again", false);
             if (_watches.Count >= WatchLimit) { ShareNote(c, false, WatchFull(WatchLimit)); return; }
-            var nw = new Watch { W = ++_nextWatch, Conn = c, Seat = c.Seat, Home = c.How == "home network" || c.How == "this PC",
+            var nw = new Watch { W = ++_nextWatch, Conn = c, Seat = c.Seat, Token = me, ViewerId = viewer ? ViewerOf(c).Id : 0, Home = c.How == "home network" || c.How == "this PC",
                                  Name = viewer ? ViewerOf(c).Name : _session.NameOf(c.Seat) };
             _watches[nw.W] = nw;
             Send(_shareConn, new JsonOut().Obj().Str("type", "want").Num("w", nw.W).Num("seat", nw.Seat).Str("name", nw.Name)
@@ -607,8 +656,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 List<Watch> ended = null;
                 foreach (var w in _watches.Values)
                 {
-                    Conn now;
-                    bool alive = _conns.TryGetValue(w.Conn.Id, out now) && now == w.Conn && !w.Conn.Closed;
+                    bool alive = HasLine(w, _conns);
+                    if (!alive && w.Conn.MayReturn && Worth(w) && StillKnown(w))
+                    {
+                        if (w.LostAtMs < 0) { w.LostAtMs = _clock.NowMs; _log((w.Seat > 0 ? "seat " + w.Seat : "watcher w" + w.W) + " lost its line; its screen share is kept for " + WatchKeepMs / 1000 + " s"); }
+                        if (_clock.NowMs - w.LostAtMs < WatchKeepMs) continue;
+                    }
                     bool allowed = w.Seat == 0 ? ViewerOk(w.Conn) : w.Conn.Seat == w.Seat && _session.SeatExists(w.Seat);
                     if (!alive || !allowed)
                         (ended ?? (ended = new List<Watch>())).Add(w);

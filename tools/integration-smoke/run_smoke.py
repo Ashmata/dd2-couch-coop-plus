@@ -385,7 +385,7 @@ def run(tag, exe, shots):
         b.js("document.getElementById('name').value = 'Mallory'; document.getElementById('join').click()")
         check(T + "second device with the link: accepted as seat 3, with no heroes of its own",
               b.until("(__t.scr() === 'wait' || __t.scr() === 'lobby') && (w => w.title + ' · ' + w.textContent)(document.getElementById('who')).includes('Seat 3 · Mallory')", 10000)
-              and "No heroes are assigned to you yet." in b.js("__t.text()") and b.js("__t.q('button[data-skill]').length") == 0, b.js("__t.text()")[:200])
+              and "You have no hero right now." in b.js("__t.text()") and b.js("__t.q('button[data-skill]').length") == 0, b.js("__t.text()")[:200])
         check(T + "the first device sees the new seat and keeps its own", a.until("(w => w.title + ' · ' + w.textContent)(document.getElementById('who')).includes('Seat 2 · Quinn')", 3000))
 
         # ---------- an old-style link ----------
@@ -473,7 +473,7 @@ def run_camp(exe, shots):
                 a.js("__t.one('#crewback').click()")
                 check(T + "players: taken back", a.until("!!__t.one('#crewask')", 4000), a.js("__t.sheet()"))
                 a.js("__t.one('#sheetClose').click()")
-                # From the Bag tab (Ashmata, 2026-12-21: trinkets could be given from the bag, Inn and coach items led nowhere).
+                # From the Bag tab (2026-12-21: trinkets could be given from the bag, Inn and coach items led nowhere).
                 a.js("__t.one('#tab-bag').click()"); a.until("__t.scr() === 'bag'"); a.js("__t.one('[data-bagsort=\"\"]').click()"); a.js("__t.one('[data-item=\"lute\"]').click()")
                 check(T + "bag at the Inn: an Inn item has a 'Use it now' button", a.until("!!__t.one('#toroom') && __t.one('#toroom').textContent === 'Use it now'", 3000), a.js("__t.sheet()"))
                 a.shot(os.path.join(shots, "smoke-inn-bag-item.png"))
@@ -839,11 +839,11 @@ def cp_wait(fn, seconds):
 
 
 def default_shots():
-    # Started through \\wsl.localhost\<distro>\...: put screenshots in that distro's /tmp/opencode/dd2, as the other checks do.
+    # Started through \\wsl.localhost\<distro>\...: put screenshots in that distro's /tmp/dd2cc, as the other checks do.
     parts = HERE.replace("/", "\\").split("\\")
     if HERE.startswith("\\\\") and len(parts) > 4 and parts[2].lower().startswith("wsl"):
-        return "\\\\" + "\\".join(parts[2:4] + ["tmp", "opencode", "dd2"])
-    return os.path.join(tempfile.gettempdir(), "opencode", "dd2")
+        return "\\\\" + "\\".join(parts[2:4] + ["tmp", "dd2cc"])
+    return os.path.join(tempfile.gettempdir(), "dd2cc")
 
 
 def run_gate(exe, shots):

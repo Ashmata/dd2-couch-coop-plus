@@ -194,6 +194,8 @@ namespace WebHostHarness
 
             public bool Highlight(string moment, string optionId, out string error) { error = null; if (optionId != null) _log("journey: highlight " + moment + " " + optionId); return true; }
 
+            public bool TryCloseBag(out string error) { return Call("TryCloseBag()", true, null, () => { }, out error); }
+
             public bool TryRetreat(out string error)
             {
                 return Call("TryRetreat()", true, null, () => Retreat(), out error);

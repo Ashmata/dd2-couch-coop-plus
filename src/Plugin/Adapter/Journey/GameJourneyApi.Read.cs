@@ -22,6 +22,7 @@ using Assets.Code.Map.Minimap;
 using Assets.Code.Story;
 using Assets.Code.Story.Events;
 using Assets.Code.UI;
+using Assets.Code.UI.Canvases;
 using Assets.Code.UI.Managers;
 using Assets.Code.UI.Screens;
 using Assets.Code.UI.Story;
@@ -131,6 +132,9 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Journey
             public CommonUiBhv Ui;
             /// <summary>Which controller tab matches the window the host has open: heroes, bag, map or null.</summary>
             public string HostScreen;
+            /// <summary>On the road: the bag window is open; it is open by itself (no loot or shop beside it); how many stacks too many the bag holds.</summary>
+            public bool BagShown, BagOpen;
+            public int BagOver;
             public int Signature;
             /// <summary>A decision screen is (or may be) up: refresh the detail more often.</summary>
             public bool Live { get { return Story || Dialog || Lair || Boss || ForkActive || RegionScreen || Embark; } }
@@ -148,6 +152,39 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Journey
                 try { return Singleton<GameModeMgr>.HasInstance() && GameModeMgr.CurrentMode != null && ReferenceEquals(GameModeMgr.CurrentMode, GameModeType.MAIN_MENU); }
                 catch { return false; }
             }
+        }
+
+        /// <summary>The bag window is open and nothing that needs it (loot, a shop, the hospital) is open beside it.</summary>
+        private static bool BagAlone(CommonUiBhv ui) { return ui != null && ui.IsInventoryActive && !ui.IsLootActive && !ui.IsAnyStoreActive && !ui.IsHospitalActive; }
+
+        /// <summary>
+        /// Closes the bag window as its close button and I do. For the bag the game opened because it was too full to drive:
+        /// it stays open afterwards, without a close button. Refused while it is still too full, while something else is
+        /// open with it, and while the host has an item in hand.
+        /// </summary>
+        public static bool TryCloseBag(out string error)
+        {
+            error = null;
+            LastActionNote = null;
+            try
+            {
+                CommonUiBhv ui = SingletonMonoBehaviour<CommonUiBhv>.HasInstance(false) ? SingletonMonoBehaviour<CommonUiBhv>.Instance : null;
+                if (InFight() || !ReferenceEquals(GameModeMgr.CurrentMode, GameModeType.DRIVING)) { error = "Not on the road"; return false; }
+                if (!BagAlone(ui)) { error = "The bag is not open by itself"; return false; }
+                if (ui.IsConfirmationDialogActive) { error = "The game is asking something"; return false; }
+                if (ui.IsCharacterSheetActive || ui.IsStageCoachSheetActive) { error = "Another window is open beside the bag"; return false; }
+                if (Singleton<GameTypeMgr>.Instance.PlayerInventory.IsOverfilled) { error = "The bag is still too full"; return false; }
+                if (SingletonMonoBehaviour<DragCanvasUiBhv>.HasInstance(false))
+                {
+                    DragCanvasUiBhv hand = SingletonMonoBehaviour<DragCanvasUiBhv>.Instance;
+                    if (hand.IsDragging || hand.IsSlotSelect) { error = "The host is moving an item"; return false; }
+                }
+                Invalidate();
+                Native(() => ui.HidePlayerInventory());
+                LastActionNote = "CommonUiBhv.HidePlayerInventory()";
+                return true;
+            }
+            catch (Exception e) { return Fail("TryCloseBag", e, out error); }
         }
 
         private static Gate ReadGate()
@@ -203,7 +240,18 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Journey
                 }
                 g.ForkActive = g.Driving && !g.Story && ForkMayBeUp();
                 if (s_modeName != null && s_modeName == GameModeType.MAIN_MENU?.GetName()) g.HostScreen = "drive"; // the main menu needs the mouse
+                if (g.Driving && !g.Combat && g.HostScreen != null)
+                {
+                    try
+                    {
+                        g.BagShown = ui.IsInventoryActive;
+                        g.BagOpen = BagAlone(ui);
+                        if (g.BagShown) g.BagOver = Singleton<GameTypeMgr>.Instance.PlayerInventory.OverfilledCount;
+                    }
+                    catch (Exception e) { s_exceptions++; LogErrorOnce("gate.bag", Describe(e)); }
+                }
                 h = h * 31 + (g.HostScreen == null ? 0 : g.HostScreen[0]);
+                h = h * 31 + (g.BagShown ? 1 + 2 * g.BagOver : 0) + (g.BagOpen ? 1 : 0);
                 h = h * 31 + ((g.Dialog ? 1 : 0) | (g.Lair ? 2 : 0) | (g.Story ? 4 : 0) | (g.Boss ? 8 : 0) | (g.ForkActive ? 16 : 0) | (ui != null ? 32 : 0));
 
                 if (g.Inn)
@@ -245,6 +293,9 @@ namespace Dd2CouchCoopPlus.Plugin.Adapter.Journey
             s.LastEvent = LastEventName;
             s.GameMode = g.Mode;
             s.HostScreen = g.HostScreen;
+            s.BagShown = g.BagShown;
+            s.BagOpen = g.BagOpen;
+            s.BagOver = g.BagOver;
             bool combat = g.Combat, inn = g.Inn, driving = g.Driving, embark = g.Embark, story = g.Story;
 
             // ---- place

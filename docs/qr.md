@@ -1,6 +1,6 @@
 # QR code generation
 
-`src/Plugin/Qr/QrMatrix.cs` — `QrMatrix.TryEncode(string text, out bool[,] modules)`.
+`src/Plugin/Qr/QrMatrix.cs`: `QrMatrix.TryEncode(string text, out bool[,] modules)`.
 
 - Own implementation (no third-party code, so no notices file): byte mode with UTF-8, error correction level M,
   smallest fitting version from 1 to 10, best of the 8 masks by the standard's penalty score.

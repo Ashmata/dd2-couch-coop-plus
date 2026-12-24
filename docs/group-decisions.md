@@ -1,12 +1,12 @@
 # Group decisions: when they happen and how they look
 
-Status: design, from Ashmata's feedback after the fourth test session (2026-12-06): everyone must press Rest to leave the Inn; vote on mission select; vote at road forks; think through the rest and show it on the phone in a polished way. Built and played in the game; the rules were last changed after the play test of 2026-12-10. Where the design text and "Implementation notes" differ, the notes are what the mod does.
+Status: design, from feedback after the fourth test session (2026-12-06): everyone must press Rest to leave the Inn; vote on mission select; vote at road forks; think through the rest and show it on the phone in a polished way. Built and played in the game; the rules were last changed after the play test of 2026-12-10. Where the design text and "Implementation notes" differ, the notes are what the mod does.
 
 ## Principles
 
-1. **Two shapes only.** A **vote** (pick one of several; the most picks win, and the dice settle a tie: Ashmata, 2026-12-23) and a **ready check** (everyone presses the same button; nobody is outvoted). Players learn two screens, not ten.
+1. **Two shapes only.** A **vote** (pick one of several; the most picks win, and the dice settle a tie: 2026-12-23) and a **ready check** (everyone presses the same button; nobody is outvoted). Players learn two screens, not ten.
 2. **The host votes by playing normally.** When the host clicks a road, a choice or a button in the game itself, that click becomes the host's vote or "ready", not the final decision. The game waits for the others.
-3. **The game waits; no hidden timers.** At a fork the coach stops until the vote is settled. Nothing is decided because someone was slow. **A vote waits for an away player until the host acts** (Ashmata, 2026-12-11): a seated player who is quiet, asleep, disconnected or has closed the tab holds every group vote (fork, leave, abandon, expedition, the game's Yes/No questions, the dice and their tie rounds) until they are back and answer, or until the host presses "Play for Them" or Remove in F8. Why: someone can step away in real life while the others vote; if the host needs to move on, they take control in F8. It is never a dead end the host cannot see: the Shared Screen says "Waiting for Quinn (away): press F8 to play for them." and the bottom line of F8 says "The vote waits for Quinn, who is away. Play for Them or Remove lets the others go on." The one timer is the dice: after 45 s the dice of players who are present and simply not pressing roll by themselves. The die of a player who is away or played for is thrown by the host only ("Roll for Quinn"), on the first throw as after a tie, and never by a timer. Ready checks (Inn "Set out", retreat) wait 10 seconds for a dropped connection, then go on without it. Quit and menu questions are the host's alone (see "Host-only questions").
+3. **The game waits; no hidden timers.** At a fork the coach stops until the vote is settled. Nothing is decided because someone was slow. **A vote waits for an away player until the host acts** (2026-12-11): a seated player who is quiet, asleep, disconnected or has closed the tab holds every group vote (fork, leave, abandon, expedition, the game's Yes/No questions, the dice and their tie rounds) until they are back and answer, or until the host presses "Play for Them" or Remove in F8. Why: someone can step away in real life while the others vote; if the host needs to move on, they take control in F8. It is never a dead end the host cannot see: the Shared Screen says "Waiting for Quinn (away): press F8 to play for them." and the bottom line of F8 says "The vote waits for Quinn, who is away. Play for Them or Remove lets the others go on." The one timer is the dice: after 45 s the dice of players who are present and simply not pressing roll by themselves. The die of a player who is away or played for is thrown by the host only ("Roll for Quinn"), on the first throw as after a tie, and never by a timer. **Every "everyone ready" follows the same rule** (2026-12-23, after a play test where the coach left ten seconds after the host's own phone dropped): setting out from the Inn, a retreat, choosing heroes, the Altar, leaving a road shop. A retreat question still goes away by itself after 30 seconds without everyone's answer. Quit and menu questions are the host's alone (see "Host-only questions").
 4. **Picks are visible as they are made.** It is a co-op game: seeing "Quinn wants the left road" starts the conversation. The dice only appear when the options with the most picks are level once everyone has picked.
 5. **The phone shows the decision; the Shared Screen shows the world.** The phone never redraws the map. It shows the options as cards with the game's own icons and words, and where each player stands.
 6. **One decision at a time,** and it takes over the Play tab. Heroes and Bag stay reachable; a bar reminds you a decision is waiting.
@@ -22,9 +22,9 @@ Status: design, from Ashmata's feedback after the fourth test session (2026-12-0
 | Shrine of Reflection: which hero | Vote | That hero's owner then plays it. |
 | Lair: continue or leave after a fight | Vote | |
 | **Retreat** from a fight | Ready check, any "no" cancels | Any player can propose it. |
-| Entering a stop | No decision | Ashmata, 2026-12-06: arriving at a stop never needs a group ready. |
-| **Leaving a major stop**: the Inn, a Lair, a region's guardian fight, the Mountain | Ready check | Ashmata, 2026-12-06: only major stops. The coach does not move on until everyone is ready, so players can sort out heroes and loot first. |
-| Leaving a simple stop: Shrine of Reflection, an ordinary fight, encounters, hospital, hoarder, and the rest | No decision | Ashmata, 2026-12-06. |
+| Entering a stop | No decision | 2026-12-06: arriving at a stop never needs a group ready. |
+| **Leaving a major stop**: the Inn, a Lair, a region's guardian fight, the Mountain | Ready check | 2026-12-06: only major stops. The coach does not move on until everyone is ready, so players can sort out heroes and loot first. |
+| Leaving a simple stop: Shrine of Reflection, an ordinary fight, encounters, hospital, hoarder, and the rest | No decision | 2026-12-06. |
 | **Rest at the Inn** (ending the evening) | Ready check | "Everyone must press Rest." |
 | **Next region** when leaving the Inn | Vote | "Mission select" between regions. Options show the region, its modifier and goal. |
 | **Embark** | Ready check | Irreversible; press and hold. |
@@ -32,7 +32,7 @@ Status: design, from Ashmata's feedback after the fourth test session (2026-12-0
 | Entering the Mountain / final boss | Ready check | |
 | Abandon the run | Ready check, any "no" cancels | |
 | Loot: take | No decision | Either player takes; items go to the shared bag. |
-| Loot: discard to make room | Ready check | |
+| Loot: discard to make room | "Drop from bag": more than half of the connected players, like the shopping cart | `DropFeed` |
 | Buying, healing, mastery | No decision | Shared purse rules (or host-only spending). |
 | Pause, options, save and quit | Host | |
 
@@ -65,7 +65,7 @@ Status: design, from Ashmata's feedback after the fourth test session (2026-12-0
 
 ## How it looks on the Shared Screen
 
-A banner at the bottom right in a fight (elsewhere only for a host without a phone, docs/host-panel.md): the question, a badge per player with a tick or ring, and the dice when they roll. The host sees their own click registered as "Your vote: left road. Waiting for Quinn."
+A banner at the bottom centre in a fight (elsewhere only for a host without a phone, docs/host-panel.md): the question, a badge per player with a tick or ring, and the dice when they roll. The host sees their own click registered as "Your vote: left road. Waiting for Quinn."
 
 ## What the mod must do in the game
 
@@ -102,7 +102,7 @@ What the server side really does, where the text above leaves room or was overta
 Protocol, as built:
 - `state` is `open`, `resolved` or `cancelled`. A split vote is `roll` first: no result is sent until every die is thrown by `{type:"roll", decision}` from a phone, Roll on the Shared Screen, or the host choosing again (gamepad); see "Who throws which die". Present players' dice roll by themselves after 45 s, and all dice when no guest is left. One round per press (play test 2026-12-10): a round that ends in a tie is sent as `rolling` with `dice` (the rounds thrown so far, `[{rolls:[{seat,value}]}]`) while it tumbles, then `roll` again with the same `dice` and `tied` (the seats that roll next). Only a tied player's `roll` throws the present tied players' dice of the next round, and the host's press those of tied players who are away or played for; nothing re-rolls by itself except the 45 s fallback. The last round is `resolved` with `result.how: "dice"` and every round in `result.dice`; the page animates the rounds it has not shown yet.
 - `result.how` is `agreed`, `majority`, `dice`, `single` or `split` (the question needed everyone and the picks differed, so the answer is no). `host` is not used. `winnerSeat` is `null` for `agreed`. `result.text` is a sentence ("The coach takes the left road."; after a game refusal: "The game refused: <reason> The host decides on the Shared Screen.").
-- Majority (Ashmata, 2026-12-23): once every waited-for seat has picked, the option with the most picks wins (`how: "majority"`): 2 to 1, or 2-1-1 with four players. Nothing is settled early, so the last player still counts.
+- Majority (2026-12-23): once every waited-for seat has picked, the option with the most picks wins (`how: "majority"`): 2 to 1, or 2-1-1 with four players. Nothing is settled early, so the last player still counts.
 - Dice: only for a tie at the top (1-1, 1-1-1, 2-2, 1-1-1-1). One die per seat behind the level options, highest wins and that seat's option wins; only the seats tied at the top roll again (after 20 ties the lowest seat number wins).
 - `decision.v` is set when the decision opens and never moves. A request with an older `v`, another decision's id, or for a decision that is already settled gets `stale` ("That decision is already settled.").
 - A settled or cancelled decision stays in every view for 3 s (checked every frame, so 3.0 to about 3.05 s), or until the next decision opens, whichever is first.
@@ -148,14 +148,14 @@ The host's clicks (`NativeInputGuard.NativeDecisionHandler` -> `CoopHub.OnNative
 - Always passed while the adapter is replaying, and while no guest counts (see above).
 - `NativeInputGuard.LastDecisionNotice` is fed with the banner line, for example "Which road? You: Left road. Waiting for Quinn."
 
-**One ready-up (Ashmata, 2026-12-08).** Every "is everyone ready?" on the phones is the same circle: hold until the ring is full, tap to undo (`readyCircle` in the page: Inn, hero selection, Altar, road shops, retreat). Checking out the cart stays a quick tap.
+**One ready-up (2026-12-08).** Every "is everyone ready?" on the phones is the same circle: hold until the ring is full, tap to undo (`readyCircle` in the page: Inn, hero selection, Altar, road shops, retreat). Checking out the cart stays a quick tap.
 
-Leaving the Inn, step by step: (1) on the Inn page, in any order and changeable: rooms, cart, and each player's wish for the next region (`propose` `where:<index>`; `place.where`, `place.wishes`). The game is told nothing yet; (2) everyone holds "Set out" (`propose` `rest` / `unrest`; `place.resting`, `place.awake`). At least one wish is needed; who has none goes along. A wish that changes the set of wanted regions clears everyone's ready. Only a press leaves, never a phone dropping off; (3) the last one ready: the open room on the PC is closed (refused for unconfirmed trainer picks or a game question), the region is settled at once from the wishes of everyone who is connected and not played for (dice if wishes differ; nobody who just dropped is waited for, and "Play for Them" stays on), shown for 3 s, then `TryAdvanceInn()` and "yes" on the game's dialog; (4) the screen after the Inn (`StepEmbark`): no new relationships = `TryEmbark()` by itself after 2.5 s; otherwise they are revealed (`TryRevealRelationships`) and one Continue (`propose` `go`) from anyone, or the game's own button, goes on. Any refusal puts everyone back in the rooms with a notice.
+Leaving the Inn, step by step: (1) on the Inn page, in any order and changeable: rooms, cart, and each player's wish for the next region (`propose` `where:<index>`; `place.where`, `place.wishes`). The game is told nothing yet; (2) everyone holds "Set out" (`propose` `rest` / `unrest`; `place.resting`, `place.awake`). At least one wish is needed; who has none goes along. A wish that changes the set of wanted regions clears everyone's ready. Only a press leaves, never a phone dropping off: a player press, or the host's Play for Them or Remove for the last one missing; (3) the last one ready: the open room on the PC is closed (refused for unconfirmed trainer picks or a game question), the region is settled at once from the wishes of everyone who is ready and not played for, also when their phone has fallen asleep since (dice if wishes differ; "Play for Them" stays on), shown for 3 s, then `TryAdvanceInn()` and "yes" on the game's dialog; (4) the screen after the Inn (`StepEmbark`): no new relationships = `TryEmbark()` by itself after 2.5 s; otherwise they are revealed (`TryRevealRelationships`) and one Continue (`propose` `go`) from anyone, or the game's own button, goes on. Any refusal puts everyone back in the rooms with a notice.
 
 Banner: while a decision is in the views, the host banner (`PanelModel.Banner`) is the decision line instead of the turn line: "Which road? You: not picked yet. Waiting for Quinn.", then "Which road? The coach takes the left road. (dice: Ash 14, Quinn 9)".
 
 Differences from the design text and open ends:
-- Hospital / hoarder "done here", hero draft, shrine hero vote, replacement hero, the Mountain's entry check, abandon run and loot discard are not built.
+- Hospital / hoarder "done here", hero draft, shrine hero vote, replacement hero, the Mountain's entry check and abandon run are not built.
 - The host cannot say "No, keep going" to a retreat from the game itself. `CoopHub.DeclineAsHost()` exists for a panel button; until then only guests can decline.
 - The page shows "Someone said no" for a ready check the game called off (cancelled with no `declinedBy`); the server's sentence is in `why` and in the notices.
 - Encounter cards: `desc` is the party-side preview icons as text ("Loot 2, Stress 1"), foe-side previews are tags ("Foe: ..."); the game gives no better wording yet.
@@ -163,7 +163,7 @@ Differences from the design text and open ends:
 - Region re-vote: once a region is chosen, the host clicking a region on the Shared Screen starts a new vote.
 
 
-## Dice on the Shared Screen (Ashmata, 2026-12-06)
+## Dice on the Shared Screen (2026-12-06)
 
 When picks differ, the dice roll on the game screen and the phones together, and **the game acts only after they have landed**: drum roll while they tumble (2.6 s, slowing down), the game's critical-hit sound as they land (no flash), 0.6 s of suspense before the winner is ringed and named, then 3.5 s on the result (1.5 s between tied rounds). Until then the coach hold is refreshed and native clicks are swallowed. If the moment disappears meanwhile (the coach passed the fork), nothing is done and a notice says why. If the guest leaves mid-roll, the result still counts. Code: `HostDice`, `DiceTrack`, `DiceOverlay`, `DecisionDirector.Handle` / `CarryOut`, `Session.KeepParty`.
 
@@ -178,11 +178,11 @@ One real d20 per player, drawn live on both screens from the same recipe; nothin
 - **In step.** The Shared Screen plays a die from the moment it was thrown (`HostDice.Die.CastMs`); the host sends `ago` with every thrown die and each phone starts the same tumble that far in. A phone that joins or wakes after the tumble shows the die at rest.
 - **Places.** One row in seat order on both screens; every die keeps its slot for the whole roll. A die not thrown yet lies on a corner (five faces round a point, no number on top), dimmed. After a tie only the tied dice are thrown again; the others stay where they landed, dimmed.
 - **Less motion** (the phone's setting or the page's switch; `PanelSettings.ReducedMotion` on the Shared Screen): no tumble, the die lies at rest on its value at once.
-- **Preview pictures:** `docs/design/reference/dice-2026-12-11/` (phone: `tools/controller-mock/dice_shots.py`; Shared Screen: `dice-01` to `dice-08` in `tools/panel-preview`).
+- **Preview pictures:** `tools/controller-mock/dice_shots.py` makes them for the phone; `dice-01` to `dice-08` in `tools/panel-preview` for the Shared Screen.
 
-## No dead ends (review of 2026-12-08)
+## No dead ends (2026-12-08)
 
-- **Host on a phone.** Once "This is my own phone" was pressed, the host's seat goes away like any other when that phone drops: a vote waits for it as for any other seat (see "Implementation notes"), and ready checks, Set out, hero selection and road shops do not wait for it. A host at the PC is always present, as before.
+- **Host on a phone.** Once "This is my own phone" was pressed, the host's seat goes away like any other when that phone drops: a vote waits for it as for any other seat (see "Implementation notes"), and so does every "everyone ready". The host answers for it on the PC: Embark, Retreat or the shop's exit there is their Ready. A host at the PC is always present, as before.
 - **Play for them.** A seat the host plays for is never waited for. Only something the player does ends it, not the phone's ping.
 - **One option.** An encounter with a single choice is a card with one button; the first press from anyone goes on. The expedition (confession) is the exception: it decides the whole run, so even the single one of a new game (Denial) waits for every player.
 - **Questions from the game** (`moment: "dialog"`): any other yes/no dialog opens as a card (abandon the run, discard, ...). While it is voted on, the host's click on the game's Yes or No is the host's vote, not the answer (play test 2026-12-10); a notice with only one button still goes straight to the game. A yes needs everyone; if the picks differ the answer is no, without dice and without a majority (`Session.OpenVote`, `unlessAll`). Leaving the Inn only says yes to the Inn's own dialog. A vote belongs to one question (dialog type, title and text): if the game shows another, the vote is called off and the new question gets its own; the answer is checked against the screen once more just before it is pressed.
@@ -190,30 +190,30 @@ One real d20 per player, drawn live on both screens from the same recipe; nothin
 - **Road shops.** If the game's exit does not close the shop within 3 s, a notice says so.
 - The phone's "F8 menu" button is only on the host's own phone.
 
-## Review fixes (2026-12-11)
+## Fixes found in review (2026-12-11)
 
-Holes a reviewer reproduced in the rules above; each has a regression test in `tests/Bridge/DecisionTests.cs` ("holes found by the review of 2026-12-11") or `tests/Core/GroupDecisionTests.cs`.
+Holes in the rules above, found in review; each has a regression test in `tests/Bridge/DecisionTests.cs` ("holes found by the review of 2026-12-11") or `tests/Core/GroupDecisionTests.cs`.
 
 - **Quiet phone.** Opening a vote and passing a host click now ask "does any guest count" (`Session.AnyGuestCounted`), not "is any guest connected".
 - **No Yes past an open vote**, and no expedition signature either (see the host's clicks above).
-- **A device that left while waiting.** A waiting request survives its connection closing (screen lock, Wi-Fi blip, closed tab): the phone's stored token resumes the same request when it is back, without asking again (Ashmata, 2026-12-11). Meanwhile the host's list shows it as "Quinn (phone asleep)". Let Them In or "This is my own phone" still work while it is away: the seat is theirs and the phone walks straight in when it wakes. With no connection for 5 minutes (`CoopHub.PendingExpiresMs`) the request is dropped; the host can refuse it any time. Only for a request that expired or was refused does Accept answer "That device is no longer waiting." Backstop: once a second, any seat no connection holds is marked as Away, so the Shared Screen and F8 name it and tell the host what to press.
+- **A device that left while waiting.** A waiting request survives its connection closing (screen lock, Wi-Fi blip, closed tab): the phone's stored token resumes the same request when it is back, without asking again (2026-12-11). Meanwhile the host's list shows it as "Quinn (phone asleep)". Let Them In or "This is my own phone" still work while it is away: the seat is theirs and the phone walks straight in when it wakes. With no connection for 5 minutes (`CoopHub.PendingExpiresMs`) the request is dropped; the host can refuse it any time. Only for a request that expired or was refused does Accept answer "That device is no longer waiting." Backstop: once a second, any seat no connection holds is marked as Away, so the Shared Screen and F8 name it and tell the host what to press.
 - **A removed player leaves nothing behind**: their "ready to set out", region wish and retreat pause do not pass to the next player who gets that seat number.
 - **"Already handled"** is forgotten as soon as the game shows something else, also while no guest is there, so the next Lair prompt or expedition screen is voted on.
 - **Missing hooks.** If a game update leaves one of the game's decision controls unhooked, the bottom line of F8 says "Group votes are off for: road forks, ... The host's click decides there. Update the mod." (`NativeInputGuard.VoteGapsLine`, words in `InputGuard/VoteGaps.cs`, `CoopHub.VoteGaps`).
 
 Backstop, updated: the once-a-second check still marks a seat no connection holds as Away, so the banner and F8 name it; it no longer frees a vote.
 
-## Rules chosen by the owner (Ashmata, 2026-12-11)
+## Rules chosen by the owner (2026-12-11)
 
 | Question | Decision | Where it lives |
 |---|---|---|
 | How long an away player holds a vote | Until the host acts: "Play for Them" or Remove in F8. No timeout of any kind | `Session.VoteSeats` and `Session.WaitingOn` (`src/Core/Session.Decisions.cs`); the lines the host reads are `DecisionDirector.BannerLine` and `AwayHoldLine` |
 | Dice and an away player | The host alone throws the die of a player who is away or played for, on the first throw as after a tie (see "Who throws which die") | `DecisionDirector.Roll`, `Cast`, `HostThrows`; `HostDice.Die.CastMs` |
-| Grace for Inn "Set out" and retreat ready checks | 10 seconds after a connection drops, then as before (not waited for) | `SessionOptions.ReadyGraceMs`, `Session.HoldsReadyCheck`, `DecisionDirector.NotResting` |
+| "Everyone ready" (Inn, retreat, heroes, Altar, road shops) | No timer: waits for every seat until the host presses Play for Them or Remove | `Session.VoteSeats`, `DecisionDirector.NotResting` and `LeaveIfLetGo`, `CampFeed.Counts` and `GoIfLetGo`, `InnFeed.StillShopping` |
 | Menu and quit questions | The host's alone, never a vote, also while another vote is open | `DecisionDirector.HostOnlyDialogTypes`, `IsHostOnlyDialog`; the type comes from `GameJourneyApi.DialogTypeName` |
 | Discarding the remaining loot | Unchanged: one player's press is enough | `LootFeed.cs`, the `leave` verb |
 
-### Who throws which die (Ashmata, 2026-12-11)
+### Who throws which die (2026-12-11)
 
 Every die has its own throw (`HostDice.Die.CastMs`); a round is thrown, and the roll goes on, once every die of it has been.
 

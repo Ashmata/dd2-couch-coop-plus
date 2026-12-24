@@ -1,4 +1,8 @@
-# Controller protocol, version 1 (first proof: combat only)
+# Controller protocol (versions 1 to 3)
+
+This page grew with the mod. Version 1 (combat only) comes first, then what versions 2 and 3 added. The game runs version 3 only.
+
+## Version 1: combat
 
 Transport: one WebSocket per controller at `ws://<host>:<port>/ws?t=<sessionToken>`. The page is served from `GET /` on the same port and reads `t` from its own address. Text frames, one JSON object each, max 8 KB from the controller. Server messages may be larger.
 
@@ -59,7 +63,7 @@ Rules of the road:
 - `turn.phase`: `"idle"` (not in combat), `"choose"` (a hero is waiting for an order), `"acting"` (an order is being carried out or an animation is playing), `"enemy"` (an enemy is acting).
 - `turn.skills` is present only when `phase` is `"choose"` and `youMayAct` is true. The pass skill is not listed; use `canPass`. `kind` is `"skill"`, `"move"` or `"item"`. Names are plain text (any game markup is stripped by the server).
 - `turn.v` changes whenever a new choice opens. Send it back as `act.v`.
-- Seats carry `slow`. Heroes carry `next` (the seat it goes to when this turn is over; `nextHost`: the host ordered it, so its player cannot stop it) and `was` (the seat that played it before). `asks` lists open questions: `id`, `hero`, `from`, `answer` (you may answer it).
+- Seats carry `slow`. Heroes carry `next` (the seat it goes to when the action under way is over; a hero still waiting for its order goes over at once; `nextHost`: the host ordered it, so its player cannot stop it) and `was` (the seat that played it before). `asks` lists open questions: `id`, `hero`, `from`, `answer` (you may answer it).
 - `youMayAct` is true when the acting hero is yours, or you are the host and Play for Them is on for its owner (the seat's `takeover` field).
 - `notices`: newest last, at most 20.
 
@@ -109,6 +113,7 @@ and each entry of `heroes[]` may carry a `sheet`:
   "path": "Sharpshot",
   "stats": [ { "key": "speed", "label": "Speed", "value": "5" } ], "fit": [40,40,100,60], "reach": [60,60,60,20], "aid": "1234", "roles": [ "Healer" ], "goal": "...",
   "quirks": [ { "name": "Hard Noggin", "good": true, "desc": "..." } ],
+  "bonds": [ { "hero": 269, "label": "Friendly", "tone": 1, "formed": false, "score": 15, "max": 20, "desc": "..." } ],
   "skillSlots": 5,
   "skills": [ { "id": "hwm_wicked_slice", "name": "Wicked Slice", "equipped": true, "mastered": false,
                 "locked": false, "desc": "...", "icon": "/icon/skill/hwm_wicked_slice.png" } ],
@@ -120,8 +125,9 @@ and each entry of `heroes[]` may carry a `sheet`:
 
 - `manage.open` is true when the game allows loadout and equipment changes (not during a fight). When false, `why` is a short sentence to show ("In a fight"). `manage.v` changes each time management opens.
 - Sheets are sent for all four heroes to every seat. A controller shows other players' heroes read-only.
+- `bonds` is the game's Relationships page (R): one entry per other hero. `formed` = a real relationship ("Respectful"); otherwise `label` is the affinity level. `tone` 1 good, 0 neutral, -1 bad. Left out when there are none.
 - `bag.items[].key` identifies one stack in the bag for this view only. `kind` is `trinket`, `combat`, `inn`, `stagecoach` or `other`. `usableBy` lists hero ids that may equip it (class restrictions already applied by the server); only `trinket` and `combat` items have it.
-- `desc` strings are plain text, at most 300 characters. Icons follow the version 1 icon rules; item icons use `/icon/item/<id>.png`.
+- `desc` strings are plain text, at most 300 characters (600 for a relationship). Icons follow the version 1 icon rules; item icons use `/icon/item/<id>.png`.
 - A slot in `trinkets` is `null` when empty. `combatItem` uses the same item shape or `null`.
 
 ### Controller to server
@@ -170,7 +176,7 @@ Behaviour to know:
 
 ## Version 3: sealed channel, link key in the fragment (applies to local and remote play)
 
-PIN removed 2026-12-15 (Ashmata): version 3 used to carry a 6-digit PIN (`hi.pin`, `hello.pin`, `welcome` status `"pin"` with `triesLeft`). None of that exists any more. A new device joins with the link key and the host's Accept. The invite sent the link and the PIN together, so the PIN protected nothing that Accept does not already protect.
+PIN removed 2026-12-15: version 3 used to carry a 6-digit PIN (`hi.pin`, `hello.pin`, `welcome` status `"pin"` with `triesLeft`). None of that exists any more. A new device joins with the link key and the host's Accept. The invite sent the link and the PIN together, so the PIN protected nothing that Accept does not already protect.
 
 Replaces the `?t=<token>` scheme of version 1. Message contents (hello, view, act, manage, result, ...) are unchanged; they now travel inside sealed frames. Wire format of frames, key id and connection ids: `docs/sealed-channel.md`.
 
@@ -201,7 +207,7 @@ Any frame that fails to open closes the connection (code 1008). A connection tha
 
 ### Implementation notes (server, v3)
 
-What the server really does, where the text above leaves room. Code: `src/Plugin/Web/MiniServer.cs`, `src/Plugin/Coop/CoopHub.cs` (+ `Coop/Hub/*.cs`). Wiring into the game: `docs/remote-wiring.md`.
+What the server really does, where the text above leaves room. Code: `src/Plugin/Web/MiniServer.cs`, `src/Plugin/Coop/CoopHub.cs` (+ `Coop/Hub/*.cs`).
 
 Handshake:
 - `hi` is sealed and is the first frame on the connection. It leaves on the hub's next frame after the upgrade (a few milliseconds in game), and the 5 seconds count from then.
@@ -287,9 +293,9 @@ else the remote play link) with a one-time code after the key, `…/#k=<key>&h=<
 For game screens no other card covers. Server code: `src/Plugin/Coop/Screens/ScreenFeed.cs` (game-free), `src/Plugin/Coop/Hub/ScreenCards.cs` (wiring), `src/Plugin/Adapter/Screens/GameScreensApi.cs` (game side).
 
 Server → controller `screens`: `cards[]`, sent to each connection on connect and whenever what that seat sees changes. Each card: `kind`, `key` (the same while it is the same screen), `title`, `text`, `lines[]`, `may` (this seat may press), `button`, and per kind:
-- `runEnd` (the run's results): `ready[]`, `waiting[]` (seats with a phone connected that are not ready). Every phone says Ready; the last one makes the server press the results' Continue.
+- `runEnd` (the run's results): `ready[]`, `waiting[]` (everyone at the table who is not ready, also a player who is away; not one the host plays for). Every phone says Ready; the last one makes the server press the results' Continue.
 - `tutorial`: anyone's "Got it" closes the tutorial page (the game's own close).
-- `memory` (the Altar of Hope's memory picker): `hero`, `heroName`, `chooser` (0 = anyone), `chooserName`, `options[]` (`id`, `name`, `desc`). The hero's owner chooses; anyone may when the owner has no phone connected.
+- `memory` (the Altar of Hope's memory picker): `hero`, `heroName`, `chooser` (0 = anyone), `chooserName`, `options[]` (`id`, `name`, `desc`). The hero's owner chooses. One who is away is waited for (`text` says so) until the host presses Play for Them or Remove; then the host chooses. For the host's own heroes anyone may when the host has no phone.
 - `heroDeath`: only in the owner's cards, for 2 minutes or until OK. Everyone also gets a notice "Vann has died (Quinn's hero)". Nothing to press on the Shared Screen.
 - `stuck`: "The Shared Screen needs a click", when one of those screens is up but cannot be read, or reading throws. Anyone's Continue presses that screen's own Continue / close.
 

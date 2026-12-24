@@ -73,6 +73,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         /// <summary>The shopping cart; null = no shop, or nobody to shop with. Shop: its lines, null while it is empty.</summary>
         public InnFeed.CartView Cart;
         public List<ShopLine> Shop;
+        /// <summary>A vote on "Drop from bag" the host has not answered; else null.</summary>
+        public DropFeed.View Drop;
         /// <summary>The update line (Coop/Update); null = no updater.</summary>
         public Update.UpdateView Update;
     }
@@ -103,6 +105,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public Action<int> CartVote;
         public Action CartWait;
         public Action<string> CartTake;
+        /// <summary>"Drop from bag": vote for the list with this stamp, or start the vote over.</summary>
+        public Action<int> DropVote;
+        public Action DropWait;
         public Action<bool> SetGuard;
         public Action<bool> SetManageGuard;
         public Action<bool> SetShield;

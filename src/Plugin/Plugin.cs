@@ -9,7 +9,7 @@ namespace Dd2CouchCoopPlus.Plugin
     {
         public const string Guid = "ashmatonia.dd2couchcoopplus";
         public const string Name = "DD2 Couch Co-op+";
-        public const string Version = "1.0.4";
+        public const string Version = "1.0.5";
 
         internal static ManualLogSource Log;
         /// <summary>F6 checks and the F8 combinations for developing the mod. Only a developers' own build can switch them on (AttachDevTools).</summary>

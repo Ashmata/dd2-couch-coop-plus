@@ -180,6 +180,7 @@
 
   function stop(kind, title, text, label) {
     stopped = { kind, title, text, btn: label };
+    tvClose();                        // the host ended it, or this link is over: so is the picture
     clearPend(); clearM(); clearD();
     drop();
     clearTimeout(retryTimer); retryTimer = 0;
@@ -235,7 +236,7 @@
         hostClaim = '';
         asHost = msg.hostClaim === true || (asHost && status === 'seated');
         if (asHost && status === 'seated' && !name && serverName) { name = serverName; store(K_NAME, name); }
-        tvLost();                          // screen share: a new socket starts a new watch
+        tvLost();                          // screen share: a picture that still plays goes on, else a new watch
         live = true; everLive = true; lastPong = Date.now();
         // Always keep the token from the latest welcome: the host forgets old ones every game launch.
         if (typeof msg.token === 'string') { deviceToken = msg.token.slice(0, 256); store(K_TOKEN, deviceToken); store(K_AT, AT); }
@@ -245,6 +246,7 @@
         if (status === 'rejected' && /no longer waiting/i.test(welcomeNote)) stop('rejected', 'You are not in yet', welcomeNote + ' Ask again and the host can let you in.', 'Ask again');
         else if (status === 'rejected') stop('rejected', 'Not this time', welcomeNote || 'The host did not accept this controller.', 'Try again');
         inn.told = '';
+        scr.busy = ''; // a tap that went into a dead line gets no answer: the card comes back ready to press again
         view = null;   // never act on a picture from before the (re)connect; a fresh view follows
         if (ui.dec) endDecision(ui.dec.id, true);   // and never keep a vote or dice from before it: the next view brings what is still open
         ping();
@@ -283,6 +285,7 @@
       case 'addonnote': onAddonNote(msg); break;
       case 'dibs': onDibs(msg); break;
       case 'wishlist': onWishlist(msg); break;
+      case 'drop': onDrop(msg); break;         // "Drop from bag" (Hub/Dropping.cs)
       case 'selling': onSelling(msg); break;   // selling from the shared bag (Hub/Selling.cs)
       case 'share': onShare(msg); break;       // screen share (docs/screen-share.md)
       case 'sharenote': onShareNote(msg); break;
@@ -290,7 +293,7 @@
       case 'joinqr': onJoinQr(msg); break;
       case 'bye':
         dbg('< bye');
-        stop('bye', msg.over === true ? 'The game has ended' : 'Closed by the host', str(msg.message, 200) || 'This controller was disconnected.', 'Connect again');
+        stop('bye', msg.over === true ? 'The game has ended' : 'Disconnected', str(msg.message, 200) || 'This controller was disconnected.', 'Connect again');
         render();
         break;
       default: dbg('< unknown message "' + str(msg.type, 20) + '" ignored');
@@ -304,7 +307,12 @@
     view = nv;
     if (status !== 'seated') status = 'seated';
     const tm = viewTiming, drawn = renders;
-    if (ui.skillV !== t.v) { ui.skill = null; ui.skillV = t.v; ui.passAt = 0; }
+    if (ui.skillV !== t.v) {
+      ui.skill = null; ui.skillV = t.v;
+      // The same turn opened again (its list of usable skills changed) without an order in between: the first tap on Pass turn still counts.
+      const same = !!prev && prev.turn.phase === 'choose' && prev.turn.youMayAct && t.phase === 'choose' && t.youMayAct && prev.turn.actor === t.actor;
+      if (!same) ui.passAt = 0;
+    }
     const p = ui.pend;
     if (p) {
       if (p.v !== t.v || !myTurn()) clearPend();                 // the choice moved on without us hearing back

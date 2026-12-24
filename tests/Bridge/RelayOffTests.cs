@@ -12,7 +12,7 @@ using Xunit;
 namespace Dd2CouchCoopPlus.Bridge.Tests
 {
     /// <summary>
-    /// dd2-63: same-Wi-Fi play does not need the relay. The real web server and the real relay line, with the relay
+    /// Same-Wi-Fi play does not need the relay. The real web server and the real relay line, with the relay
     /// address pointing at a port where nobody answers: the page, new connections and open connections keep working.
     /// </summary>
     public class RelayOffTests : IDisposable

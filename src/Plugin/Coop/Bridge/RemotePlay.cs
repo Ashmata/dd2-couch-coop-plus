@@ -46,12 +46,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 var routes = new RemoteRoutes(r => RemoteAccess.CreateDefault(new RemoteAccessOptions
                 {
                     Port = port, Mode = RemoteRoutes.ModeOf(r),
-                    // The router way keeps off the own port forward's outside port (docs/remote-wiring.md, "Router and own port forward").
+                    // The router way keeps off the own port forward's outside port.
                     AvoidExternalPort = r != RemoteRoute.Router ? null : (Func<int>)(() => { var rt = _routes; return rt == null ? 0 : rt.AvoidFor(RemoteRoute.Router); }),
                     Relay = r != RemoteRoute.Relay || relayUrl == null ? null : (Func<RelayLink>)(() =>
                     {
                         var link = new RelayLink(relayUrl, _relaySecret, port, _pageId, () => _hub.KeyId, RemoteLogLine);
-                        link.LinkKeyText = () => { var h = _hub; return h == null ? null : h.KeyText; }; // typed codes (dd2-62)
+                        link.LinkKeyText = () => { var h = _hub; return h == null ? null : h.KeyText; }; // typed codes
                         return _relayLink = link;
                     })
                 }, RouteLog(r)));
@@ -413,7 +413,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             }
             bool on = routes.Wanted && sum.Phase == RemotePhase.On;
             List<SeatDetail> seats = on ? hub.GetSeatDetails() : null;
-            TypedCodeDesk desk = on ? CodeDeskNow() : null; // typed codes (dd2-62), also without the relay
+            TypedCodeDesk desk = on ? CodeDeskNow() : null; // typed codes, also without the relay
             string typed = desk == null ? null : desk.Code ?? "", problem = desk == null ? null : desk.Problem;
             int typedSeconds = desk == null ? 0 : desk.SecondsLeft;
             bool typedWaiting = desk != null && desk.Waiting, typedHome = desk != null && desk.HomeOnly;

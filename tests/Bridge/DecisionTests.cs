@@ -980,6 +980,46 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal("open", State(phone));
         }
 
+        // In a fight every road decision is called off, and this one was too: the vote flashed on the phones, and the
+        // host's second click on Yes abandoned the run for everyone.
+        [Fact]
+        public void Abandoning_the_run_in_the_middle_of_a_fight_needs_every_player_too()
+        {
+            var r = Make(FakeJourney.Road());
+            r.Show(Fight.Select(Fight.Vann));
+            JourneySnapshot abandon = FakeJourney.WithDialog(FakeJourney.Road());
+            abandon.Dialog.Type = "AbandonRun";
+            r.Journey.Snap = abandon;
+            r.Step(1100);                                                        // in a fight the journey is read once a second
+            Assert.Equal("open", State(r));                                      // the phones get it without a click on the PC
+            Assert.True(Click(r, "DialogYes", "confirm", "AbandonRun"));       // the host's vote
+            r.Step(1000); r.Step(1000);
+            Assert.Equal("open", State(r));                                      // the fight does not call it off
+            Assert.True(Click(r, "DialogYes", "confirm", "AbandonRun"));       // a second click is no answer either
+            Assert.Empty(r.Journey.Calls);
+            Vote(r, Guest, "yes");
+            Assert.Equal(new[] { "dialog yes" }, r.Journey.Calls);
+
+            var click = Make(FakeJourney.Road());                               // the click arrives before the next frame has opened the vote
+            click.Show(Fight.Select(Fight.Vann));
+            JourneySnapshot again = FakeJourney.WithDialog(FakeJourney.Road());
+            again.Dialog.Type = "AbandonRun";
+            click.Journey.Snap = again;
+            Assert.True(Click(click, "DialogYes", "confirm", "AbandonRun"));
+            click.Step(1000);
+            Assert.Equal("open", State(click));
+            Vote(click, Guest, "no");
+            Assert.Equal(new[] { "dialog no" }, click.Journey.Calls);
+
+            var notice = Make(FakeJourney.Road());                              // a notice with one button in a fight is still nobody's vote
+            notice.Show(Fight.Select(Fight.Vann));
+            JourneySnapshot one = FakeJourney.WithDialog(FakeJourney.Road());
+            one.Dialog.HasDecline = false;
+            notice.Journey.Snap = one;
+            notice.Step(1100); notice.Step(1100);
+            Assert.False(Has(notice, Guest));
+        }
+
         [Fact]
         public void A_notice_with_one_button_and_other_dialogs_still_go_straight_to_the_game()
         {
@@ -1055,7 +1095,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal(new[] { "fork 2" }, fork.Journey.Calls);
         }
 
-        // Ashmata, 2026-12-11: a vote waits for an away player until the host acts. Someone can step away in real life
+        // 2026-12-11: a vote waits for an away player until the host acts. Someone can step away in real life
         // while the others vote; a host who needs to move on presses Play for Them or Remove in F8. Never invisible:
         // the Shared Screen banner and F8's bottom line say who is waited for and what to press.
         [Fact]
@@ -1110,7 +1150,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal(new[] { "fork 0" }, r.Journey.Calls);
         }
 
-        // 3 (Ashmata, 2026-12-11): quit and menu questions are the host's alone. Never a vote, never held back by one.
+        // 3 (2026-12-11): quit and menu questions are the host's alone. Never a vote, never held back by one.
         [Theory]
         [InlineData("AbandonRunMainMenu")]
         [InlineData("AbandonRunExitGame")]
@@ -1165,9 +1205,10 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal(new[] { "dialog yes" }, r.Journey.Calls);
         }
 
-        // 2 (Ashmata, 2026-12-11): ready checks give a dropped connection ten seconds.
+        // play test 2026-12-23, four players: the coach left while one player's phone was reconnecting. Set out waits
+        // like a vote does, until the host acts. Retreat and every other ready check do the same (his answer that evening).
         [Fact]
-        public void Set_out_and_retreat_wait_ten_seconds_for_a_dropped_connection_then_go_without_it()
+        public void Set_out_and_retreat_wait_for_an_away_player_until_the_host_acts()
         {
             var r = AtInnWithRegions();
             AddDana(r);
@@ -1179,15 +1220,46 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.True(Click(r, "LeaveInn", null));
             Assert.False(Has(r, Guest));                                         // Dana is waited for
             Assert.Contains(3, Seats(r, "awake"));
-            for (int i = 0; i < 9; i++) { Ping(r, Guest); r.Step(1000); }
+            for (int i = 0; i < 600; i++) { Ping(r, Guest); r.Step(1000); }      // ten minutes: no clock lets the coach go
+            Assert.Contains(3, Seats(r, "awake"));
+            Assert.Equal("ok", Rig.Code(Propose(r, Guest, "unrest")));
+            Assert.Equal("ok", Rig.Code(Propose(r, Guest, "rest")));             // the press that took the coach away in the play test
             Assert.True(Click(r, "LeaveInn", null));
-            Assert.Empty(r.Journey.Calls);                                       // 9 s: still held
-            Ping(r, Guest); r.Step(1100);
-            Assert.DoesNotContain(3, Seats(r, "awake"));
-            Assert.True(Click(r, "LeaveInn", null));                             // over ten seconds: one more press and the coach leaves
+            r.Step(300);
+            Assert.Empty(r.Journey.Calls);
+            Assert.EndsWith("Waiting for Dana (away): press F8 to play for them", r.Hub.Panel.Banner);
+            Assert.Equal("The coach waits for Dana, who is away. Play for Them or Remove lets the others go on.", r.Hub.Panel.Status);
+            Assert.True(r.Hub.SetTakeover(3, true).Ok);                          // Play for Them on the last one missing: off it goes, once
+            r.Step(300); r.Step(300);
             Assert.Equal(new[] { "region 1" }, r.Journey.Calls);
 
-            var back = AtInnWithRegions();                                       // back within the ten seconds: waited for like anyone
+            var kicked = AtInnWithRegions();                                     // Remove does the same
+            AddDana(kicked);
+            Propose(kicked, Guest, "where:1");
+            Click(kicked, "Region", "1");
+            kicked.Hub.NetClosed(7);
+            Propose(kicked, Guest, "rest");
+            Assert.True(Click(kicked, "LeaveInn", null));
+            kicked.Step(300);
+            Assert.Empty(kicked.Journey.Calls);
+            kicked.Hub.KickSeat(3, forget: true);
+            kicked.Step(300); kicked.Step(300);
+            Assert.Equal(new[] { "region 1" }, kicked.Journey.Calls);
+
+            var early = AtInnWithRegions();                                      // but only when everyone else is ready
+            AddDana(early);
+            Propose(early, Guest, "where:1");
+            Click(early, "Region", "1");
+            early.Hub.NetClosed(7);
+            Propose(early, Guest, "rest");
+            early.Step(300);
+            early.Hub.SetTakeover(3, true);
+            early.Step(300); early.Step(300);
+            Assert.Empty(early.Journey.Calls);                                   // the host has not said so yet
+            Assert.True(Click(early, "LeaveInn", null));
+            Assert.Equal(new[] { "region 1" }, early.Journey.Calls);
+
+            var back = AtInnWithRegions();                                       // back again: waited for like anyone
             AddDana(back);
             Propose(back, Guest, "where:1");
             Click(back, "Region", "1");   // the host says where too: everyone does before Set out
@@ -1207,10 +1279,12 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.True(Click(f, "Retreat", null));
             f.Hub.NetClosed(7);
             f.Hub.Pump();
-            for (int i = 0; i < 9; i++) { Ping(f, Guest); f.Step(1000); }
-            Assert.Equal(0, f.Journey.Count("retreat"));                         // the blip holds
-            Ping(f, Guest); f.Step(1100);
-            Assert.True(f.Journey.Count("retreat") >= 1);                        // then the others go
+            for (int i = 0; i < 20; i++) { Ping(f, Guest); f.Step(1000); }
+            Assert.Equal(0, f.Journey.Count("retreat"));                         // no clock lets the others go
+            Assert.Equal("The party waits for Dana, who is away. Play for Them or Remove lets the others go on.", f.Hub.Panel.Status);
+            Assert.True(f.Hub.SetTakeover(3, true).Ok);
+            f.Step(300);
+            Assert.True(f.Journey.Count("retreat") >= 1);
 
             var played = AtInnWithRegions();                                     // a played-for seat never holds
             AddDana(played);
@@ -1318,8 +1392,8 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.True(Click(sign, "ConfessionConfirm", "denial"));
         }
 
-        // 4. The reviewer's sequence: the friend closes the tab, the host lets them in, then a fork vote. The seat has no
-        // connection. It holds the vote like any away player (Ashmata, 2026-12-11), but never invisibly: it shows as
+        // 4. Found in review: the friend closes the tab, the host lets them in, then a fork vote. The seat has no
+        // connection. It holds the vote like any away player (2026-12-11), but never invisibly: it shows as
         // Away, and the Shared Screen and F8 name it and say what to press.
         [Fact]
         public void A_device_let_in_after_it_left_holds_the_vote_visibly_until_the_host_acts()
@@ -1483,11 +1557,53 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Propose(gone, Guest, "where:1");
             Click(gone, "Region", "1");   // the host says where too: everyone does before Set out
             gone.Hub.NetClosed(7);
-            for (int i = 0; i < 11; i++) { Ping(gone, Guest); gone.Step(1000); } // past the ten seconds a dropped line is waited for
+            gone.Hub.SetTakeover(3, true);
             Propose(gone, Guest, "rest");
             Assert.True(Click(gone, "LeaveInn", null));
             Assert.Equal("resolved", State(gone));                               // the region vote does not wait for Dana either
             Assert.Equal(new[] { "region 1" }, gone.Journey.Calls);
+        }
+
+        // The host's own phone dropped (play test 2026-12-23, exactly this order): seats 2 and 3 were ready, 3 took it back
+        // and pressed again. The host is waited for, and can still say so by pressing Embark on the PC.
+        [Fact]
+        public void The_coach_waits_for_the_host_whose_own_phone_dropped()
+        {
+            var r = AtInnWithRegions();
+            r.Connect(5, "", "Ash");
+            Assert.Equal(JoinCode.Seated, r.Hub.ClaimHost(r.S.PendingJoins()[0].PendingId).Code);
+            AddDana(r);
+            foreach (int conn in new[] { Guest, 5, 7 }) Assert.Equal("ok", Rig.Code(Propose(r, conn, "where:1")));
+            Propose(r, Guest, "rest");
+            Propose(r, 7, "rest");
+            r.Hub.NetClosed(5);
+            for (int i = 0; i < 30; i++) { Ping(r, Guest); Ping(r, 7); r.Step(1000); }
+            Assert.Equal(SeatState.Away, r.S.StateOf(1));
+            Propose(r, 7, "unrest");
+            Propose(r, 7, "rest");
+            r.Step(300);
+            Assert.Empty(r.Journey.Calls);
+            Assert.Equal(new[] { 1 }, Seats(r, "awake"));
+            Assert.True(Click(r, "LeaveInn", null));
+            Assert.Equal(new[] { "region 1" }, r.Journey.Calls);
+        }
+
+        // A phone that went to sleep after its player got ready: the wish still counts, and the player is not called "back".
+        [Fact]
+        public void A_ready_players_region_counts_after_their_phone_went_to_sleep()
+        {
+            var r = AtInnWithRegions();
+            AddDana(r);
+            Propose(r, Guest, "where:1");
+            Propose(r, 7, "where:1");
+            Click(r, "Region", "0");
+            Propose(r, 7, "rest");
+            r.Hub.NetClosed(7);
+            r.Hub.Pump();
+            Propose(r, Guest, "rest");
+            Assert.True(Click(r, "LeaveInn", null));
+            Assert.Equal(new[] { "region 1" }, r.Journey.Calls.FindAll(c => c.StartsWith("region ")));  // 2 against 1, no dice
+            Assert.Equal(SeatState.Away, r.S.StateOf(3));
         }
 
         // 7. A removed player's "ready" and region wish passed to whoever got that seat number next.
@@ -1622,7 +1738,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal(new[] { "fork 1" }, here.Journey.Calls);
         }
 
-        // Ashmata, 2026-12-11: an away player's die is thrown by the host only, on the first throw as after a tie. A present
+        // 2026-12-11: an away player's die is thrown by the host only, on the first throw as after a tie. A present
         // player's press throws the dice of the players who are here; the roll goes on once every die is thrown.
         private static string[] Rolled(JsonElement d, int round = 0)
         {
@@ -1797,7 +1913,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.True(four.HasNotice(Guest, "Dana" + DecisionDirector.DecidedWithout));
         }
 
-        // Ashmata, 2026-12-23: the most votes win, the dice only settle a tie.
+        // 2026-12-23: the most votes win, the dice only settle a tie.
         [Fact]
         public void Two_against_one_takes_the_road_at_once_and_no_dice_come_out()
         {
@@ -2096,7 +2212,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
-        public void After_a_major_fight_an_away_seat_is_not_waited_for()
+        public void After_a_major_fight_an_away_seat_is_waited_for_until_the_host_plays_for_it()
         {
             var r = Make(FakeJourney.Road());
             r.Hub.Decisions.ReadyAfterMajorFight = true;
@@ -2109,9 +2225,12 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal("open", State(r));                                                               // Dana is still thinking
             r.Hub.NetClosed(7);
             r.Step(300);
-            Assert.Equal("open", State(r));                                                               // Dana dropped: ten seconds' grace
-            for (int i = 0; i < 10; i++) { r.SayRaw(Guest, "{\"type\":\"ping\"}"); r.Step(1000); }
-            Assert.Equal("resolved", State(r));                                                           // Dana left: not waited for
+            Assert.Equal("open", State(r));                                                               // Dana dropped off: still waited for
+            for (int i = 0; i < 60; i++) { r.SayRaw(Guest, "{\"type\":\"ping\"}"); r.Step(1000); }
+            Assert.Equal("open", State(r));
+            r.Hub.SetTakeover(3, true);
+            r.Step(300);
+            Assert.Equal("resolved", State(r));
             Assert.False(r.Journey.Holds.Last());
         }
 
@@ -2224,6 +2343,128 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             before = r.Journey.Reads;
             for (int i = 0; i < 20; i++) r.Step(100);
             Assert.InRange(r.Journey.Reads - before, 1, 3);
+        }
+        // Review 2026-12-24: "Everyone is ready. The coach is leaving", and it never left.
+        [Fact]
+        public void Set_out_remembers_that_the_host_let_someone_go_until_the_game_is_ready_for_it()
+        {
+            var r = AtInnWithRegions();
+            AddDana(r);
+            Propose(r, Guest, "where:1");
+            Click(r, "Region", "1");
+            r.Hub.NetClosed(7);
+            Propose(r, Guest, "rest");
+            Click(r, "LeaveInn", null);
+            r.Step(1000);
+            r.Journey.Snap.Inn.WaitingOnPlayer = false;            // the Inn is busy with something
+            r.Step(1000);
+            Assert.True(r.Hub.SetTakeover(3, true).Ok);
+            r.Step(1000);
+            Assert.Empty(r.Journey.Calls);
+            r.Journey.Snap.Inn.WaitingOnPlayer = true;
+            r.Step(1000); r.Step(300);
+            Assert.Equal(new[] { "region 1" }, r.Journey.Calls);
+        }
+
+        // ---- a bag too full to drive (play test 2026-12-23) ----
+
+        private static string HostScreen(Rig r) { JsonElement e; return r.View(Guest).TryGetProperty("hostScreen", out e) ? e.GetString() : null; }
+        private static int? BagOver(Rig r) { JsonElement e; return r.View(Guest).TryGetProperty("bagOver", out e) ? e.GetInt32() : (int?)null; }
+
+        [Fact]
+        public void When_the_bag_is_no_longer_too_full_the_phones_get_the_road_back_and_its_window_is_closed()
+        {
+            JourneySnapshot s = FakeJourney.Road();
+            var r = Make(s);
+            s.HostScreen = "bag"; s.BagShown = s.BagOpen = true; s.BagOver = 2;
+            r.Step(1000);
+            Assert.Equal("bag", HostScreen(r));
+            Assert.Equal(2, BagOver(r));
+            r.Step(5000);
+            Assert.Equal(0, r.Journey.Count("closeBag"));       // still too full: the game would refuse
+
+            s.HostScreen = "heroes";                               // the host opens a hero sheet beside it to equip something
+            s.BagOver = 0;
+            r.Step(600);
+            Assert.Equal("heroes", HostScreen(r));
+            s.HostScreen = "bag";
+            r.Step(600);
+            Assert.Null(HostScreen(r));                            // at once: the driver's phone goes back to Drive
+            Assert.Equal(0, BagOver(r));
+
+            r.Journey.OnCall = c => { if (c == "closeBag") { s.HostScreen = null; s.BagShown = s.BagOpen = false; } };
+            r.Step(DecisionDirector.BagCloseMs + 1000);
+            Assert.Equal(1, r.Journey.Count("closeBag"));
+            Assert.Null(BagOver(r));
+            r.Step(5000);
+            Assert.Equal(1, r.Journey.Count("closeBag"));
+        }
+
+        [Fact]
+        public void A_bag_the_host_opened_stays_open_even_after_it_was_too_full()
+        {
+            JourneySnapshot s = FakeJourney.Road();
+            var r = Make(s);
+            s.HostScreen = "bag"; s.BagShown = s.BagOpen = true;
+            r.Step(1000);
+            s.BagOver = 1;
+            r.Step(1000);
+            Assert.Equal(1, BagOver(r));
+            s.BagOver = 0;
+            for (int i = 0; i < 8; i++) r.Step(1000);
+            Assert.Equal(0, r.Journey.Count("closeBag"));
+            Assert.Equal("bag", HostScreen(r));
+        }
+
+        [Fact]
+        public void The_bag_waits_for_loot_and_questions_before_it_is_closed()
+        {
+            JourneySnapshot s = FakeJourney.Road();
+            var r = Make(s);
+            s.HostScreen = "bag"; s.BagShown = true; s.BagOver = 1;      // loot beside it
+            r.Step(1000);
+            s.BagOver = 0;
+            for (int i = 0; i < 5; i++) r.Step(1000);
+            Assert.Equal(0, r.Journey.Count("closeBag"));
+            s.BagOpen = true;                                            // the loot is gone, the bag is still there
+            FakeJourney.WithDialog(s);
+            s.Dialog.Type = "DiscardItem";
+            for (int i = 0; i < 5; i++) r.Step(1000);
+            Assert.Equal(0, r.Journey.Count("closeBag"));
+            s.Dialog = null;
+            for (int i = 0; i < 50 && r.Journey.Count("closeBag") == 0; i++) r.Step(200);
+            Assert.True(r.Journey.Count("closeBag") > 0);
+        }
+
+        [Fact]
+        public void A_bag_the_host_opened_stays_open()
+        {
+            JourneySnapshot s = FakeJourney.Road();
+            var r = Make(s);
+            s.HostScreen = "bag"; s.BagShown = s.BagOpen = true;
+            r.Step(8000);
+            Assert.Equal("bag", HostScreen(r));
+            Assert.Null(BagOver(r));
+            Assert.Equal(0, r.Journey.Count("closeBag"));
+        }
+
+        [Fact]
+        public void While_an_item_is_in_the_hosts_hand_the_bag_is_tried_again_later()
+        {
+            JourneySnapshot s = FakeJourney.Road();
+            var r = Make(s);
+            s.HostScreen = "bag"; s.BagShown = s.BagOpen = true; s.BagOver = 1;
+            r.Step(1000);
+            s.BagOver = 0;
+            r.Journey.Accept = false;
+            for (int i = 0; i < 50; i++) r.Step(100);
+            int tries = r.Journey.Count("closeBag");
+            Assert.InRange(tries, 2, 5);
+            Assert.Null(HostScreen(r));
+            r.Journey.Accept = true;
+            r.Journey.OnCall = c => { s.HostScreen = null; s.BagShown = s.BagOpen = false; };
+            r.Step(1100);
+            Assert.Equal(tries + 1, r.Journey.Count("closeBag"));
         }
     }
 }

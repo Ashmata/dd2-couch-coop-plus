@@ -60,10 +60,29 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         }
 
         [Fact]
-        public void A_hero_on_their_turn_goes_over_when_the_turn_is_done()
+        public void A_hero_waiting_for_an_order_goes_over_at_once_and_the_new_player_passes()
         {
             var r = new Rig();
             r.Show(Fight.Select(Fight.Vann));
+            r.Step();
+            Assert.True(r.GuardBlocked);                                       // Quinn is choosing: the PC is held
+            Assert.True(r.Hub.SetTakeover(2, true).Ok);
+            r.Say(Rig.GuestConn, new { type = "hero", verb = "move", hero = Fight.Vann, seat = 1 });
+            r.Step();
+            Assert.Equal(1, r.S.OwnerOf(Fight.Vann));
+            Assert.True(r.S.IsTakenOver(2));                                   // giving away is not coming back
+            Assert.False(r.GuardBlocked);
+            Assert.False(r.View(Rig.GuestConn).GetProperty("turn").GetProperty("youMayAct").GetBoolean());
+            Assert.Equal("notYours", r.Act(Rig.GuestConn, "pass", Fight.Vann).GetProperty("code").GetString());
+            Assert.Contains(r.Log, l => l.Contains("seat 2 order for") && l.Contains("not taken: notYours"));
+            Assert.Equal("ok", r.Act(Rig.HostConn, "pass", Fight.Vann).GetProperty("code").GetString());
+        }
+
+        [Fact]
+        public void A_hero_who_is_acting_goes_over_when_the_turn_is_done()
+        {
+            var r = new Rig();
+            r.Show(Fight.Busy(Fight.Vann));
             r.Step();
             r.Say(Rig.HostConn, new { type = "hero", verb = "move", hero = Fight.Vann, seat = 1 });
             r.Step();

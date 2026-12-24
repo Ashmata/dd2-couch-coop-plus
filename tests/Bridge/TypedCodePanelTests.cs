@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Dd2CouchCoopPlus.Bridge.Tests
 {
-    /// <summary>The F8 panel's typed-code line (dd2-62, docs/typed-code.md).</summary>
+    /// <summary>The F8 panel's typed-code line (docs/typed-code.md).</summary>
     public class TypedCodePanelTests
     {
         private static RemotePanelModel Show(string code, int seconds = 0, bool waiting = false, string problem = null, RemoteRoute route = RemoteRoute.Relay)

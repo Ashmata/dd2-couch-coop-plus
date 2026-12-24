@@ -1,6 +1,6 @@
 # Security
 
-DD2 Couch Co-op+ is a fan mod made by Ashmatonia Studios. Its message locking (key agreement, the sealed channel between phones and the game, and typed-code joining) has **not had an outside security review yet**. Reviews are very welcome.
+DD2 Couch Co-op+ is a fan mod made by Ashmatonia Studios. Its encryption (key agreement, the sealed channel between phones and the game, and typed-code joining) has **not had an outside security review yet**. Reviews are very welcome.
 
 ## Reporting a problem
 
@@ -13,7 +13,7 @@ Include what you found, how to reproduce it, and which version you tested. We wi
 
 ## What is in scope
 
-- The mod's code in `src/` (the hub, the locks, the web server inside the game, screen share).
+- The mod's code in `src/` (the hub, the encryption code, the web server inside the game, screen share).
 - The phone page (`src/Plugin/Web/`).
 - The relay code in `relay-go/` (the live relay) and `relay/` (the fallback), and the public relay at `play.ashmatonia.dev`.
 
@@ -24,3 +24,5 @@ Please do not run load or denial-of-service tests against the public relay, and 
 - Whoever controls the relay serves the phone page, so players trust the relay's operator for that page.
 - The relay sees each device's internet address and when and how much is sent, but not the game messages.
 - Each guest's internet address reaches the host's PC and its log file.
+- On the same Wi-Fi, and with the two Advanced direct ways, the phone page arrives over plain http. Someone on that network could change the page as it loads and so read the link key. Game messages themselves stay encrypted.
+- Screen share is peer to peer: the host and each watcher learn each other's public internet address.

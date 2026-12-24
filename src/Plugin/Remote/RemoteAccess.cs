@@ -48,6 +48,8 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
         public int ManualPort;
         /// <summary>Relay mode: makes the line to the relay. Null = no relay address set.</summary>
         public Func<RelayLink> Relay;
+        /// <summary>How long the first call to the relay may take before the panel says it is not answering.</summary>
+        public int RelayFirstWaitMs = 15000;
         /// <summary>Try connecting to our own public address from inside. A failure only ever yields "inconclusive".</summary>
         public bool HairpinTest = true;
         public int HairpinTimeoutMs = 2000;
@@ -68,6 +70,8 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
         /// <summary>Polls (half a second each) the relay line must be away before the warning shows.</summary>
         private const int RelayAwayPolls = 6;
         public const string WarnRelayAway = "The relay is not answering right now. Trying again by itself; the link stays the same.";
+        /// <summary>The first call has not got through yet: not "on", because the link would lead nowhere.</summary>
+        public const string RelayNotYet = "The relay is not answering. Check this PC's internet connection. Trying again by itself…";
         public const string RelayShut = "The relay did not answer. Guests on your Wi-Fi can still join; try again later for friends elsewhere.";
         public const string NoRelayAddress = "No relay address is set. Put one in \"Relay address\" in the settings file, or switch Auto Relay off.";
         /// <summary>{0} = the own port forward's port, {1} = the port the router way opened instead.</summary>
@@ -344,13 +348,29 @@ namespace Dd2CouchCoopPlus.Plugin.Remote
             using (var own = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
                 new Thread(() => relay.Run(own.Token)) { IsBackground = true, Name = "dd2ss-relay" }.Start();
-                for (int i = 0; i < 150 && !relay.Linked && relay.Fatal == null; i++)
+                for (int i = 0; i < _o.RelayFirstWaitMs / 100 && !relay.Linked && relay.Fatal == null; i++)
                     if (ct.WaitHandle.WaitOne(100)) return;
                 bool? shown = null;
+                bool ever = false;
                 int away = 0;
                 while (relay.Fatal == null) // also when the first call did not get through: it keeps trying by itself
                 {
                     bool linked = relay.Linked;
+                    ever |= linked;
+                    if (!ever)
+                    {
+                        // Never on the line yet (no internet, a network that blocks it, the relay down): "on" with a link
+                        // would send the friends to a dead page. Say what is wrong and keep trying.
+                        if (shown == null)
+                        {
+                            shown = false;
+                            var n = Base(RemotePhase.Working, RelayNotYet, lan, null);
+                            n.Detail = relay.LastProblem;
+                            Set(epoch, n);
+                        }
+                        if (ct.WaitHandle.WaitOne(500)) return;
+                        continue;
+                    }
                     // A short gap is routine (the relay closes a room nobody joined for an hour, or one a day old, and the
                     // mod is back on the line a second later): the warning waits until the line has been away for 3 s.
                     away = linked ? 0 : away + 1;

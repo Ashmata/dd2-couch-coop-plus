@@ -132,6 +132,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 f.Shop = new List<ShopLine>();
                 foreach (InnFeed.Line l in cart.Lines) f.Shop.Add(new ShopLine { Id = l.Offer.Id, Icon = l.Offer.ItemId == null ? null : IconStore.Key(CoopView.ItemIcon, l.Offer.ItemId), N = l.N, Text = hub.Inn.Label(l.Offer), Cost = l.N * l.Offer.Cost, Coin = InnFeed.Symbol(l.Offer.Currency, out kind) });
             }
+            f.Drop = hub == null || hub.Dropping == null ? null : hub.Dropping.HostView();
             f.GuestsDrive = hub != null && hub.Pc != null && hub.Pc.GuestsMay;
             f.Share = hub == null ? null : hub.ShareState;     // docs/screen-share.md
             f.Viewers = hub == null ? null : hub.GetViewers();
@@ -188,7 +189,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 else if (hub != null)
                 {
                     corner = _panel.DrawBanner(_frame.Hub, new Vector2(screenWidth, screenWidth * Screen.height / Mathf.Max(1, Screen.width)), hub.InFight);
-                    _ping.Draw(_panel.Theme, screenWidth, corner);
+                    _ping.Draw(_panel.Theme, screenWidth, corner, hub.InFight);
                     corner -= PingLine.Height;
                 }
                 var picks = hub == null ? null : hub.RegionPicks();
@@ -239,6 +240,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 bool shop = _frame.Cart != null && Adapter.GameMarks.TryShelf(out shelf); // only searches while a shop is open
                 float px = screenWidth / Mathf.Max(1, Screen.width);
                 _panel.DrawCart(_cartPlate, _showPanel || rolling || hub == null ? null : _frame, shop ? new Rect(shelf.x * px, shelf.y * px, shelf.width * px, shelf.height * px) : (Rect?)null, PanelActions(), RoomIcon, new Vector2(screenWidth, screenWidth * Screen.height / Mathf.Max(1, Screen.width)));
+                _panel.DrawDrop(_dropPlate, _showPanel || rolling || hub == null ? null : _frame, _cartPlate.Pressable, PanelActions(), RoomIcon, new Vector2(screenWidth, screenWidth * Screen.height / Mathf.Max(1, Screen.width)));
                 DrawDice(hub, screenWidth);
                 return true;
             }
@@ -363,6 +365,24 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         }
 
         private readonly CartOverlay _cartPlate = new CartOverlay();
+        private readonly DropOverlay _dropPlate = new DropOverlay();
+
+        /// <summary>The cart and the "Drop from bag" vote above it, as one area.</summary>
+        private Rect? Plates()
+        {
+            Rect? a = _cartPlate.Pressable, b = _dropPlate.Pressable;
+            if (!a.HasValue || !b.HasValue) return a ?? b;
+            return Rect.MinMaxRect(Mathf.Min(a.Value.x, b.Value.x), Mathf.Min(a.Value.y, b.Value.y), Mathf.Max(a.Value.xMax, b.Value.xMax), Mathf.Max(a.Value.yMax, b.Value.yMax));
+        }
+
+        /// <summary>A press on the drop vote, for whoever holds the mouse.</summary>
+        private void Drop(Func<DropFeed, int, string> act)
+        {
+            var hub = _hub;
+            if (hub == null || hub.Dropping == null) return;
+            int seat = hub.Pc == null ? Session.HostSeat : hub.Pc.Clicker(_clock.NowMs);
+            _uiActions.Add(() => { string problem = act(hub.Dropping, seat); if (problem != null) Flash(problem); });
+        }
 
         /// <summary>A press on the cart counts for whoever holds the mouse: a guest can drive it from a phone.</summary>
         private void Cart(Func<InnFeed, int, string> act)
@@ -435,6 +455,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 CycleSlot = slot => _uiActions.Add(() => { var hub = _hub; if (hub != null && hub.Camp != null) hub.Camp.CycleSlot(slot); }),
                 CartVote = stamp => Cart((inn, seat) => inn.Vote(seat, stamp)),
                 CartWait = () => Cart((inn, seat) => { inn.KeepShopping(seat); return null; }),
+                DropVote = stamp => Drop((d, seat) => d.Vote(seat, stamp)),
+                DropWait = () => Drop((d, seat) => d.Keep(seat)),
                 CartTake = id => Cart((inn, seat) => inn.Take(id)),
                 SetGuestsDrive = on => _uiActions.Add(() =>
                 {
@@ -455,7 +477,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 RemoteStart = () => _uiActions.Add(() => { RememberAuto(true); StartRemote(); }),
                 RemoteStop = () => _uiActions.Add(() => { RememberAuto(false); StopRemote(); }),
                 RemoteNewLink = () => _uiActions.Add(NewLink),
-                RemoteTypedCode = () => _uiActions.Add(NewTypedCode), // typed codes (dd2-62)
+                RemoteTypedCode = () => _uiActions.Add(NewTypedCode), // typed codes
                 RemoteStepShown = n => _uiActions.Add(() => StepShownRoute(n)),
                 RemoteToggleRoute = r => _uiActions.Add(() => ToggleRoute(r)),
                 RemoteSetAddress = text => _uiActions.Add(() => SetManualAddress(text)),
@@ -482,7 +504,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         /// The host pressed Share My Screen or Restart (docs/screen-share.md). The mod's own Edge/Chrome window opens
         /// off screen, without taking the keyboard from the game, and shares the game window at once, without the browser's
         /// share box (<see cref="ShareBrowser"/>). Only ever the game: there is no other way to start a share any more
-        /// (Ashmata, 2026-12-11). Without the game window's handle, a usable title, or Edge/Chrome, nothing opens and F8
+        /// (2026-12-11). Without the game window's handle, a usable title, or Edge/Chrome, nothing opens and F8
         /// says why. The address carries the share key in its #s= part, so it is never logged.
         /// </summary>
         private void OpenScreenShare()

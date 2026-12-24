@@ -124,6 +124,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             Conn c;
             if (!_conns.TryGetValue(id, out c)) return;
             _conns.Remove(id);
+            if (!c.Closed) c.MayReturn = true;                   // the line dropped; the host did not end it
             ShareConnClosed(c);                                  // screen share: Hub/ScreenShare.cs
             if (c.PendingId != 0) TickPending(_clock.NowMs);     // the request stays (asleep) until the phone is back or 5 minutes pass: Hub/HostActions.cs
             if (c.Seat == 0) return;
@@ -233,6 +234,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 case "signal": SignalMessage(c, m); break;          // pings and reactions: Hub/Signals.cs
                 case "dibs": DibsMessage(c, m); break;              // dibs on bag items: Hub/Dibs.cs
                 case "wish": WishMessage(c, m); break;              // trinket wishlist: Hub/Wishlist.cs
+                case "drop": DropMessage(c, m); break;              // "Drop from bag": Hub/Dropping.cs
                 case "sell": SellMessage(c, m); break;              // selling from the shared bag: Hub/Selling.cs
                 case "watch": WatchMessage(c, m); break;            // screen share: Hub/ScreenShare.cs
                 case "qr": ViewerQr(c, m); break;                   // the join link's code for a watcher: Hub/Viewers.cs
@@ -405,6 +407,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 if (old.Id == c.Id || old.Seat != j.Seat) continue;
                 old.Seat = 0;
                 Send(old, new JsonOut().Obj().Str("type", "bye").Str("message", "This seat was opened on another device.").EndObj().ToString());
+                old.MayReturn = old.Token == j.Token;
                 CloseConn(old, 1000, "seat moved");
                 _log("conn " + old.Id + " retired: seat " + j.Seat + " opened on conn " + c.Id);
             }

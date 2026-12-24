@@ -140,6 +140,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
         public bool TryConfirmConfession(out string error) { return Do("confirmConfession", out error); }
         public bool TryConfirmDialog(bool yes, out string error) { return Do("dialog " + (yes ? "yes" : "no"), out error); }
         public bool TryRetreat(out string error) { return Do("retreat", out error); }
+        public bool TryCloseBag(out string error) { return Do("closeBag", out error); }
         public readonly System.Collections.Generic.List<string> Highlights = new System.Collections.Generic.List<string>();
         public bool Highlight(string moment, string optionId, out string error) { error = null; Highlights.Add(optionId == null ? "off" : moment + " " + optionId); return true; }
 
@@ -311,6 +312,7 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             p.Heroes.Add(Hero(Fight.Vann, "Vann", "Man-at-Arms", 1, "man_at_arms"));
             p.Heroes.Add(Hero(274, "Reynauld", "Crusader", 2, "crusader"));
             p.Heroes.Add(Hero(276, "Paracelsus", "Plague Doctor", 3, "plague_doctor"));
+            p.Heroes[1].Bonds.Add(new BondLine { Hero = Fight.Dismas, Label = "<b>Friendly</b>", Tone = 1, Score = 15, Max = 20, Description = "<color=#fff>Friendly:</color> Possible.\n33% Base" });
             p.Bag.Capacity = 12;
             p.Bag.Used = 3;
             p.Bag.Currencies.Add(new CurrencyLine { Id = "relics", Name = "Relics", Amount = 34 });

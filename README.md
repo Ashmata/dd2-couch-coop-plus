@@ -6,17 +6,19 @@
 
 Couch co-op for **Darkest Dungeon II**, Local or Online. One person runs the game. Everyone else uses a phone, tablet or browser to control their own heroes and vote on where to go.
 
-- **Your heroes, your turn.** Everyone picks their own heroes and plays them from their own screen.
-- **Decide together.** Forks, encounters and regions go to a vote. The most votes win, and dice settle a tie. A vote waits for every player; if someone is away, the host can press Play for Them or remove that player in the F8 panel. Quit and menu questions are the host's alone.
-- **Shop together.** One purse, one shopping cart. Everyone adds to it, then you vote to check out.
+- **Play your own heroes.** Everyone picks their own and plays them from their own screen.
+- **Vote.** Forks, encounters and regions go to a vote. The most votes win, and dice settle a tie. A vote waits for every player; if someone is away, the host can press Play for Them or remove that player in the F8 panel. Quit and menu questions are the host's alone.
+- **Share the purse.** Everyone adds to one shopping cart, then you vote to check out. Dropping things from the shared bag works the same way.
 - **Nothing to install for guests.** They scan a code, and the host lets them in.
-- **Local or Online.** Far-away friends join with a private link and watch through the built-in screen share, which sends only the game window and its sound, straight from your PC to theirs.
-- **One panel.** **F8** opens two guides, **Local** (couch co-op) and **Online**, plus Players & Settings. You can make your own phone the host controller from one line under the tabs.
+- **Play in one room or far apart.** Far-away friends join with a private link and watch through the built-in screen share, which sends only the game window and its sound, straight from your PC to theirs.
+- **F8 does the set-up.** The panel walks you through it: your own phone first, then **LAN (Couch Co-op)** or **WAN (Online Co-op)**.
 
-**Host:** Windows. **Guests:** any phone or computer with a browser. **Players:** up to 4 (the host plus 3 guests; 1–2 guests tested so far).
+**Host:** Windows, plus a phone or tablet. **Guests:** any phone or computer with a browser. **Players:** up to 4 (the host plus 3 guests).
 Hosting from Linux or Steam Deck is not supported yet.
 
-> **Version 1.0.4.** Back up your saves first. Only one or two guests have been tested so far, and Kingdoms mode is untested.
+Free, under the MIT licence. The code was written with AI tools (Claude), and the logo and banner art with an AI image tool, all directed and play-tested by Ashmata.
+
+> **Version 1.0.5.** Back up your saves first. We play it with two to four players ourselves, but few other groups have tried it yet. Only the campaign (Confessions mode) of the base game has been tested: Kingdoms mode is not supported yet, and no DLC has been tested. The mod's own screens are in English only, and it has only been tested with the game set to English.
 
 ## Install and host: step by step
 
@@ -24,10 +26,12 @@ Only the host installs anything: a Windows PC with Darkest Dungeon II (made and 
 
 ### 1. Download
 
-Get version 1.0.4 from [GitHub Releases](https://github.com/Ashmata/dd2-couch-coop-plus/releases/latest). There are two files:
+Get version 1.0.5 from [GitHub Releases](https://github.com/Ashmata/dd2-couch-coop-plus/releases/latest). There are two files:
 
-- `DD2-Couch-Co-op-Plus-1.0.4-Setup.exe`: the Setup program (recommended).
-- `DD2-Couch-Co-op-Plus-1.0.4.zip`: the same mod to copy by hand. Its `README.txt` explains how.
+- `DD2-Couch-Co-op-Plus-1.0.5-Setup.exe`: the Setup program (recommended).
+- `DD2-Couch-Co-op-Plus-1.0.5.zip`: the same mod to copy by hand. Its `README.txt` explains how.
+
+Download it only from here or from [our Nexus Mods page](https://www.nexusmods.com/darkestdungeon2/mods/289). It is not on the Steam Workshop: it runs its own code inside the game (DLL files, loaded by BepInEx), and Red Hook does not check, approve or support it. The code is public here, and GitHub builds both files from it.
 
 ### 2. Run Setup
 
@@ -73,7 +77,7 @@ When the main menu first appears after the game starts, the mod's panel opens on
 
 1. **Turn on remote play.** Press **Turn On Remote Play**. It goes through our relay; nothing on your router changes. It stays on until you press Stop, and starts again with the game next time.
 2. **Share your screen.** Press **Share My Screen** (or *Skip* if your friends watch on Discord or a call). See *Screen share* below.
-3. **Send your friends the link.** **Copy Invite Link** puts a ready-to-paste message on your clipboard. (Someone watching on a tablet can scan it: *Show a QR*. That one glows red, because it is the screen and not a controller.) Treat the link like a password. *More Options* has *Copy Player Link Only*, *Code to Type* (a short code friends type at `play.ashmatonia.dev`), *New Link* (use it if the link got out: old links and QR codes stop working at once, and players already in keep their seats) and *Stop Remote Play*.
+3. **Send your friends the link.** **Copy Invite Link** puts a ready-to-paste message on your clipboard. (Someone watching on a tablet can scan it: *Show a QR*. That one glows red, because it is the screen and not a controller.) Treat the link like a password. *More Options* has *Copy Player Link Only*, *Code to Type* (a short code friends type at `play.ashmatonia.dev`), *New Link* (use it if the link got out: old links and QR codes stop working at once; every phone drops out and gets back in with the new link, keeping its seat) and *Stop Remote Play*.
 4. **Press Let Them In** at the top of the panel.
 
 **Players & Settings** lists who is here, **Play for Them** (control a player's heroes while they step away), **Remove** (take a player out; their heroes go to you), which player owns each hero, and all settings. On the phone, **Party** at the bottom opens the same list for everyone: pass your hero on, or ask for someone else's.
@@ -147,20 +151,22 @@ Installed by hand? Delete `BepInEx\plugins\Dd2CouchCoopPlus` from the game's fol
 |---|---|
 | F8 does nothing | Check that `winhttp.dll` is beside `Darkest Dungeon II.exe`, and that `BepInEx\plugins\Dd2CouchCoopPlus` is there. |
 | The phone cannot open the link | WAN links work from any network. A LAN QR code with remote play off is the same-Wi-Fi link: the phone must be on this PC's Wi-Fi, and Chrome must be allowed to find devices on the local network (see *What guests do*). On this PC, Windows Firewall must allow Darkest Dungeon II (choose Allow if Windows asks). Or turn on remote play: the QR code then uses the remote play link. |
-| Windows Firewall asks about the game | Choose Allow, for private networks, if you want to use the same-Wi-Fi link. Setup adds that rule for you if you leave its box ticked, so Windows may never ask. |
-| The panel says remote play is not working | Press **Fix** on that line, then try again. Some work, school and hotel networks block it. |
-| A red line under screen share | *Not the game window*: only the game can be shared; press **Restart**. *Could not pick the game window by itself*: press **Restart**; if it keeps happening, use Discord or a call for now. |
+| Windows Firewall asks about the game | Choose Allow, for private networks, if you want to use the same-Wi-Fi link. Setup adds that rule for you if you leave its box ticked, so Windows may never ask. The rule is for private networks only: if Windows calls your Wi-Fi Public, set it to Private, or turn on remote play. |
+| The panel says remote play is not working | Press **Fix** on that line, then try again. Some work, school and hotel networks block it. *The relay is not answering*: check this PC's internet connection; it keeps trying by itself, and no link is shown until it gets through. |
+| A red line under screen share | *Not the game window*: only the game can be shared; press **Share My Screen** again. *Could not pick the game window by itself*: press **Share My Screen** again; if it keeps happening, use Discord or a call for now. |
 | A watcher sees no picture | Switch the game to borderless or windowed. If their network blocks direct video, they see a message saying so: use Discord or a call. |
 | A guest lost connection | They reopen the same link and get their seat back. Meanwhile press **Play for Them** under Players & Settings. |
+| The game was restarted | That makes a new link and new QR codes. Everyone joins again with the new one, and you let them in again. |
 | The game updated and the mod stopped working | Game updates can break mods. Remove the mod until a new version comes out. |
 
 ## Safety
 
-- A new device needs the private link and the host's Let Them In. Treat the link like a password: anyone who has it can ask to join under any name they choose (up to 8 can wait at once), but sees and controls nothing until the host lets them in. If the link got out, say **No** to strangers and press **New Link** under *More Options*: old links and QR codes stop working at once.
+- A new device needs the private link and the host's Let Them In. Treat the link like a password: anyone who has it can ask to join under any name they choose (up to 8 can wait at once), but sees and controls nothing until the host lets them in. If the link got out, say **No** to strangers and press **New Link** under *More Options*: old links and QR codes stop working at once. Every phone drops out and gets back in with the new link, keeping its seat.
 - Online play is off until the host presses **Turn On Remote Play**. Far-away friends then reach the game through a small relay we run at `play.ashmatonia.dev`, on our own server with Cloudflare in front as a proxy. The game calls out to it, so nothing on the router changes. Playing on the same Wi-Fi does not need it.
-- That relay way is called **Auto Relay**, and it is the only way to connect over the internet that is on by default. Two more are under **Players & Settings**, *Remote Play: How It Connects*, **Advanced: Direct Connection (Untested)**: through your router (UPnP or NAT-PMP port mapping) or a port you forwarded yourself (manual TCP port forwarding). Both need a port open on your router, so the host's PC can be reached from the internet, and the phone page then arrives over plain http (not encrypted), so someone on the network path could change it. Game messages stay encrypted. They are less tested than Auto Relay: if Auto Relay works, leave them off.
-- Screen share sends only the game window and its sound. The video goes peer to peer, straight from the host's PC to each watcher; the relay only passes the encrypted set-up messages and never sees the picture.
-- Once at game start the mod asks GitHub (`api.github.com`) whether a newer version is out; nothing else is sent. Off under **Players & Settings**, **Check for updates**: then it never asks. Downloads only run after their SHA-256 matches the one GitHub publishes, and only once the game has closed.
+- That relay way is called **Auto Relay**, and it is the only way to connect over the internet that is on by default. Two more are under **Players & Settings**, *Remote Play: How It Connects*, **Advanced: Direct Connection (Untested)**: through your router (UPnP or NAT-PMP port mapping) or a port you forwarded yourself (manual TCP port forwarding). Both need a port open on your router, so the host's PC can be reached from the internet, and the phone page then arrives over plain http (not encrypted), so someone on the network path could change it. Game messages stay encrypted. They have never had a real test: if Auto Relay works, leave them off.
+- On the same Wi-Fi the phone page comes straight from your PC over plain http. Game messages are still encrypted, but someone else on that Wi-Fi could change the page as it loads, so use a Wi-Fi you trust. Remote play uses https.
+- Screen share sends only the game window and its sound. The video goes peer to peer, straight from the host's PC to each watcher; the relay only passes the encrypted set-up messages and never sees the picture. As in any direct video call, each side learns the other's public internet address.
+- Once at game start the mod asks GitHub (`api.github.com`) whether a newer version is out. The request carries the mod's version number and nothing about you or your game. Off under **Players & Settings**, **Check for updates**: then it never asks. Downloads only run after their SHA-256 matches the one GitHub publishes, and only once the game has closed.
 - Messages between phone and PC are encrypted with a key that is only in the link and never reaches the relay. That code is new and has had no outside review.
 
 ### What the relay can and cannot see
@@ -173,7 +179,7 @@ Installed by hand? Delete `BepInEx\plugins\Dd2CouchCoopPlus` from the game's fol
 
 ## Code signing policy
 
-Setup is not signed yet, so Windows shows "unknown publisher". We have prepared the project for free signing for open-source software, and this section is the policy that signing will follow once it is approved:
+Setup is not signed yet, so Windows shows "unknown publisher". We plan to apply to SignPath Foundation for free code signing for open-source projects. Nothing below is in force yet: it is the policy that signing will follow if they approve.
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
@@ -201,11 +207,17 @@ You need the .NET SDK, the game, and BepInEx 5 in the game folder. No game files
 2. `dotnet build src/Plugin/Dd2CouchCoopPlus.Plugin.csproj -c Release` (from WSL: `tools/build.sh`)
 3. Copy the two `Dd2CouchCoopPlus` DLLs to `BepInEx/plugins/Dd2CouchCoopPlus` (from WSL: `tools/deploy.sh`)
 
-Tests: `dotnet test tests/Core`, `dotnet test tests/Bridge`. How it works: [docs](docs).
+Tests: `dotnet test tests/Core`, and the same for `tests/Bridge`, `tests/Remote`, `tests/Crypto` and `tests/Qr`. They target .NET 7, so they need that runtime installed.
+
+Where things are: `src` is the mod, `relay-go` is the relay that runs at `play.ashmatonia.dev`, and `relay` is the earlier Cloudflare Worker version, kept as a fallback and as the home of the saved phone pages (one per released version, so a guest's page always matches the host's mod). How it works: [docs](docs). Changes per version: [release/notes](release/notes) and the [Releases](https://github.com/Ashmata/dd2-couch-coop-plus/releases) page.
+
+The build workflow needs a private repository with reference files made from the game, so it does not run on a fork. Building on your own PC as above does.
+
+Pull requests are welcome. For anything large, please open an issue first.
 
 ## Credits and licence
 
-Made by Ashmatonia Studios, owned and operated by Ashmata. The code is free under the MIT licence; the names and logos of DD2 Couch Co-op+ and Ashmatonia Studios are not part of that licence. The code was written with AI tools (Claude), directed and play-tested by Ashmata.
+Made by Ashmatonia Studios, owned and operated by Ashmata. The code is free under the MIT licence; the names and logos of DD2 Couch Co-op+ and Ashmatonia Studios are not part of that licence. The code was written with AI tools (Claude), and the logo and banner art with an AI image tool, all directed and play-tested by Ashmata. We would like to work with a graphic artist to replace the AI art. If you are interested, write to contactus@ashmatonia.com.
 Code: [MIT](LICENSE). Other people's work: [third-party notices](THIRD-PARTY-NOTICES.md).
 
 DD2 Couch Co-op+ is not an official Red Hook Studios product or product modification, and Red Hook Studios Inc. is not responsible in any way for changes or damages that may result from using the mod. Furthermore, “Darkest Dungeon” and the Darkest Dungeon logo are trademarks of Red Hook Studios Inc. All content in the game is Copyright Red Hook Studios Inc. All rights reserved.

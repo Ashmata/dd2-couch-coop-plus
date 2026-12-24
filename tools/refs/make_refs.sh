@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the reference copies of the game's files that GitHub's build uses (release/github/.github/workflows/build.yml):
+# Makes the reference copies of the game's files that GitHub's build uses (.github/workflows/build.yml):
 # the files the mod compiles against, with every method body removed. They go to dist/refs, which holds the clone of
 # the PRIVATE repository "<public repository>-refs"; look at the changes there, commit and push by hand.
 # Run after a game update that changes something the mod uses. Never put these files in the public repository.

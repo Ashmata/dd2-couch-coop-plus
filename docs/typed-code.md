@@ -1,7 +1,7 @@
 # Joining with a typed code
 
-Status (dd2-62, 2026-12-10): built and tested outside the game; not tried in the game, not on the live relay, and no
-outside review of the cryptography. The controller page uses it since 2026-12-10 (see "What the page needs"; checked
+In use: the host panel offers "Code to Type" and the relay at `play.ashmatonia.dev` takes typed codes. There has been
+no outside review of the cryptography. The controller page uses it since 2026-12-10 (see "What the page needs"; checked
 with the mock server, which plays the game's side in `tools/controller-mock/typed_code.py`).
 
 ## In plain words
@@ -48,7 +48,7 @@ key-exchange messages, which are random-looking numbers. It does not see the las
 1. **The relay hands out the page.** Whoever controls the relay (its Cloudflare account) could serve a page that
    sends the typed code, or the link key, somewhere else. Same as today with `#k=`.
 2. **Anyone who hears or sees the code** in its 10 minutes can use it, like anyone who sees the link: they can ask to
-   join under any name. The host's Accept is the guard for that (PIN removed 2026-12-15, Ashmata).
+   join under any name. The host's Accept is the guard for that.
 3. **Burning a code.** A stranger who finds a live first half can spend its 5 tries on purpose. The host then makes
    a new code. Annoying, not dangerous.
 4. **After joining, the guest holds the normal link key**, exactly like a guest who scanned the QR code. Everything
@@ -147,7 +147,7 @@ Dd2Code.join(code, function (err, key) { ... })  // key: Uint8Array(32) link key
 `join` opens the code connection on the page's own room and returns the link key. Errors: `format`, `wrong`,
 `expired`, `used`, `slow`, `network`. Plain texts for them are in `Dd2Code.messages`.
 
-### What the page needs (for whoever owns `index.html`)
+### What the page needs
 
 Done (2026-12-10): all four points below are in the page. `tools/controller-mock/sync_sealed.py` now checks both pasted
 scripts; the "typed code" block of `check_page.py` covers the field, every error, `#c=` and a real CPace run against
@@ -191,7 +191,7 @@ was typed by hand. A whole run (both ends) takes about 30 ms in headless Chrome 
 
 ### Home network, router way, own port forward
 
-Status (2026-12-10): game side built and tested outside the game (`wt/sturdy`); the page offers it on `/` (`wt/page2`).
+Built 2026-12-10. The page offers it on `/`.
 
 - The game's own web server takes `ws://<address>/ws?code=<first four>` (`MiniServer.CodeDoor`, `Coop/CodeDoor.cs`).
   The connection goes to the code desk, never to the hub. Same `Host` and `Origin` rules as `?kid=`; `code` together
@@ -211,7 +211,7 @@ Status (2026-12-10): game side built and tested outside the game (`wt/sturdy`); 
   client, panel words), `tools/integration-smoke/run_homecode.py` (the page's own `Dd2Code.join` in a real browser
   against the real server, no relay).
 
-**What the page does** (built 2026-12-10, `wt/page2`; nothing in `typedcode.js` changed). Checked by the "typed code
+**What the page does** (built 2026-12-10; nothing in `typedcode.js` changed). Checked by the "typed code
 at home" block of `check_page.py` (the mock answers `/ws?code=` in room `home`) and by `run_homecode.py`, which now
 types the right code into the home page's own field against the real server:
 
@@ -222,8 +222,6 @@ types the right code into the home page's own field against the real server:
 3. Error texts as above. `expired` also means "no code here right now", so the text "That code has run out. Ask the
    host for a new one." fits.
 
-### Left out this round
+### Left out
 
 - A "Code to Type" button while remote play is off (couch only): the code line lives in the panel's remote section.
-- Putting the relay online: the new version adds a Durable Object class (`Code`, migration `v2`), so it needs a
-  `wrangler deploy` that a human approves.

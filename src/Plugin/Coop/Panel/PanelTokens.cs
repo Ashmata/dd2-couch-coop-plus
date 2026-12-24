@@ -87,11 +87,16 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public const float OwnerWidth = 164f;
         public const float KickWidth = 112f, ChoiceWidth = 186f, PasteWidth = 84f;
         public const float LineTop = 10f; // the thin lines at the top centre (who is in which shop, the Altar's ready count)
-        public const float BannerHeight = 44f, BannerPadX = 26f, BannerMaxText = 480f; // a longer line wraps, so it stays clear of the game's skill bar
-        /// <summary>The banner sits in the bottom right corner (Ashmata, 2026-12-23): the game leaves it empty in a fight. Elsewhere its money counters are there, and the banner goes just above them.</summary>
+        public const float BannerHeight = 44f, BannerPadX = 26f, BannerMaxText = 480f, BannerMaxFight = 640f; // a longer line wraps; in a fight there is room for 640 between the hero panel and the enemy panel
+        /// <summary>
+        /// In a fight the banner sits at the bottom centre, in the empty strip under the game's skill buttons (they end about
+        /// 120 px above the edge). The bottom right corner belongs to the game's enemy panel: name, health and resistances
+        /// (play test 2026-12-23: the banner covered the numbers). Elsewhere it is at the bottom right, just above the money counters.
+        /// </summary>
         public const float CornerRight = 16f, CornerFight = 16f, CornerElsewhere = 76f, CornerGap = 6f;
-        public static float BannerX(float screenWidth, float width) { return (float)Math.Floor(screenWidth - CornerRight - width); }
-        /// <summary>Where the lowest thing in the corner ends. Everything else there stacks upwards from it.</summary>
+        public static float BannerX(float screenWidth, float width, bool fight) { return (float)Math.Floor(fight ? (screenWidth - width) / 2f : screenWidth - CornerRight - width); }
+        public static float BannerMax(bool fight) { return fight ? BannerMaxFight : BannerMaxText; }
+        /// <summary>Where the lowest of our lines ends. The others stack upwards from it.</summary>
         public static float CornerBottom(float screenHeight, bool fight) { return screenHeight - (fight ? CornerFight : CornerElsewhere); }
 
         // ---------------------------------------------------------------- text

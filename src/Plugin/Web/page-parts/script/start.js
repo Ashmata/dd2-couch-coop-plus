@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const PING_EVERY = 5000, PONG_LIMIT = 10000, WAKE_LIMIT = 3000, CONNECT_LIMIT = 6000;
-  const BACKOFF_MIN = 500, BACKOFF_MAX = 5000, ACT_WAIT = 3000, PASS_WINDOW = 3000, DONE_HOLD = 8000;
+  const BACKOFF_MIN = 500, BACKOFF_MAX = 5000, ACT_WAIT = 3000, PASS_WINDOW = 3000, BOUNCE = 80, DONE_HOLD = 8000;
   // Where this game lives: '/' on the host's own PC, '/g/<room>/' on the relay (a new room every time the game starts).
   const AT = location.pathname.replace(/[^\/]*$/, '');
   // The watch link (#k=...&w=1, docs/screen-share.md): this page only watches the host's game, with no seat. Kept for this
@@ -34,11 +34,19 @@
   // Build DOM nodes. Server text only ever goes in as text nodes or attribute values, never as markup.
   // Game texts carry small pictures as "[token_block]". Show the game's own picture; until it has arrived, the word.
   const lateIcons = {};
-  function pictures(n, text) {
-    text.split(/(\[[a-z][a-z0-9_.+-]{2,60}\])/i).forEach((part, i) => {
+  const PIC = /(\[[a-z][a-z0-9.+]*[_-][a-z0-9_.+-]{1,60}\])/i, PIC_WORDS = { stress_white: 'stress', health_v2: 'health', healthup: 'healing', immoblize: 'immobilize', immoblize_permanent: 'immobilize', extratarget: 'extra target',
+    rangeup: 'longer range', healblock: 'heal block', heropoints: 'mastery points', candle_glyph: 'candle', trinket_glyph: 'trinket', treasure_glyph: 'treasure', disease_outline: 'disease', death_outline: 'death' };
+  // "token_dodge+" -> "Dodge+": what a picture is called, in words.
+  function picWord(name) {
+    const bare = name.toLowerCase().replace(/^(icon|token|dot|stat)_/, ''), w = PIC_WORDS[bare] || bare.replace(/-line$/, '').replace(/[_.-]/g, ' ');
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  }
+  // named: the picture's word follows in the text, so the picture itself says nothing (screen readers, or when it has not arrived).
+  function pictures(n, text, named) {
+    text.split(PIC).forEach((part, i) => {
       if (!(i % 2)) { if (part) n.appendChild(document.createTextNode(part)); return; }
-      const name = part.slice(1, -1).toLowerCase(), id = name.replace(/[^a-z0-9_]/g, '_'), word = name.replace(/^(icon|token|dot|stat)_/, '').replace(/-line$/, '').replace(/[_.-]/g, ' ');
-      const asWord = document.createTextNode(word.charAt(0).toUpperCase() + word.slice(1));
+      const name = part.slice(1, -1).toLowerCase(), id = name.replace(/[^a-z0-9_]/g, '_'), word = named ? '' : picWord(name);
+      const asWord = document.createTextNode(word);
       if (lateIcons[id] > Date.now()) { n.appendChild(asWord); return; }
       const img = document.createElement('img');
       img.className = 'fx'; img.alt = word; img.title = word; img.src = AT + 'icon/ui/' + id + '.png';
@@ -46,6 +54,26 @@
       n.appendChild(img);
     });
   }
+  // An item's or quirk's description, line by line as in the game. A picture alone on its line gets its name written behind
+  // it; a line with several stays short. Tapping a line with pictures lists them with their names and what they do (picSheet).
+  // 2026-12-23: the Speed Bag's lone crescent looked like missing text.
+  const BLOCKED = '[!]';   // the host's mark on the game's "BLOCKED BY" line (TextClean.BlockedMark)
+  function descLines(text, noTap) {
+    return String(text || '').split('\n').filter(l => l.trim()).map(l => {
+      const no = l.indexOf(BLOCKED) === 0, bits = (no ? l.slice(BLOCKED.length) : l).split(PIC), pics = bits.filter((x, i) => i % 2).map(x => x.slice(1, -1).toLowerCase());
+      let line = bits.join(''), named = false;
+      if (pics.length === 1) {
+        const word = picWord(pics[0]), low = word.toLowerCase(), after = bits[2].trim();
+        named = true;
+        if (after.toLowerCase().indexOf(low) !== 0 && !bits[0].trim().toLowerCase().endsWith(low)) line = bits[0] + bits[1] + ' ' + word + (/^[.,;:)%]/.test(after) || !after ? '' : ' ') + after;
+      }
+      const tap = pics.length && !noTap, box = h('span', { class: 'ln' + (no ? ' blocked' : '') + (tap ? ' pics' : ''), 'data-pics': tap ? [...new Set(pics)].join(' ') : null, role: tap ? 'button' : null, tabindex: tap ? '0' : null });
+      pictures(box, line, named);
+      return box;
+    });
+  }
+  // The same in one running line, for lists and small print.
+  const descFlat = text => String(text || '').split('\n').map(l => l.indexOf(BLOCKED) === 0 ? l.slice(BLOCKED.length) : l).filter(l => l.trim()).join(' \u00b7 ');
   function h(tag, props, ...kids) {
     const n = document.createElement(tag);
     for (const k in (props || {})) {
@@ -167,7 +195,7 @@
     linkKid = Dd2Sealed.keyId(linkKey); linkText = text;
     return other;
   }
-  // ---- typed code (task dd2-62): "#c=K7MP3QXD" from the relay's front page, or typed here on /g/<room>/ or / ----
+  // ---- typed code: "#c=K7MP3QXD" from the relay's front page, or typed here on /g/<room>/ or / ----
   // A code is run through Dd2Code.join (CPace) and turns into the normal link key. Every run costs one of the code's
   // five tries, so it is never retried by itself: an error shows Dd2Code.messages[err] and the guest types again.
   // On the game's own address (home network, own port forward, tunnel) the run goes to the game's /ws in the fixed
@@ -337,6 +365,7 @@
       return {
         path: str(x.path, 40), facts: readFacts(x),
         quirks: arr(x.quirks).map(q => { q = obj(q); return { name: str(q.name, 40), good: q.good === true ? 1 : q.good === false ? -1 : 0, desc: str(q.desc, 300) }; }).filter(q => q.name),
+        bonds: arr(x.bonds).slice(0, 5).map(q => { q = obj(q); return { hero: idOrNull(q.hero), label: str(q.label, 40), tone: Math.sign(int(q.tone, 0)), formed: q.formed === true, score: int(q.score, 0), max: Math.max(1, int(q.max, 1)), desc: str(q.desc, 600) }; }).filter(q => q.hero !== null && q.label),
         skillSlots: Math.max(0, int(x.skillSlots, 0)),
         skills: arr(x.skills).map(q => {
           q = obj(q);
@@ -396,6 +425,7 @@
       // itemsOpen / itemsWhy are server additions: skills may be changeable while trinkets and combat items are not.
       decision: decision(m.decision),
       hostScreen: ['heroes', 'bag', 'map', 'drive'].indexOf(m.hostScreen) >= 0 ? m.hostScreen : '',
+      bagOver: m.bagOver === undefined ? -1 : Math.max(0, int(m.bagOver, 0)),   // on the road: stacks too many (0 = fine again, its window still open); -1 = no such thing
       place: isObj(m.place) ? { kind: str(m.place.kind, 20), title: str(m.place.title, 80), lines: arr(m.place.lines).map(x => str(x, 160)).filter(Boolean).slice(0, 6),
         canPropose: arr(m.place.canPropose).map(x => str(x, 20)).filter(Boolean), resting: arr(m.place.resting).map(x => int(x, 0)), awake: arr(m.place.awake).map(x => int(x, 0)), where: options(m.place.where), wishes: arr(m.place.wishes).map(q => ({ seat: int(obj(q).seat, 0), option: str(obj(q).option, 64) })) } : null,
       joins: arr(m.joins).slice(0, 8).map(x => ({ id: int(obj(x).id, 0), name: str(obj(x).name, 24) })).filter(x => x.id > 0),

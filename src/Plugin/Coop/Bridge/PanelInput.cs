@@ -41,8 +41,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     NativeInputGuard.InstallShield(new HarmonyLib.Harmony(Plugin.Guid + ".shield"), transform);
                 }
                 // The dice plate with the Roll button: a click there must not also reach the game behind it.
-                // The same goes for the shopping cart.
-                Rect? roll = _showPanel || _hub == null || _guiDead || _frameSkip || _framePlain || PanelSettings.PlainPanel ? null : _dice != null && !_diceDead && _dice.Pressable.HasValue ? _dice.Pressable : _cartPlate.Pressable;
+                // The same goes for the shopping cart and the "Drop from bag" vote.
+                Rect? roll = _showPanel || _hub == null || _guiDead || _frameSkip || _framePlain || PanelSettings.PlainPanel ? null : _dice != null && !_diceDead && _dice.Pressable.HasValue ? _dice.Pressable : Plates();
                 NativeInputGuard.ShieldIsDice = roll.HasValue;
                 if (roll.HasValue)
                 {
@@ -156,7 +156,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (_autoPending) return false;
             if (!RemoteWanted) return _home;
             RoutesSummary s = _sum;
-            return s == null || s.Phase == RemotePhase.Failed || s.Phase == RemotePhase.On; // On without a link: the panel says why
+            // A relay that does not answer counts too: the panel says so, and the same-Wi-Fi code still works.
+            return s == null || s.Phase == RemotePhase.Failed || s.Phase == RemotePhase.On
+                || (s.Phase == RemotePhase.Working && s.Step == RemoteAccess.RelayNotYet);
         }
 
         /// <summary>Esc: only ever closes an open panel.</summary>

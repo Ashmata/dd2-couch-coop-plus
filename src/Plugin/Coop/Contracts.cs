@@ -155,12 +155,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         public string Link;
         /// <summary>A problem to show in red (why it failed); null = none.</summary>
         public string Alert;
-        /// <summary>Typed codes (dd2-62, docs/typed-code.md): the line about the code, and the button's words; null = not offered.</summary>
+        /// <summary>Typed codes (docs/typed-code.md): the line about the code, and the button's words; null = not offered.</summary>
         public string TypedCode, TypedCodeButton;
         /// <summary>Off: the name of the relay the game would call, so the host knows before saying yes; null = not through the relay.</summary>
         public string RelayHost;
         /// <summary>On: the remote library's warnings, word for word.</summary>
         public List<string> Warnings = new List<string>();
+        /// <summary>On, but the game has lost its line to the relay: the link opens nothing until it is back.</summary>
+        public bool LinkDown;
         public List<RemotePanelDevice> Devices = new List<RemotePanelDevice>();
         /// <summary>Auto Relay: the one way "Remote Play: How It Connects" shows by default.</summary>
         public RemotePanelWay Relay;

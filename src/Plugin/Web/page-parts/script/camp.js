@@ -37,7 +37,7 @@
   const campNote = () => camp.note ? h('p', { class: camp.bad ? 'why' : 'state', id: 'campnote', role: 'status' }, camp.note) : null;
   // "1 of 3 Ready to Embark": the same words as on the Shared Screen. Nobody else to wait for: no count.
   const readyCount = () => { const d = camp.d, all = d.in + d.wait.length; return all > 1 ? h('b', null, d.in + ' of ' + all + ' Ready to Embark') : null; };
-  const readyNames = () => camp.d.in && camp.d.wait.length ? 'Waiting for ' + camp.d.wait.map(s => s === view.you.seat ? 'you' : seatName(s)).join(', ') : '';
+  const readyNames = () => camp.d.in && camp.d.wait.length ? 'Waiting for ' + camp.d.wait.map(s => waitName(s, 'you')).join(', ') : '';
   // With everyone else gone, a ready player's next press sets out instead of taking it back.
   function embarkBox(label, can, why) {
     const on = camp.d.ready.includes(view.you.seat) && camp.d.wait.length > 0, names = readyNames(), count = can ? readyCount() : null;
@@ -82,7 +82,7 @@
       () => { camp.skill = x.id; render(); }, () => { camp.skill = x.id; if (edit && !x.locked) askCamp('skill', { hero: u.id, skill: x.id, on: !x.on }); else render(); }, () => camp.skill === x.id))));
     if (sk) out.push(h('div', { class: 'about', id: 'campskill' }, h('h3', null, sk.name), skillFacts(sk), h('p', { class: 'dim' }, sk.locked ? 'Locked: unlock it at the Altar of Hope or a Shrine.' : (sk.on ? 'Equipped.' : 'Not equipped.') + (edit ? sk.on ? ' Hold its picture to take it off.' : ' Hold its picture to equip it.' : ''))));
     out.push(h('h2', null, 'Stats'), statList(inf.hpMax, inf.facts.stats));
-    if (inf.quirks.length) out.push(h('h2', null, 'Quirks'), h('ul', { class: 'list' }, inf.quirks.map(x => h('li', null, h('b', null, (x.good ? '+ ' : '- ') + x.name), x.desc ? ': ' + x.desc : ''))));
+    if (inf.quirks.length) out.push(h('h2', null, 'Quirks'), h('ul', { class: 'list' }, inf.quirks.map(x => h('li', null, h('b', null, (x.good ? '+ ' : '- ') + x.name), x.desc ? ': ' + descFlat(x.desc) : ''))));
     return out;
   }
   // A track's line: milestones sit by price, but never so close that the diamonds touch (the game does the same).

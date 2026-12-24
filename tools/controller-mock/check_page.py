@@ -5,7 +5,7 @@ Standard library only. Uses Chrome/Chromium on Linux/WSL, or Edge/Chrome when ru
 
     python3 check_page.py [--shots DIR]
 
-Exit code 0 = every check passed. Screenshots go to --shots (default: <temp>/opencode/dd2).
+Exit code 0 = every check passed. Screenshots go to --shots (default: <temp>/dd2cc).
 """
 import sys as _sys, os as _os
 _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "controller-mock"))
@@ -187,7 +187,7 @@ def free_port():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--shots", default=os.path.join(tempfile.gettempdir(), "opencode", "dd2"))
+    ap.add_argument("--shots", default=os.path.join(tempfile.gettempdir(), "dd2cc"))
     ap.add_argument("--browser", default="")
     a = ap.parse_args()
     browser = a.browser or next((b for b in BROWSERS if os.path.exists(b)), None)

@@ -240,6 +240,9 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Null(HostFlow.InternetLine(new RemotePanelModel { Available = true, State = RemotePanelState.Off }, out bad));
             Assert.Equal("Remote play is on (internet play)", HostFlow.InternetLine(new RemotePanelModel { Available = true, State = RemotePanelState.On }, out bad));
             Assert.False(bad);
+            // On, but the game lost its line to the relay: red, so the host does not send a link that opens nothing.
+            Assert.Equal("Remote play: the relay is not answering", HostFlow.InternetLine(new RemotePanelModel { Available = true, State = RemotePanelState.On, LinkDown = true }, out bad));
+            Assert.True(bad);
             Assert.Equal("Remote play is not working", HostFlow.InternetLine(new RemotePanelModel { Available = true, State = RemotePanelState.Failed }, out bad));
             Assert.True(bad);
             Assert.Null(HostFlow.SharingLine(new ShareStatus { PageOpen = true }));

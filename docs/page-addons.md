@@ -1,8 +1,8 @@
-# Controller page add-ons (Ashmata's "Ideas for later", 2026-12-09)
+# Controller page add-ons ("Ideas for later", 2026-12-09)
 
-Four additions to the phone page (`src/Plugin/Web/page/index.html`, assembled from `page-parts/`: `style/look-and-addons.css` and `script/comfort-addons.js`). Each has its own clearly named section in the page's style sheet and script, and its own block of checks in `tools/controller-mock/check_page.py` ("Ideas for later"). Built and tested outside the game only.
+Four additions to the phone page (`src/Plugin/Web/page/index.html`, assembled from `page-parts/`: `style/look-and-addons.css` and `script/comfort-addons.js`). Each has its own clearly named section in the page's style sheet and script, and its own block of checks in `tools/controller-mock/check_page.py` ("Ideas for later").
 
-## Comfort settings (dd2-55)
+## Comfort settings
 
 In the Settings menu (gear in the footer), under "Comfort". Kept on this phone only, in `localStorage` under `dd2ss.comfort` (JSON: `left`, `size` 0-2, `contrast`, `motion` `auto`|`less`, `haptics`, plus the switches added below). Nothing is sent to the host.
 
@@ -16,7 +16,7 @@ In the Settings menu (gear in the footer), under "Comfort". Kept on this phone o
 
 Code: the "comfort settings" section (`comfort`, `calm()`, `buzz()`, `applyComfort()`); `reducedMotion()` now asks `calm()`.
 
-## "Up next" alert (dd2-48)
+## "Up next" alert
 
 One turn before my hero acts in a fight, a calm notice says "UP NEXT · Odile acts after this turn. Get ready.", once to screen readers ("Up next: Odile."), with one 30 ms buzz (not with Vibration off or under less motion). Switch: "Up next alert" in Settings, on by default.
 
@@ -24,7 +24,7 @@ One turn before my hero acts in a fight, a calm notice says "UP NEXT · Odile ac
 - Data: only `view.order` and `turn.actor`, nothing new from the host. The next one is the first living unit after the one acting now in `order`; if `order` does not hold the one acting now (the game's list is called "remaining turn order"), its first living entry. Nothing is guessed past the end of the list, so the first hero of the next round gets no notice. Shown only for heroes whose `owner` is my seat, never on my own turn.
 - **Check in the real game:** whether `order` includes the one acting now or starts after them, and that the notice names the right hero in both cases; whether speed tokens or Daze reshuffle the order mid-round (the notice follows whatever `order` says).
 
-## Glossary (dd2-50)
+## Glossary
 
 Tap (or focus and press Enter) any effect line or resistance in a character's info card on the fight screen, or a stat row on the Heroes tab: a bottom sheet says what it does.
 
@@ -35,7 +35,7 @@ Tap (or focus and press Enter) any effect line or resistance in a character's in
 - The small marks under each character on the battlefield stay part of that character's button (a tap there shows the character, or aims a skill on your turn); their meanings are one tap further, in the card.
 - **Check in the real game:** that hero-specific and enemy-specific tokens show the game's description in "In the game"; that the plain notes match what the game does in this build.
 
-## Your hero's moments (dd2-46)
+## Your hero's moments
 
 On the phone of the hero's owner only (`owner` equals my seat; the host acting for someone does not get them):
 
@@ -48,8 +48,8 @@ On the phone of the hero's owner only (`owner` equals my seat; the host acting f
 
 - Log lines are told apart by the notice `v` (`noticeLog` in the page's copy of the view), so redraws and reconnects never repeat an old moment. After a (re)connect only later changes count; the Death's Door edge comes back at once because it is a state, not an event.
 - Settings: "Hero moments" switch (on by default) turns all of them off; "Vibration" turns off only the buzzes. Under less motion (phone setting or the switch) there is no flash, no pulse and no buzz; one line still goes to screen readers.
-- Data: nothing new from the host. Crits come from the log lines `HitLog` already writes ("… 7 damage (crit)"); the host has no meltdown log line today (`CombatFeed` has a meltdown event, but it only feeds the probe), so meltdowns are read from stress reaching 10. If the hub ever adds a "<hero> has a Meltdown!" notice, the page picks it up as well.
-- **Check in the real game:** that a meltdown really shows stress 10 in a view before the game lowers it again (if the game resets stress within the same frame, the page never sees 10 and no meltdown alert fires; the fix would be a hub notice from `CombatFeed`'s overstress event, which is Core/hub work); that crits on heals ("healed 6 (crit)") by my hero also count as "Critical hit!" (they do, by design); that hero names containing the same word as an enemy's name do not trigger the wrong one.
+- Data: nothing new from the host. Crits come from the log lines `HitLog` already writes ("… 7 damage (crit)"); meltdowns are read from stress reaching 10 and from the "<hero> has a Meltdown!" log line (see "Meltdown line" below).
+- **Check in the real game:** that a meltdown really shows stress 10 in a view before the game lowers it again (if the game resets stress within the same frame, the page never sees 10; the Meltdown log line covers that case); that crits on heals ("healed 6 (crit)") by my hero also count as "Critical hit!" (they do, by design); that hero names containing the same word as an enemy's name do not trigger the wrong one.
 
 ## What the mock gained for these checks
 
@@ -59,7 +59,7 @@ On the phone of the hero's owner only (`owner` equals my seat; the host acting f
 
 The phone side of `docs/protocol-addons.md`. One section in the page, "table extras", in the style sheet and the script; hooks into existing code are one call each (`offExtras()` / `unitExtras()` in the cards, `dibsBox()` / `wishBox()` in sheets, `extrasHints()` after each redraw). Checks: the "table extras" block of `check_page.py`. Mock: `signal`, `dibs`, `wish` are handled for real (rate limit 3 per 5 s, dibs and wishlists per seat); `ctl` keys `hostdibs=<bag key>`, `hostwish=<id>:<name>`, `extrasreset=1`; incoming signals are sent with `tell=`.
 
-## Pings and suggestions (dd2-42)
+## Pings and suggestions
 
 - **Quick reactions:** a speech-bubble button in the footer (next to Settings) rolls up Nice!, Careful!, Wait, Go!, Help!, Thanks. One tap sends `signal` `react` to everyone and closes the panel.
 - **Suggest a target:** an enemy's card in the info frame has "Suggest <enemy> to <player>" while another player's hero is choosing (`kind:"target"`, `to` that seat, `hero` the acting hero); otherwise "Point out <enemy>" to everyone.
@@ -68,14 +68,14 @@ The phone side of `docs/protocol-addons.md`. One section in the page, "table ext
 - **Answers:** every `addonnote` is a toast; ok ones are short and small ("Sent."), refusals such as the rate limit's "Easy there…" stay 4.5 s with a red edge.
 - **Check in the real game:** the toast does not hide something important at the bottom of the info frame for too long; partners find the suggest buttons.
 
-## Dibs on loot (dd2-47)
+## Dibs on loot
 
 - A bag item's sheet has a "Dibs" part: who called it, first caller marked "(first)", and "Call dibs" / "Release my dibs" (`dibs` with the item's bag `key`, `on` true or false). The text says plainly that dibs block nothing; the Give/Equip buttons stay exactly as before (checked).
 - Bag tiles carry small seat-coloured numbers in the top-left corner for every seat that called dibs, first caller first.
 - The `dibs` state message is matched to bag items by `key`.
 - **Check in the real game:** dibs follow an item that only changes slot (the hub does this), and disappear when it is taken out of the bag.
 
-## Wishlist (dd2-53)
+## Wishlist
 
 - A trinket's sheet (in the bag, or equipped on a hero) has "☆ Add to my wishlist" / "★ On my wishlist (remove)" (`wish` with the item id and its name), and "★ Quinn wants this" when someone else listed it.
 - The Bag tab ends with "Wishlists": everyone's lists, with × to remove one of mine.
@@ -85,7 +85,7 @@ The phone side of `docs/protocol-addons.md`. One section in the page, "table ext
 
 ## Plan ahead: removed
 
-Plan ahead (choosing a hero's skill and target before its turn, dd2-45) was taken out on 2026-12-10 at Ashmata's request: it added complications for little use. Git history keeps it. The page no longer offers "Plan for <hero>'s turn", the "Your plan / Confirm plan / Change" box or the ember plan outlines; a page check makes sure the move card has none of them.
+Plan ahead (choosing a hero's skill and target before its turn) was taken out on 2026-12-10: it added complications for little use. Git history keeps it. The page no longer offers "Plan for <hero>'s turn", the "Your plan / Confirm plan / Change" box or the ember plan outlines; a page check makes sure the move card has none of them.
 
 ## Meltdown line (round 3)
 
@@ -93,7 +93,7 @@ Plan ahead (choosing a hero's skill and target before its turn, dd2-45) was take
 
 - **Check in the real game:** a meltdown writes the line once, just after the hit that caused it, and the owner's phone alerts once.
 
-## Selling from the shared bag (dd2-67)
+## Selling from the shared bag
 
 Page section "selling from the shared bag" (`sell`, `onSelling`, `saleTag`, `sellLine`, `sellBox`; style block of the same name). Hooks into the existing page: the `selling` message in the switch, `sellLine()` under the Bag tab's heading, `saleTag(it)` on each bag tile, `sellBox(it)` on a bag item's card.
 

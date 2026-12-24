@@ -66,6 +66,56 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal("watch", r.Net.Last(Tv + 7, "welcome").GetProperty("status").GetString());
         }
 
+        // Play test 2026-12-23: a watcher's line dropped for a moment. Remove still ends the picture at once.
+        [Fact]
+        public void A_watchers_picture_survives_a_dropped_line_but_not_the_hosts_remove()
+        {
+            var r = Table();
+            OpenShare(r);
+            string token = WatchLink(r, Tv).GetProperty("token").GetString();
+            Assert.True(r.Hub.ApproveViewer(r.Hub.GetViewers().Single().Id));
+            r.Say(Tv, new { type = "watch", on = true });
+            r.Hub.Pump();
+            int w = r.Net.Last(ShareConn, "want").GetProperty("w").GetInt32();
+            r.Say(ShareConn, new { type = "peer", w, state = "connected" });
+            r.Hub.NetClosed(Tv);
+            r.Step(5000);
+            Assert.Equal("watch", WatchLink(r, Tv + 1, token: token).GetProperty("status").GetString());
+            r.Say(Tv + 1, new { type = "watch", on = true, keep = w });
+            r.Step(60000);
+            Assert.Empty(r.Net.For(ShareConn, "gone"));
+            Assert.Equal(1, r.Hub.ShareState.Watching);
+            r.Say(Tv + 1, new { type = "ping", n = 1 });
+            Assert.True(r.Hub.RemoveViewer(r.Hub.GetViewers().Single().Id));
+            r.Step();
+            Assert.Equal(w, r.Net.Last(ShareConn, "gone").GetProperty("w").GetInt32());
+        }
+
+        // Review 2026-12-24: while their line was down, a watcher was not in F8 and could not be removed.
+        [Fact]
+        public void A_watcher_whose_line_dropped_can_still_be_removed()
+        {
+            var r = Table();
+            OpenShare(r);
+            string token = WatchLink(r, Tv).GetProperty("token").GetString();
+            r.Hub.ApproveViewer(r.Hub.GetViewers().Single().Id);
+            r.Say(Tv, new { type = "watch", on = true });
+            r.Hub.Pump();
+            int w = r.Net.Last(ShareConn, "want").GetProperty("w").GetInt32();
+            r.Say(ShareConn, new { type = "peer", w, state = "connected" });
+            r.Hub.NetClosed(Tv);
+            r.Step(1000);
+            r.Say(ShareConn, new { type = "peer", w, state = "connecting" });          // the picture broke off with the Wi-Fi
+            r.Step(1000);
+            Assert.Empty(r.Net.For(ShareConn, "gone"));
+            Assert.True(r.Hub.GetViewers().Single().Lost);
+            Assert.True(r.Hub.RemoveViewer(r.Hub.GetViewers().Single().Id));
+            r.Step();
+            Assert.Single(r.Net.For(ShareConn, "gone"));
+            Assert.Empty(r.Hub.GetViewers());
+            Assert.Equal("pending", WatchLink(r, Tv + 1, token: token).GetProperty("status").GetString());
+        }
+
         [Fact]
         public void Four_waiting_phones_and_a_watcher_from_one_house_all_fit()
         {

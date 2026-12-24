@@ -7,7 +7,7 @@ using T = Dd2CouchCoopPlus.Plugin.Coop.Panel.PanelTokens;
 namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
 {
     /// <summary>
-    /// The shopping cart on the Shared Screen (Ashmata, 2026-12-08): left of the shop, its bottom level with the shop's
+    /// The shopping cart on the Shared Screen (2026-12-08): left of the shop, its bottom level with the shop's
     /// list, from the moment the shop opens. Title, what is left of each currency, one row per thing, Check out. It grows
     /// upwards and never covers the shop. While another screen is open only a vote shows, without the rows.
     /// </summary>
@@ -20,7 +20,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         /// <summary>Where the cart is, in panel units; null = not shown.</summary>
         public Rect? Pressable { get; private set; }
 
-        public void Draw(PanelTheme t, HostPanelModel m, Rect? shelf, HostPanelActions a, Func<string, Texture2D> icon, Vector2 screen)
+        public void Draw(PanelTheme t, HostPanelModel m, Rect? shelf, HostPanelActions a, Func<string, Texture2D> icon, Vector2 screen, float above = 0f)
         {
             Event ev = Event.current;
             InnFeed.CartView c = m == null ? null : m.Cart;
@@ -31,7 +31,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             string note = c.Short ?? c.Status ?? (m.Shop == null ? "Click something in the shop to add it" : null);
             float fixedPart = Head + Purse + (note == null ? 0f : Note) + Foot + 10f;
             // Very long carts: thinner rows first, then "and 3 more".
-            float room = Mathf.Max(Least, bottom - Top - fixedPart), row = lines == 0 ? Row : Mathf.Clamp(room / lines, Least, Row);
+            float room = Mathf.Max(Least, bottom - Top - above - fixedPart), row = lines == 0 ? Row : Mathf.Clamp(room / lines, Least, Row);
             int shown = Mathf.Min(lines, Mathf.FloorToInt(room / row + 0.01f));
             if (shown < lines) shown = Mathf.Max(0, shown - 1);
             float high = fixedPart + (shown + (shown < lines ? 1 : 0)) * row;

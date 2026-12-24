@@ -67,7 +67,7 @@ namespace Dd2CouchCoopPlus.Core
             if (seat.Log.TryGetValue(r.ActionId, out original))
                 return new ActionResult { Code = original.Code, Message = original.Message, Duplicate = true };
 
-            MarkPresent(seat, true); // a request proves the player is there
+            if (!r.SaidEarlier) MarkPresent(seat, true); // a request proves the player is there
             ActionResult result;
             switch (r.Kind)
             {
@@ -138,7 +138,7 @@ namespace Dd2CouchCoopPlus.Core
 
         /// <summary>
         /// True when anyone but the host has a seat, connected or not: the party decides together. A vote waits for
-        /// every seated player UNTIL THE HOST ACTS (Ashmata, 2026-12-11): someone can step away in real life while the
+        /// every seated player UNTIL THE HOST ACTS (2026-12-11): someone can step away in real life while the
         /// others vote, and a host who needs to move on presses Play for Them or Remove. Nothing drops a seat from a
         /// vote by itself: not going quiet, not a closed line, not time.
         /// </summary>
@@ -151,33 +151,11 @@ namespace Dd2CouchCoopPlus.Core
             }
         }
 
-        /// <summary>Every seat there is. THE one place that says who a vote waits for (a played-for seat is taken out in WaitingOn).</summary>
+        /// <summary>Every seat there is. THE one place that says who a vote or a ready check waits for (a played-for seat is taken out in WaitingOn).</summary>
         private List<int> VoteSeats()
         {
             var list = new List<int>();
             for (int i = 1; i <= MaxSeats; i++) if (_seats[i] != null) list.Add(i);
-            return list;
-        }
-
-        /// <summary>
-        /// A ready check waits for this seat: it is connected, or its connection closed less than
-        /// <see cref="SessionOptions.ReadyGraceMs"/> ago. Not for a seat that does not exist or is played for.
-        /// </summary>
-        public bool HoldsReadyCheck(int seat)
-        {
-            var s = GetSeat(seat);
-            return s != null && !s.Takeover && HoldsReady(s);
-        }
-
-        private bool HoldsReady(SeatData s)
-        {
-            return IsPresent(s) || s != null && s.State == SeatState.Away && s.LinkLost && _clock.NowMs - s.LinkLostMs < _opt.ReadyGraceMs;
-        }
-
-        private List<int> ReadySeats()
-        {
-            var list = new List<int>();
-            for (int i = 1; i <= MaxSeats; i++) if (HoldsReady(_seats[i])) list.Add(i);
             return list;
         }
 
@@ -252,7 +230,7 @@ namespace Dd2CouchCoopPlus.Core
 
         /// <summary>
         /// Opens a vote; replaces any earlier party decision. sides 0 = default die (d20). The option with the most picks
-        /// wins; the dice only settle a tie at the top (Ashmata, 2026-12-23). With <paramref name="unlessAll"/> the
+        /// wins; the dice only settle a tie at the top (2026-12-23). With <paramref name="unlessAll"/> the
         /// question needs everyone: if the picks differ, that option stands (abandon the run: "no").
         /// </summary>
         public int OpenVote(string title, IEnumerable<VoteOption> options, int sides = 0, string unlessAll = null)
@@ -347,8 +325,8 @@ namespace Dd2CouchCoopPlus.Core
         }
 
         /// <summary>
-        /// Resolves the open party decision only if everyone still present has answered (useful after Tick or
-        /// MarkAway, when the seat being waited on left). Otherwise returns Waiting and changes nothing.
+        /// Resolves the open party decision only if everyone it waits for has answered (useful after Play for Them
+        /// or Remove, when the host let go of the seat being waited on). Otherwise returns Waiting and changes nothing.
         /// </summary>
         public ActionResult ResolveIfComplete()
         {
@@ -391,12 +369,12 @@ namespace Dd2CouchCoopPlus.Core
             return p.Id;
         }
 
-        /// <summary>Present seats that have not answered yet.</summary>
+        /// <summary>Seats that have not answered yet.</summary>
         private List<int> WaitingOn(PartyDecision p)
         {
-            // A seat the host plays for is not waited for. A vote waits for every other seat, away or not, until the host
-            // acts; a ready check for the seats that are here, and ten seconds for one whose line just closed.
-            return (p.Kind == PartyKind.Vote ? VoteSeats() : ReadySeats()).Where(s => !_seats[s].Takeover).Where(s => p.Kind == PartyKind.Vote ? !p.Picks.ContainsKey(s) : !p.Ready.Contains(s)).ToList();
+            // A seat the host plays for is not waited for; every other seat is, away or not, until the host acts. Ready
+            // checks follow the same rule as votes since 1.0.5 (2026-12-23); before, a dropped line got ten seconds.
+            return VoteSeats().Where(s => !_seats[s].Takeover).Where(s => p.Kind == PartyKind.Vote ? !p.Picks.ContainsKey(s) : !p.Ready.Contains(s)).ToList();
         }
 
         private PartyDecision OpenPartyFor(ActionRequest r, PartyKind kind, out ActionResult error)
@@ -529,11 +507,10 @@ namespace Dd2CouchCoopPlus.Core
             return FinishConfirm(p, PartyOutcome.Confirmed, r.Seat);
         }
 
-        /// <summary>Everyone present is ready, and the host is one of them. An Away seat is not waited for.</summary>
+        /// <summary>Every seat is ready, away or not, except one the host plays for. The host's own seat always counts.</summary>
         private bool ConfirmComplete(PartyDecision p)
         {
-            if (p.Ready.Count == 0 || WaitingOn(p).Count > 0) return false;
-            return !IsPresent(GetSeat(HostSeat)) || p.Ready.Contains(HostSeat);
+            return p.Ready.Count > 0 && WaitingOn(p).Count == 0;
         }
 
         private ActionResult FinishConfirm(PartyDecision p, PartyOutcome outcome, int seat)

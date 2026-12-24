@@ -6,7 +6,7 @@ Darkest Dungeon II window from a browser, can the browser send **only the game's
 of themselves.
 
 **What you need:** the Windows gaming PC with Darkest Dungeon II, Microsoft Edge or Google Chrome (up to
-date), Python for Windows (already on the PC), and a phone on the same Wi-Fi. Nothing gets installed and
+date), Python for Windows, and a phone on the same Wi-Fi. Nothing gets installed and
 nothing goes over the internet.
 
 ## Steps
@@ -31,7 +31,7 @@ nothing goes over the internet.
    - Now on the PC, play something in **another** app: a voice call in Discord, or a YouTube video in a
      different browser. Does the phone hear that too?
 8. **Write it down:** in the "Copy the result" box at the bottom of the PC page, fill in the two lines
-   (heard the other app yes/no, heard the game yes/no), press **Copy**, and paste it into the chat.
+   (heard the other app yes/no, heard the game yes/no), press **Copy**, and keep the text with your notes.
 9. Optional, one minute: press **Compare: whole screen with sound**, pick the screen, switch on sound,
    and repeat step 7. This tells us what the fallback sounds like.
 

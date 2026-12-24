@@ -202,7 +202,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             string place = _game.Place();
             _now = now;
             _icons = icons;
-            if (Dice != null && Dice.Waiting && (now >= _diceUntil || !_session.AnyGuestPresent)) Throw(now);
+            if (Dice != null && Dice.Waiting && (now >= _diceUntil || !_session.AnyGuestCounted)) Throw(now);
             if (Dice != null && (place != _place || !Dice.Waiting && now >= _diceUntil)) Landed();
             if (place != _place)
             {
@@ -220,6 +220,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 _snap = null;
                 if (place == null) Publish(icons);
             }
+            _done.RemoveWhere(seat => !_session.SeatExists(seat)); // the next player to get that seat starts clean
+            _votes.RemoveWhere(seat => !_session.SeatExists(seat));
             if (_meal != null && now >= _meal.Next && _snap != null)
             {
                 string problem = Eat();
@@ -231,9 +233,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 if (problem != null) _session.AddNotice(problem);
             }
             if (place == null || now < _next) return;
-            // A host whose phone dropped out is not waited for: then the guests' "done" closes the shop.
-            bool hostHere = _session.StateOf(Session.HostSeat) == SeatState.Connected;
-            if (place != "inn" && (hostHere ? _done.Contains(Session.HostSeat) : _done.Count > 0) && _orders.Count == 0 && StillShopping().Count == 0)
+            // The host too, also when their own phone dropped off: the shop's exit on the PC says "done" for them.
+            if (place != "inn" && _done.Contains(Session.HostSeat) && _orders.Count == 0 && StillShopping().Count == 0)
             {
                 if (_leftAt == 0) { _leftAt = now; _game.Leave(); }
                 else if (now - _leftAt > 3000)
@@ -362,19 +363,26 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
         // ---------------------------------------------------------------- leaving a road shop
 
-        /// <summary>Connected guests who have not said they are done. Someone the host plays for does not hold up the table.</summary>
+        /// <summary>Guests who have not said they are done, away or not (the same rule as a vote). Someone the host plays for does not hold up the table.</summary>
         private List<int> StillShopping()
         {
             var list = new List<int>();
             for (int i = 1; i <= Session.MaxSeats; i++)
-                if (i != Session.HostSeat && !_done.Contains(i) && _session.SeatExists(i) && _session.StateOf(i) == SeatState.Connected && !_session.IsTakenOver(i)) list.Add(i);
+                if (i != Session.HostSeat && !_done.Contains(i) && _session.SeatExists(i) && !_session.IsTakenOver(i)) list.Add(i);
             return list;
         }
 
-        /// <summary>Who a road shop is kept open for, as one line for the Shared Screen; else null.</summary>
+        /// <summary>"The shop waits for Quinn, who is away. ..." for F8 and the Shared Screen, once someone is done; else null.</summary>
+        public string AwayLine(bool corner)
+        {
+            if (_place == null || _place == "inn" || _done.Count == 0) return null;
+            return Decisions.DecisionDirector.HeldLine("The shop waits for ", StillShopping().FindAll(i => _session.StateOf(i) != SeatState.Connected).ConvertAll(i => _session.NameOf(i)), corner);
+        }
+
         /// <summary>A checkout waits for a screen on the PC to be closed.</summary>
         public bool CheckoutStuck { get { return _orders.Count > 0 && _orders.Peek().Until != 0 && _now > _orders.Peek().Until - WaitMs + 1500; } }
 
+        /// <summary>Who a road shop is kept open for, as one line for the Shared Screen; else null.</summary>
         public string Waiting
         {
             get
@@ -382,7 +390,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 if (CheckoutStuck) return "Checking out: close the open screen to go on";
                 if (_place == null || _place == "inn" || !_done.Contains(Session.HostSeat)) return null;
                 List<int> left = StillShopping();
-                return left.Count == 0 ? null : "Still shopping: " + string.Join(", ", left.Select(x => _session.NameOf(x)).ToArray());
+                return left.Count == 0 ? null : "Still shopping: " + string.Join(", ", left.Select(x => _session.NameOf(x) + (_session.StateOf(x) != SeatState.Connected ? " (away)" : "")).ToArray());
             }
         }
 
@@ -403,7 +411,10 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
         private void Changed() { _stamp++; _votes.Clear(); }
 
         /// <summary>Who has a say: the host and every connected guest the host is not playing for.</summary>
-        private List<int> Voters()
+        private List<int> Voters() { return Voters(_session); }
+
+        /// <summary>The same for everything the table votes on like a cart (Hub/Dropping.cs).</summary>
+        internal static List<int> Voters(Session _session)
         {
             var list = new List<int> { Session.HostSeat };
             for (int i = 1; i <= Session.MaxSeats; i++)
@@ -411,7 +422,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             return list;
         }
 
-        private static int Need(int voters) { return voters / 2 + 1; }
+        internal static int Need(int voters) { return voters / 2 + 1; }
 
         private int Total(string currency) { return _cart.Where(l => l.Offer.Currency == currency).Sum(l => l.N * l.Offer.Cost); }
 
@@ -792,7 +803,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 foreach (InnOffer o in _snap.Offers)
                 {
                     Line l = _cart.Find(x => x.Offer.Id == o.Id);
-                    j.Obj().Str("id", o.Id).Str("kind", o.Kind).Str("sort", o.Sort ?? "").Str("name", TextClean.Plain(o.Name)).Str("desc", TextClean.Capped(o.Desc, 300))
+                    j.Obj().Str("id", o.Id).Str("kind", o.Kind).Str("sort", o.Sort ?? "").Str("name", TextClean.Plain(o.Name)).Str("desc", TextClean.Lines(o.Desc, 300))
                      .Num("hero", o.Hero).Num("qty", Stock(o)).Num("cost", o.Cost).Str("cur", o.Currency).Num("n", l == null ? 0 : l.N);
                     if (!string.IsNullOrEmpty(o.ItemId)) j.Str("itemId", o.ItemId);   // the wishlist matches shop offers by this (docs/page-addons.md)
                     Icon(j, icons, CoopView.ItemIcon, o.ItemId);
@@ -801,14 +812,14 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 j.EndArr().Key("rest").Arr();
                 foreach (InnRest r in _snap.Rest)
                 {
-                    j.Obj().Str("key", r.Key).Str("name", TextClean.Plain(r.Name)).Str("desc", TextClean.Capped(r.Desc, 400)).Num("qty", r.Qty).Num("targets", r.Targets);
+                    j.Obj().Str("key", r.Key).Str("name", TextClean.Plain(r.Name)).Str("desc", TextClean.Lines(r.Desc, 400)).Num("qty", r.Qty).Num("targets", r.Targets);
                     Icon(j, icons, CoopView.ItemIcon, r.ItemId);
                     j.EndObj();
                 }
                 j.EndArr().Num("armor", _snap.Armor).Num("armorMax", _snap.ArmorMax).Num("wheels", _snap.Wheels).Num("wheelsMax", _snap.WheelsMax).Key("coach").Arr();
                 foreach (InnCoach c in _snap.Coach)
                 {
-                    j.Obj().Str("key", c.Key).Str("kind", c.Kind).Str("name", TextClean.Plain(c.Name)).Str("desc", TextClean.Capped(c.Desc, 400)).Bool("fixed", c.Fixed).Bool("locked", c.Locked);
+                    j.Obj().Str("key", c.Key).Str("kind", c.Kind).Str("name", TextClean.Plain(c.Name)).Str("desc", TextClean.Lines(c.Desc, 400)).Bool("fixed", c.Fixed).Bool("locked", c.Locked);
                     Icon(j, icons, CoopView.ItemIcon, c.ItemId);
                     j.EndObj();
                 }

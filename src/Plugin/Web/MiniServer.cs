@@ -196,7 +196,7 @@ namespace Dd2CouchCoopPlus.Plugin.Web
         /// <param name="page">Bytes of index.html (UTF-8).</param>
         /// <param name="token">Session token required as ?t= on the WebSocket URL (version 1 connections).</param>
         /// <param name="log">Line logger; called from network threads. Must be thread-safe.</param>
-        [Obsolete("Version 1 token links. Use MiniServer(page, log) with KnownKeyId; see docs/remote-wiring.md.")]
+        [Obsolete("Version 1 token links. Use MiniServer(page, log) with KnownKeyId.")]
         public MiniServer(byte[] page, string token, Action<string> log) : this(page, log)
         {
             _token = token ?? "";

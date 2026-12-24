@@ -78,6 +78,82 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.True(_feed.EmbarkPressed()); // already leaving: the game decides
         }
 
+        // 2026-12-23: choosing heroes and the Altar wait for a player whose phone dropped off, like a vote.
+        [Theory]
+        [InlineData("heroSelect", true)]
+        [InlineData("heroSelect", false)]
+        [InlineData("altar", true)]
+        [InlineData("altar", false)]
+        public void An_away_player_is_waited_for_until_the_host_plays_for_them_or_removes_them(string screen, bool remove)
+        {
+            Open(screen);
+            for (int i = 0; i < 4; i++) _game.Pick.Slots[i] = (uint)(501 + i);
+            for (int i = 0; i < 4; i++) _feed.CycleSlot(0);     // place 1 back with who had it: nothing changes
+            Step();
+            _session.MarkAway(3);
+            Assert.Null(_feed.AwayLine(false));                 // nobody is ready, so nobody is held up yet
+            Ask(2, "ready", "on", "true");
+            Assert.False(_feed.EmbarkPressed());
+            for (int i = 0; i < 300; i++) Step();               // ten minutes
+            Assert.DoesNotContain("embark", _game.Calls);
+            Assert.Equal("2 of 3 Ready to Embark. Waiting for Sam (away)", screen == "altar" ? _feed.AltarWaiting : _feed.Waiting);
+            Assert.Equal("The party waits for Sam, who is away. Play for Them or Remove lets the others go on.", _feed.AwayLine(false));
+            if (remove) _session.FreeSeat(1, 3); else _session.SetTakeover(1, 3, true);
+            Step();
+            if (remove && screen == "heroSelect")               // Sam's place went to the host: another party, so everyone is asked again
+            {
+                Assert.DoesNotContain("embark", _game.Calls);
+                Ask(2, "ready", "on", "true");
+                _feed.EmbarkPressed();
+            }
+            Step();
+            Assert.Equal(1, _game.Calls.Count(c => c == "embark"));
+        }
+
+        [Fact]
+        public void An_away_players_empty_place_says_who_is_waited_for()
+        {
+            Open("heroSelect");
+            for (int i = 0; i < 4; i++) _game.Pick.Slots[i] = 0u;
+            Step();
+            Assert.Null(_feed.AwayLine(false));
+            _session.MarkAway(3);
+            Assert.Contains("The party waits for Sam, who is away.", _feed.AwayLine(false));
+            _session.SetTakeover(1, 3, true);
+            Step();
+            Assert.Null(_feed.AwayLine(false));
+        }
+
+        [Fact]
+        public void Removing_a_player_on_hero_selection_never_sets_out_by_itself()
+        {
+            Open("heroSelect");
+            for (int i = 0; i < 4; i++) _game.Pick.Slots[i] = (uint)(501 + i);
+            Step();
+            Ask(2, "ready", "on", "true");
+            _feed.EmbarkPressed();
+            Step();
+            _session.MarkAway(3);
+            _session.FreeSeat(1, 3);
+            Step(); Step();
+            Ask(2, "ready", "on", "true");                      // the host has not said so for the new party
+            Step();
+            Assert.DoesNotContain("embark", _game.Calls);
+        }
+
+        [Fact]
+        public void Letting_go_of_an_away_player_does_not_set_out_while_someone_else_is_not_ready()
+        {
+            Open("altar");
+            _session.MarkAway(3);
+            Ask(2, "ready", "on", "true");
+            _session.SetTakeover(1, 3, true);
+            Step(); Step();
+            Assert.DoesNotContain("embark", _game.Calls);       // the host has not said so
+            _feed.EmbarkPressed();
+            Assert.Equal(1, _game.Calls.Count(c => c == "embark"));
+        }
+
         [Fact]
         public void Embark_closes_a_reward_card_first_and_stops_if_someone_is_not_ready()
         {
@@ -151,6 +227,20 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal(3, _session.OwnerOf(504));
             _feed.CycleSlot(3);
             Assert.Equal(1, _session.OwnerOf(504));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void An_away_player_still_gets_a_place_and_the_host_gets_it_when_they_are_removed(bool playedFor)
+        {
+            _session.MarkAway(3);
+            if (playedFor) _session.SetTakeover(1, 3, true);
+            Open("heroSelect");
+            Assert.Equal(new[] { 1, 1, 2, 3 }, _feed.PanelSlots().Select(s => s.OwnerSeat));
+            _session.FreeSeat(1, 3);
+            Step();
+            Assert.Equal(new[] { 1, 1, 2, 1 }, _feed.PanelSlots().Select(s => s.OwnerSeat));
         }
 
         [Fact]

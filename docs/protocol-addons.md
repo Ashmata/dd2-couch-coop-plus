@@ -4,8 +4,8 @@ Messages added on top of `docs/protocol.md`. Same connection, same JSON-per-fram
 message types they do not know. None of these ever acts in the game by itself, and none of them moves the view's
 `v` unless noted, so they cost no full view resend.
 
-Server side built and tested outside the game (Core: `src/Core/Session.Signals.cs` and neighbours; hub:
-`src/Plugin/Coop/Hub/`). The phone page does not use them yet.
+Server side: Core (`src/Core/Session.Signals.cs` and neighbours) and the hub (`src/Plugin/Coop/Hub/`). Page side:
+`src/Plugin/Web/page-parts/script/comfort-addons.js`, described in `docs/page-addons.md`.
 
 Every refusal or acknowledgement of a phone request below is:
 
@@ -15,7 +15,7 @@ Every refusal or acknowledgement of a phone request below is:
 
 `about` is the request type it answers (`signal`, `dibs`, `wish`, `sell`); `text` is a sentence fit to show.
 
-## Signals: pings, suggestions, reactions (dd2-42)
+## Signals: pings, suggestions, reactions
 
 Phone -> server:
 
@@ -53,20 +53,20 @@ written to one of the seat's connections; a line that died silently swallowed th
 `"signalSeen":<newest signal id it showed>` in its `hello` (a number; absent = let the hub decide). A number higher
 than any signal sent is ignored. Only the last 16 signals are kept at all.
 
-Page side (built 2026-12-10, `wt/page2`): the page keeps the ids it showed in `sessionStorage` (`dd2ss.sig`, last 32,
+Page side (built 2026-12-10): the page keeps the ids it showed in `sessionStorage` (`dd2ss.sig`, last 32,
 per link key id) and sends the newest as `signalSeen` (not on the watch link). A `missed` signal shows as a quieter toast
 ("Host: Careful! · 12 s ago": dim, no animation; toasts never sound or buzz); a `missed` id already shown is skipped.
 Live signals always show. Checked in `check_page.py` ("missed pings").
 
-**Shared Screen.** A ping is a comic speech bubble above the sender's hero (Ashmata, 2026-12-23;
+**Shared Screen.** A ping is a comic speech bubble above the sender's hero (2026-12-23;
 `Panel/PingBubbles.cs`), for 3 seconds (`SignalLineMs`), then a 0.6 s fade (`Panel/PingFade.cs`). The hub gives the
 words as the player would say them ("Vann, hit Cultist!") and picks the hero: the one whose turn it is if it is the
 sender's, else their frontmost living one (`CoopHub.Speeches`). One bubble per player; overlapping ones stack; none is
 drawn over an open game tooltip or while F8 is open. It works in fights and at encounters (`GameMarks.TryHero`). In a
-fight, a sender with no living hero gets the old line ("Quinn: Help!", `SignalLine`) in the bottom right corner
+fight, a sender with no living hero gets the old line ("Quinn: Help!", `SignalLine`) at the bottom centre
 instead, and so does the plain panel. On screens where no heroes stand, only the phones show the ping.
 
-## Dibs on loot (dd2-47)
+## Dibs on loot
 
 Phone -> server: `{"type":"dibs","item":"3:trinket_sharpening_stone","on":true}` (`on:false` withdraws). `item` is
 the bag item's `key` from the view. Answer `addonnote` (`about:"dibs"`): refused when the item is no longer in the
@@ -85,7 +85,7 @@ is not in the latest bag read. A dibs goes away when its item leaves the bag (ta
 its seat is freed. Bag keys are "slot:itemId"; if an item only changes slot, its dibs follows it when that is
 unambiguous (exactly one new copy of it appeared), otherwise the dibs goes.
 
-## Wishlist (dd2-53)
+## Wishlist
 
 Phone -> server: `{"type":"wish","item":"trinket_sharpening_stone","name":"Sharpening Stone","on":true}`
 (`on:false` removes). `item` is the trinket's item id, the same as a shop offer's `itemId`; `name` is optional
@@ -105,9 +105,9 @@ a partner's list ("Quinn wants this"). Lists last the run: they are emptied when
 
 ## Plan ahead: removed
 
-Plan ahead (choosing a hero's skill and target before its turn, dd2-45) was taken out on 2026-12-10 at Ashmata's request: it added complications for little use. Git history keeps it. The `plan` and `plans` messages are gone; a phone that still sends `plan` gets no answer.
+Plan ahead (choosing a hero's skill and target before its turn) was taken out on 2026-12-10: it added complications for little use. Git history keeps it. The `plan` and `plans` messages are gone; a phone that still sends `plan` gets no answer.
 
-## Selling from the shared bag (dd2-67)
+## Selling from the shared bag
 
 Unlike the other extras, a sale acts in the game. Hub: `src/Plugin/Coop/Hub/Selling.cs` (`SellFeed`); game: `Adapter/Selling/GameSellApi.cs`.
 

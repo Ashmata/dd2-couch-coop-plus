@@ -1,6 +1,6 @@
 # Controller page (combat, hero sheets, shared bag, group decisions, sealed channel)
 
-`src/Plugin/Web/page/index.html` is the whole controller: one self-contained file (inline CSS and JS, no frameworks, about 148 KB, of which 24 KB is the pasted crypto) that is embedded into the plugin as-is. It is assembled from the pieces in `src/Plugin/Web/page-parts/` (see "Page parts" below): edit those, never `index.html`. It implements the controller side of `docs/protocol.md`. The only requests it makes are the WebSocket and same-origin `/icon/...png` pictures offered by the host.
+`src/Plugin/Web/page/index.html` is the whole controller: one self-contained file (inline CSS and JS, no frameworks, about 500 KB, of which about 45 KB is the pasted crypto) that is embedded into the plugin as-is. It is assembled from the pieces in `src/Plugin/Web/page-parts/` (see "Page parts" below): edit those, never `index.html`. It implements the controller side of `docs/protocol.md`. The only requests it makes are the WebSocket and same-origin `/icon/...png` pictures offered by the host.
 
 ## Page parts
 
@@ -26,6 +26,7 @@
 | `script/loot-cards-inn.js` | spoils after a fight, screen cards, the Inn |
 | `script/map.js` | the map |
 | `script/comfort-addons.js` | comfort settings, up next, glossary, hero moments, table extras |
+| `script/dropping.js` | "Drop from bag": the list, its vote, the card on other screens |
 | `script/share-app-selling.js` | screen share, the installable app, selling from the shared bag |
 | `script/keyboard-start.js` | the keyboard, then the start of the page; closes the page's one function |
 
@@ -61,7 +62,7 @@ Your turn in detail:
 - A new `turn.v` resets the selection. `act.v` is always `turn.v`.
 - When a turn first appears the header slides in once, the phone buzzes where supported, and a screen-reader region says "Your turn: <hero>".
 
-Keyboard: `1`-`9` pick a skill; then `1`-`4` pick an enemy rank and `Shift+1`-`4` or `Q W E R` an ally rank (only if legal); `Esc`/`Backspace` change skill; `P` `P` pass; `Enter` on "Use on self". Keys with Ctrl/Alt/Meta are left alone. Hints show from 700 px wide.
+Keyboard: `R` relationships (not while a skill is picked); `1`-`9` pick a skill; then `1`-`4` pick an enemy rank and `Shift+1`-`4` or `Q W E R` an ally rank (only if legal); `Esc`/`Backspace` change skill; `P` `P` pass; `Enter` on "Use on self". Keys with Ctrl/Alt/Meta are left alone. Hints show from 700 px wide.
 
 Icons (optional `icon` field on skills, heroes, enemies): only addresses matching `/icon/(skill|hero|enemy|item)/<a-z0-9_>.png` are loaded. The icon box always has its final size and shows a placeholder (a diamond for skills, the first letter for heroes and enemies) until a picture has loaded, so nothing jumps. A picture that fails is not tried again until the page is reloaded. Icon elements are re-used between redraws.
 
@@ -92,7 +93,7 @@ A decision in `view.decision` takes over the Play tab, ahead of the fight and th
 
 **Results**: "Agreed", "Most votes" (with "2 of 3 picked it"), "Not everyone agreed", "<Name> chose", "Host decided" or the dice line, shown for about 2.5 s (or until the host stops sending the decision, whichever is first), then the game view returns.
 
-**Ready check** (`shape: "ready"`): the hold circle labelled by `button`; a tap undoes. A row per seat: tick and "ready", a ring and "waiting", or greyed "away (not waited for)". `hold: true` gives a round press-and-hold button whose ring fills in 0.8 s; letting go early cancels and says to keep holding; holding Space or Enter works the same. A click with no press behind it (assistive technology) is asked twice instead. `canDecline: true` adds "No, keep going"; a cancelled check says who said no for 2.5 s.
+**Ready check** (`shape: "ready"`): the hold circle labelled by `button`; a tap undoes. A row per seat: tick and "ready", a ring and "waiting", or greyed when away (still waited for). `hold: true` gives a round press-and-hold button whose ring fills in 0.8 s; letting go early cancels and says to keep holding; holding Space or Enter works the same. A click with no press behind it (assistive technology) is asked twice instead. `canDecline: true` adds "No, keep going"; a cancelled check says who said no for 2.5 s.
 
 **Place card** (`view.place`): title, lines, my heroes, and a button per `canPropose` entry (`rest`: the Inn page with its circle, `go`: "Continue", `done`: "I'm done here"). In a fight, `canPropose` containing `retreat` adds a quiet "Suggest retreat" under Pass (and on the waiting screen), two taps like Pass.
 
@@ -108,7 +109,7 @@ Seat colours are the host panel's (custom properties `--seat1` … `--seat8`); t
 
 **Link refused.** A socket closed with code 1008 before `hi` counts as a refusal. A socket that never opened is ambiguous (a 403 looks the same as "nobody there"), so the page asks for `GET /` once: if that succeeds, the host is there and refused the link; if it fails, the host is unreachable and the page just keeps reconnecting. The same test is used for an old `?t=` link that a host with version 1 switched off turns away. Three refusals in a row show "This link is no longer valid." and remove the key from storage (it stays in memory so "Try again" still works, and is stored again if the host accepts it). The page tries again by itself when the tab becomes visible or the network returns.
 
-**No PIN.** PIN removed 2026-12-15 (Ashmata): the page has no PIN screen and never sends `pin`. A new device gives its name and waits for the host's Accept ("Waiting for the host to accept.").
+**Joining.** A new device gives its name and waits for the host's Accept ("Waiting for the host to accept."). The page has no PIN screen and never sends `pin`.
 
 **Menu.** "Private link" with a lock when sealed, plus "Secure page" over `https`. Nothing in legacy mode. The debug log records the mode, whether the page is a secure context, why it reconnected, and for each view its size and time: `open` (unsealing), `parse`, `draw` (building the screen) and "on screen after" (including the browser's layout and paint).
 
@@ -120,7 +121,7 @@ Seat colours are the host panel's (custom properties `--seat1` … `--seat8`); t
 
 ## Heroes and Bag tabs (protocol version 2 additions)
 
-Once seated, a tab bar shows **Play** (everything above; it was called Battle before group decisions), **Heroes** and **Bag**: at the bottom on a phone, on top from 700 px wide. Keys `B`, `H`, `G` switch tabs. The last tab survives a reload. If it becomes your turn while you are on Heroes or Bag, nothing is switched: a bar "Your turn — <hero> · tap to go to Battle" sticks to the top, the Battle tab gets a dot, and the buzz and spoken announcement happen as usual.
+Once seated, a tab bar shows **Play** (everything above; it was called Battle before group decisions), **Heroes** and **Bag**: at the bottom on a phone, on top from 700 px wide. Keys `B`, `H`, `G` switch tabs. The last tab survives a reload. If it becomes your turn while you are on Heroes or Bag, nothing is switched: a bar "Your turn: <hero> · tap to go to Play" sticks to the top, the Play tab gets a dot, and the buzz and spoken announcement happen as usual.
 
 **Heroes**: a row of the four heroes (yours first, marked "yours"), then the chosen hero's sheet.
 
@@ -165,7 +166,7 @@ Dice switches of the mock: `...?dice=7:7,14:9` (the values, round by round, in s
 python3 tools/controller-mock/check_page.py --shots <folder for screenshots>
 ```
 
-Starts two mocks on free ports (version 3 and legacy), drives a real headless browser through its debugging port, prints PASS/FAIL per check and exits 0 only if all pass (about five minutes). `page_checks_words.py` reads the page parts themselves: no player text may say a bare "the screen" (it is the Shared Screen), hold an em dash, or say "stagecoach" (the game says "coach"). The main run loads the page from the made-up name `dd2ss.test` (mapped to 127.0.0.1 inside the browser) so that, as on a home network, the page is not a secure context; a short run on `127.0.0.1` covers the wake lock, and a short legacy run covers `?t=`. It also fails if the pasted `sealed.js` has drifted, if `index.html` is not exactly what `page-parts/` make, if any Content-Security-Policy violation is reported, or if the key or device token shows up in the page's debug log, and it prints the measured view timings. It works from WSL with Linux Chrome/Chromium, and from the same folder with the Windows `python.exe` (uses Edge or Chrome, mock runs on the Windows side). Without `--shots`, screenshots go to the system temp folder under `opencode/dd2`. `check_page.py` starts the browser and mocks, holds the shared helpers and runs the summary; the checks themselves sit by feature in `page_checks_play.py`, `page_checks_screens.py`, `page_checks_manage.py`, `page_checks_decisions.py`, `page_checks_comfort.py`, `page_checks_extras.py`, `page_checks_typed_code.py` and `page_checks_sealed.py` (run in that order, each as `run(t)`), then `share_checks.py`, then the secure-context and legacy runs.
+Starts two mocks on free ports (version 3 and legacy), drives a real headless browser through its debugging port, prints PASS/FAIL per check and exits 0 only if all pass (about five minutes). `page_checks_words.py` reads the page parts themselves: no player text may say a bare "the screen" (it is the Shared Screen), hold an em dash, or say "stagecoach" (the game says "coach"). The main run loads the page from the made-up name `dd2ss.test` (mapped to 127.0.0.1 inside the browser) so that, as on a home network, the page is not a secure context; a short run on `127.0.0.1` covers the wake lock, and a short legacy run covers `?t=`. It also fails if the pasted `sealed.js` has drifted, if `index.html` is not exactly what `page-parts/` make, if any Content-Security-Policy violation is reported, or if the key or device token shows up in the page's debug log, and it prints the measured view timings. It works from WSL with Linux Chrome/Chromium, and from the same folder with the Windows `python.exe` (uses Edge or Chrome, mock runs on the Windows side). Without `--shots`, screenshots go to the system temp folder under `dd2cc`. `check_page.py` starts the browser and mocks, holds the shared helpers and runs the summary; the checks themselves sit by feature in `page_checks_play.py`, `page_checks_screens.py`, `page_checks_manage.py`, `page_checks_decisions.py`, `page_checks_comfort.py`, `page_checks_extras.py`, `page_checks_typed_code.py` and `page_checks_sealed.py` (run in that order, each as `run(t)`), then `share_checks.py`, then the secure-context and legacy runs.
 
 ## Real page against the real server (no game)
 
@@ -176,29 +177,29 @@ python3 tools/integration-smoke/run_smoke.py --only plain
 
 `WebHostHarness --serve-v3` (in `tools/webhost-harness/ServeV3.cs`) runs the real `MiniServer`, the real `CoopHub` and the real rules `Session`, wired as `CoopBridge` wires them, and serves the real embedded page. Only the game is scripted: four heroes with sheets, a bag, and a three-enemy fight in which heroes owned by the host seat play themselves. It prints one `JOIN <link>` line, accepts joins by itself with `--auto-accept` (the first guest gets two heroes), and takes `fight`, `endfight`, `drop` and `quit` on standard input; `--fight-after S` starts the fight by itself.
 
-`run_smoke.py` builds the harness (so it embeds the current page), starts it, and drives a headless browser through: joining, the lobby, hero sheets, skill equip and swap, trinket and combat item moves through the real core, the fight starting while on another tab, an order with a real `ok` and the damage in the next view, pass, reload and a server-side drop, a second device, and an old `?t=` link. The harness is a Windows program, so when started from WSL the script continues under the Windows `python.exe` and uses Edge. Screenshots go to `/tmp/opencode/dd2/smoke-*.png`.
+`run_smoke.py` builds the harness (so it embeds the current page), starts it, and drives a headless browser through: joining, the lobby, hero sheets, skill equip and swap, trinket and combat item moves through the real core, the fight starting while on another tab, an order with a real `ok` and the damage in the next view, pass, reload and a server-side drop, a second device, and an old `?t=` link. The harness is a Windows program, so when started from WSL the script continues under the Windows `python.exe` and uses Edge. Screenshots go to `dd2cc/smoke-*.png` in the temp folder.
 
 To try a real phone against the real server without the game: run the harness by hand with `--serve-v3 --auto-accept --legacy-off` and open one of the `LAN` links it prints (Windows may ask to allow the port through its firewall).
 
-## Tap looks, hold chooses (Ashmata, 2026-12-06)
+## Tap looks, hold chooses (2026-12-06)
 
 A tap shows the thing on the Shared Screen with the game's own hover effect; holding until the button fills (0.8 s) chooses it. Covers skills, targets, roads, encounter heroes, regions and expeditions. Keyboard and assistive technology: first press looks, second press on the same thing chooses. The page sends `look` (`skill`, `skill` + `target`, or `decision` + `option`); it never changes a vote or uses a skill. Code: `tapHold` (page), `CoopHub.AnswerLooks`, `DecisionDirector.OnLook`, `GameJourneyApi.Highlight`, `GameCombatApi.TryHighlightSkill` / `TryHoverActor`. Not covered: the Heroes and Bag tabs (nothing on the Shared Screen to highlight unless that sheet is open), lair yes/no, and Pass (tap twice).
 
-## Layout and following the game (Ashmata, 2026-12-06)
+## Layout and following the game (2026-12-06)
 
-The fight (Ashmata, 2026-12-08) always has the same shape, whoever's turn it is. Top to bottom: tabs; initiative (a glowing frame = whose turn; a tap highlights that character on the battlefield and the Shared Screen and shows their numbers); whose turn, Pass, Suggest retreat; battlefield; seven places for moves; the info frame. Only the info frame scrolls (screens under 560 px tall scroll as a page). It shows the move being read, or a character: the same twelve values in the same places, then Effects, then Moves. The numbers come from a `look` with `actor` and `quiet`, which changes nothing on the Shared Screen. Code: `fightScreen`. Footer: one line with the connection dot, the latest log entry (tap rolls the log up) and the Settings gear.
+The fight (2026-12-08) always has the same shape, whoever's turn it is. Top to bottom: tabs; initiative (a glowing frame = whose turn; a tap highlights that character on the battlefield and the Shared Screen and shows their numbers); whose turn, Pass, Suggest retreat; battlefield; seven places for moves; the info frame. Only the info frame scrolls (screens under 560 px tall scroll as a page). It shows the move being read, or a character: the same twelve values in the same places, then Effects, then Moves. The numbers come from a `look` with `actor` and `quiet`, which changes nothing on the Shared Screen. Code: `fightScreen`. Footer: one line with the connection dot, the latest log entry (tap rolls the log up) and the Settings gear.
 
-The phone follows the game (`autoTab`). A fight, my turn or a decision opens Play at once from any tab. The road opens Map; the host opening the character sheet opens Heroes; loot, a shop, inventory, Inn storage or the stagecoach opens Bag; the host's map opens Map (`hostScreen` in the view). These softer changes wait until Heroes or Bag has been untouched for 5 s.
+The phone follows the game (`autoTab`). A fight, my turn or a decision opens Play at once from any tab. The road opens Map; the host opening the character sheet opens Heroes; loot, a shop, inventory, Inn storage or the stagecoach opens Bag; the host's map opens Map (`hostScreen` in the view). When the bag is too full to drive the game opens it by itself: the view then has `bagOver` (how many stacks too many), and Bag and Drive say so. A bag the host opened while it was fine is left alone. Once it is 0 the hub leaves `hostScreen` out, so the driver gets Drive back, and closes the game's bag window 1.5 s later (`DecisionDirector.CloseBag`), because the game leaves it open, without a close button. These softer changes wait until Heroes or Bag has been untouched for 5 s.
 
-## Auto-Focus (Ashmata, 2026-12-08)
+## Auto-Focus (2026-12-08)
 
 In a fight a watching controller follows the character whose turn it is: picture, attacks (grey = not usable now), the skill their player points at or has selected, who it can reach, and the target. On by default; the switch is in Settings and is kept per device (`dd2ss.focus`). `turn.skills` goes to everyone while a hero is choosing; only `youMayAct` allows an order. `at.picked` is the skill selected in the game (`CoopHub.FollowPick`). A watcher's `look` with `hero` answers with the same numbers and changes nothing on the Shared Screen. Each new turn also brings Play back after 5 s without a touch on another tab.
 
-## The shared look (Ashmata, 2026-12-07)
+## The shared look (2026-12-07)
 
 Drive and the Altar set the tone for every screen: gold lettering, iron frames, metal buttons, drawn icons on the tabs. One block of CSS ("the shared look") sits after the older rules and overrides them. The bag is a grid with its empty slots shown; Heroes is a character sheet; choosing heroes shows skills as pictures with one description below (tap reads, hold equips); fight names take two lines; each Inn room has a drawn sign.
 
-## Arriving at the Inn (Ashmata, 2026-12-08)
+## Arriving at the Inn (2026-12-08)
 
 Arriving at the Inn or a hospital opens Play, even from Drive. Once per visit, so Drive can still be used there. The host's open screens are not followed at the Inn: the game keeps its bag open there. The game's main menu opens Drive for whoever may drive.
 
@@ -213,7 +214,7 @@ Design and messages: `docs/screen-share.md`. Section "screen share: watch the ho
 - Checks: `tools/controller-mock/share_checks.py` (run by `check_page.py`, mock side `mock_share.py`) and
   `tools/integration-smoke/run_share.py` (real server, three browsers).
 
-## Installable app (Ashmata, 2026-12-10: "installable web app now, app stores later")
+## Installable app (2026-12-10: "installable web app now, app stores later")
 
 Only on the relay's secure address (`https://play.ashmatonia.dev`). Home Wi-Fi is plain http, where a browser installs nothing; on the mod's own page none of this runs. The relay's side (name card, icons, service worker, offline page, start screen) is in `relay/src/app.js` and `relay/README.md`, "Installable app".
 

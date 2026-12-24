@@ -26,7 +26,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             else if (verb == "answer" && TryId(m, "id", out id) && id <= int.MaxValue && m.TryGetValue("yes", out yes)) r = _session.AnswerAsk(c.Seat, (int)id, yes == "true");
             else if (verb == "withdraw" && TryId(m, "id", out id) && id <= int.MaxValue) r = _session.WithdrawAsk(c.Seat, (int)id);
             else return;
-            _log("seat " + c.Seat + " hero " + verb + ": " + (r.Ok ? "ok" : "refused: " + r.Message));
+            _log("seat " + c.Seat + " hero " + verb + ": " + (r.Ok ? "ok, " : "refused: ") + r.Message);
             Send(c, new JsonOut().Obj().Str("type", "heronote").Bool("ok", r.Ok).Str("text", r.Message).EndObj().ToString());
         }
 

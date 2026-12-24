@@ -54,6 +54,27 @@ namespace Dd2CouchCoopPlus.Remote.Tests
         }
 
         [Fact]
+        public void A_relay_that_never_answers_is_not_shown_as_on()
+        {
+            // No internet, a network that blocks it, or the relay down: "on" with a link would send the friends to a dead page.
+            var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();   // nothing listens here now
+            using (var g = new Rig(RemoteMode.Relay))
+            {
+                g.Options.RelayFirstWaitMs = 300;
+                g.Options.Relay = () => new RelayLink("http://127.0.0.1:" + port + "/", RelayLink.NewSecret(), 26953, "0123456789abcdef", () => "BBBBBBBBBBB", s => { });
+                g.Remote.Start();
+                Assert.True(T.WaitUntil(() => g.Remote.Status.Step == RemoteAccess.RelayNotYet, 8000), "status: " + g.Remote.Status.Phase + " " + g.Remote.Status.Step);
+                Assert.Equal(RemotePhase.Working, g.Remote.Status.Phase);
+                Assert.Null(g.Remote.Status.BaseUrl);
+                Thread.Sleep(1500);   // it keeps trying, and stays that way
+                Assert.Equal(RemotePhase.Working, g.Remote.Status.Phase);
+            }
+        }
+
+        [Fact]
         public void Off_before_start()
         {
             using (var g = new Rig(RemoteMode.DirectOnly))

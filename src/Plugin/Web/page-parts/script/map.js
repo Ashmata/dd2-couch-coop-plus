@@ -1,4 +1,4 @@
-  // ---------- the map (docs/map-screen.md): one bounded canvas, kept across redraws ----------
+  // ---------- the map: one bounded canvas, kept across redraws ----------
   // The gate is at the bottom and the end of the region at the top, as on the game's own map. Positions are the game's map units.
   const ROADS = { safe: 'Safe', rough_patch: 'Rough', hazard: 'Hazard', combat: 'Fight', gang_combat: 'Big fight', oblivion_tear: 'Oblivion', unknown: 'Unscouted' };
   const PAD_X = 44, PAD_Y = 58;
@@ -176,6 +176,8 @@
     if (ui.naming || !name && !asHost && !hostClaim) return ['name', nameScreen()];
     if (stopped) return [stopped.kind, msgScreen(stopped.title, stopped.text, { btn: stopped.btn, click: connectAgain })];
     if (!live && gameFull) return ['full', msgScreen('The game is full right now.', 'Try again in a moment.', { btn: 'Try again', click: connectAgain })];
+    // Watching: a short drop leaves the picture and its full screen alone (taking the box out of the page would end both).
+    if (!live && everLive && WATCH && watchRoot && watchRoot.isConnected && (tvLives() || attempt < 5)) return ['watch', watchScreen()];
     if (!live) { const note = netNote(), lost = note === LAN_LOST; return [everLive ? 'reconnecting' : 'connecting', msgScreen(attempt >= 5 || lost || note === LNA_BLOCKED ? 'Can\'t reach the game' : everLive ? 'Reconnecting…' : 'Connecting…', lost ? LAN_ASK : note, { spin: true, bad: lost ? 'lanLost' : note === LNA_BLOCKED })]; }
     if (status === 'pending' && asHost) return ['pending', msgScreen('Confirm on the PC', 'Press \u201CYes, That\u2019s Me\u201D at the top of the F8 panel. This phone then becomes your controller.', { spin: true })];
     if (status === 'pending') return ['pending', msgScreen(WATCH ? 'Waiting for the host to let ' + (serverName || name) + ' watch…' : 'Waiting for the host to let ' + (serverName || name) + ' in…', claimStale ? welcomeNote : '', { spin: true })];
@@ -210,7 +212,6 @@
     $('reactBtn').hidden = !live || status !== 'seated' || !view;
     legendFoot();
     thanksFoot();
-    thanksMaybe();
     tvFoot();
     el.rename.hidden = !name || mode === 'none' || shown === 'name';
     appFoot();
@@ -268,6 +269,7 @@
     if (holdActive && !force) { renderLater = true; return true; }   // a button is being held: do not pull it from under the finger
     renderLater = false;
     autoTab();
+    bagRoom();
     leftCards();
     let kind, node;
     renders++;
@@ -276,7 +278,7 @@
     const game = GAME_SCREENS.indexOf(kind) >= 0;
     // The watch page keeps its one root (with the playing video) in place: moving a playing video can make it stutter.
     if (!(kind === 'watch' && el.screen.childNodes.length === 1 && el.screen.firstChild === node))
-      el.screen.replaceChildren(...[].concat(game ? joinCards() : null, game ? askCards() : null, game ? deathCards() : null, node).flat(4).filter(Boolean));
+      el.screen.replaceChildren(...[].concat(game ? joinCards() : null, game ? askCards() : null, game ? dropCards() : null, game ? deathCards() : null, node).flat(4).filter(Boolean));
     el.screen.setAttribute('data-screen', kind);
     document.body.classList.toggle('title', el.screen.contains(logo));
     document.body.classList.toggle('fight', kind === 'turn' || kind === 'wait');

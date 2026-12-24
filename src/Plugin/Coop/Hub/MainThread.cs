@@ -39,8 +39,8 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                 _lastTickMs = now;
                 TickPending(now);
                 // A seat no connection holds has lost its line, however that came about (let in while its phone was
-                // asleep, say): it shows as Away, and ready checks stop waiting for it after the ten seconds' grace.
-                // A vote still waits for it until the host acts. (Does nothing for a host at the PC, or a seat already marked.)
+                // asleep, say): it shows as Away. Votes and ready checks still wait for it
+                // until the host acts. (Does nothing for a host at the PC, or a seat already marked.)
                 for (int seat = 1; seat <= Session.MaxSeats; seat++)
                 {
                     if (!_session.SeatExists(seat)) continue;
@@ -62,72 +62,127 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
                     CloseConn(c, 1000, "refused");
                 }
 
-            int interval = _tracker.Snapshot.InCombat ? CombatPollMs : IdlePollMs;
-            if (_pollRequested || now - _lastPollMs >= interval)
+            // Each part has its own catch: one read of the game that starts failing (after a game update, say) must not
+            // stop the parts after it every frame, and must not leave the host's mouse blocked.
+            try
             {
-                _pollRequested = false;
-                _lastPollMs = now;
-                Poll(now);
+                int interval = _tracker.Snapshot.InCombat ? CombatPollMs : IdlePollMs;
+                if (_pollRequested || now - _lastPollMs >= interval)
+                {
+                    _pollRequested = false;
+                    _lastPollMs = now;
+                    Poll(now);
+                }
             }
+            catch (Exception e) { Oops("fight read", e, now); }
 
             if (_director != null)
             {
                 try { _director.Update(now); }
-                catch (Exception e) { _log("decision error: " + e.GetType().Name + " " + e.Message); }
+                catch (Exception e) { Oops("decision", e, now); }
             }
 
             if (_party != null)
             {
-                bool inCombat = _tracker.Snapshot.InCombat;
-                bool flipped = inCombat != _wasInCombat;
-                _wasInCombat = inCombat;
-                if (_partyPollRequested || flipped || now - _lastPartyPollMs >= (inCombat ? PartyCombatPollMs : PartyIdlePollMs))
-                    ReadParty(now);
-                DriveManagement();
-                ManageRequest q = _session.NextManageRequest(); // one change per frame, strictly in arrival order
-                if (q != null) RunManage(q, now);
-                FlushOutbox();
+                try
+                {
+                    bool inCombat = _tracker.Snapshot.InCombat;
+                    bool flipped = inCombat != _wasInCombat;
+                    _wasInCombat = inCombat;
+                    if (_partyPollRequested || flipped || now - _lastPartyPollMs >= (inCombat ? PartyCombatPollMs : PartyIdlePollMs))
+                        ReadParty(now);
+                    DriveManagement();
+                    ManageRequest q = _session.NextManageRequest(); // one change per frame, strictly in arrival order
+                    if (q != null) RunManage(q, now);
+                    FlushOutbox();
+                }
+                catch (Exception e) { Oops("party", e, now); }
             }
 
-            ReadDetail(now);
-            AnswerLooks(now);
-            Derive();
+            try { ReadDetail(now); } catch (Exception e) { Oops("detail read", e, now); }
+            try { AnswerLooks(now); } catch (Exception e) { Oops("look", e, now); }
+            bool derived = true;
+            try { Derive(); }
+            catch (Exception e) { derived = false; Oops("view", e, now); }
             if (_guardSink != null)
             {
-                try { _guardSink(_panel.GuardBlocked, _panel.GuardReason); }
-                catch (Exception e) { _log("input guard error: " + e.GetType().Name + " " + e.Message); }
+                // The block is worked out in Derive: when that failed, nobody knows whose turn it is, so the mouse is let go.
+                try { _guardSink(derived && _panel.GuardBlocked, derived ? _panel.GuardReason : null); }
+                catch (Exception e) { Oops("input guard", e, now); }
             }
-            BroadcastViews();
-            FeedMap(now);
-            Point(now);
-            if (Pc != null) Pc.Update(now);
-            if (Loot != null)
+            try
             {
-                Loot.Update(now, Icons);
-                foreach (var c in _conns.Values)
-                    if (c.Seat != 0 && !c.Closed && c.HasView && c.LootRev != Loot.Rev) { c.LootRev = Loot.Rev; Send(c, Loot.Json); }
+                BroadcastViews();
+                FeedMap(now);
+                Point(now);
+                if (Pc != null) Pc.Update(now);
             }
-            PumpScreens(now);
-            PumpExtras(now);                                    // signals, dibs, wishlist: Hub/Extras.cs
-            PumpSelling(now);                                   // selling from the shared bag: Hub/Selling.cs
-            PumpShare();                                        // screen share: Hub/ScreenShare.cs
-            if (Inn != null)
+            catch (Exception e) { Oops("send", e, now); }
+            try
             {
-                if (Camp != null && Camp.ChoosingHeroes) { Inn.NewRun(); _session.NewExpedition(); }
-                Inn.Update(now, Icons);
-                foreach (var c in _conns.Values)
-                    if (c.Seat != 0 && !c.Closed && c.HasView && c.InnRev != Inn.Rev) { c.InnRev = Inn.Rev; Send(c, Inn.Json); }
+                if (Loot != null)
+                {
+                    Loot.Update(now, Icons);
+                    foreach (var c in _conns.Values)
+                        if (c.Seat != 0 && !c.Closed && c.HasView && c.LootRev != Loot.Rev) { c.LootRev = Loot.Rev; Send(c, Loot.Json); }
+                }
             }
-            if (Camp != null)
+            catch (Exception e) { Oops("loot", e, now); }
+            try { PumpScreens(now); } catch (Exception e) { Oops("screens", e, now); }
+            try { PumpExtras(now); } catch (Exception e) { Oops("signals", e, now); }     // signals, dibs, wishlist: Hub/Extras.cs
+            try { PumpSelling(now); } catch (Exception e) { Oops("selling", e, now); }    // selling from the shared bag: Hub/Selling.cs
+            try { PumpDropping(now); } catch (Exception e) { Oops("drop", e, now); }      // "Drop from bag": Hub/Dropping.cs
+            try { PumpShare(); } catch (Exception e) { Oops("screen share", e, now); }    // screen share: Hub/ScreenShare.cs
+            try
             {
-                Camp.Update(now, Icons);
-                foreach (var c in _conns.Values)
-                    if (c.Seat != 0 && !c.Closed && c.HasView && c.CampRev != Camp.Rev) { c.CampRev = Camp.Rev; Send(c, Camp.Json); }
-                foreach (var kv in Camp.FreshInfos(Icons))
-                    foreach (var c in _conns.Values) if (c.Seat == kv.Key && !c.Closed && c.HasView) Send(c, kv.Value);
-                foreach (var kv in Camp.LateNotes())   // purchases that waited for a reward card to close
-                    foreach (var c in _conns.Values) if (c.Seat == kv.Key && !c.Closed && c.HasView) Send(c, kv.Value);
+                if (Inn != null)
+                {
+                    if (Camp != null && Camp.ChoosingHeroes) { Inn.NewRun(); _session.NewExpedition(); }
+                    Inn.Update(now, Icons);
+                    foreach (var c in _conns.Values)
+                        if (c.Seat != 0 && !c.Closed && c.HasView && c.InnRev != Inn.Rev) { c.InnRev = Inn.Rev; Send(c, Inn.Json); }
+                }
             }
+            catch (Exception e) { Oops("inn", e, now); }
+            try
+            {
+                if (Camp != null)
+                {
+                    Camp.Update(now, Icons);
+                    foreach (var c in _conns.Values)
+                        if (c.Seat != 0 && !c.Closed && c.HasView && c.CampRev != Camp.Rev) { c.CampRev = Camp.Rev; Send(c, Camp.Json); }
+                    foreach (var kv in Camp.FreshInfos(Icons))
+                        foreach (var c in _conns.Values) if (c.Seat == kv.Key && !c.Closed && c.HasView) Send(c, kv.Value);
+                    foreach (var kv in Camp.LateNotes())   // purchases that waited for a reward card to close
+                        foreach (var c in _conns.Values) if (c.Seat == kv.Key && !c.Closed && c.HasView) Send(c, kv.Value);
+                }
+            }
+            catch (Exception e) { Oops("camp", e, now); }
+        }
+
+        /// <summary>How long the same error stays quiet in the log before it is written again, with its count.</summary>
+        public const int SameErrorQuietMs = 30000;
+        private readonly Dictionary<string, long[]> _oops = new Dictionary<string, long[]>();
+
+        /// <summary>
+        /// One line per error, not one per frame: an error that repeats is written once, then every half minute with how
+        /// often it came, so a broken read cannot fill the log file at 60 lines a second.
+        /// </summary>
+        private void Oops(string where, Exception e, long now)
+        {
+            string line = where + " error: " + e.GetType().Name + " " + e.Message;
+            long[] seen;                                        // [0] last written, [1] times since
+            if (_oops.TryGetValue(line, out seen))
+            {
+                seen[1]++;
+                if (now - seen[0] < SameErrorQuietMs) return;
+                _log(line + " (" + seen[1] + " more times since)");
+                seen[0] = now; seen[1] = 0;
+                return;
+            }
+            if (_oops.Count >= 64) _oops.Clear();              // messages that carry changing numbers must not grow this for ever
+            _oops[line] = new long[] { now, 0 };
+            _log(line);
         }
 
         /// <summary>How long a character tapped in the turn order stays highlighted on the Shared Screen.</summary>

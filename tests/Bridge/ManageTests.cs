@@ -65,6 +65,12 @@ namespace Dd2CouchCoopPlus.Bridge.Tests
             Assert.Equal("Hard Noggin", quirk.GetProperty("name").GetString());
             Assert.True(quirk.GetProperty("good").GetBoolean());
             Assert.Equal("+10% stun resist", quirk.GetProperty("desc").GetString()); // markup stripped, spaces collapsed
+            var bond = sheet.GetProperty("bonds")[0];                                 // the game's R page
+            Assert.Equal(Fight.Dismas, bond.GetProperty("hero").GetUInt32());
+            Assert.Equal("Friendly", bond.GetProperty("label").GetString());
+            Assert.Equal("Friendly: Possible.\n33% Base", bond.GetProperty("desc").GetString());
+            Assert.Equal((1, 15, 20, false), (bond.GetProperty("tone").GetInt32(), bond.GetProperty("score").GetInt32(), bond.GetProperty("max").GetInt32(), bond.GetProperty("formed").GetBoolean()));
+            Assert.False(Hero(v, Fight.Dismas).GetProperty("sheet").TryGetProperty("bonds", out _)); // nothing known: nothing sent
             Assert.Equal(5, sheet.GetProperty("skillSlots").GetInt32());
             var skills = sheet.GetProperty("skills").EnumerateArray().ToList();
             Assert.Equal(new[] { "slice", "riposte", "fixed" }, skills.Select(s => s.GetProperty("id").GetString()).ToArray());

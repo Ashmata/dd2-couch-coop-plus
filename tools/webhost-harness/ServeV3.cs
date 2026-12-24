@@ -515,7 +515,7 @@ namespace WebHostHarness
             if (Arg(a, "--relay") != null)
             {
                 relay = new Dd2CouchCoopPlus.Plugin.Remote.RelayLink(Arg(a, "--relay"), Dd2CouchCoopPlus.Plugin.Remote.RelayLink.NewSecret(), server.Port, Dd2CouchCoopPlus.Plugin.Remote.RelayLink.PageId(page), () => hub.KeyId, s => Console.WriteLine("RELAYLOG " + s));
-                relay.LinkKeyText = () => hub.KeyText; // typed codes (dd2-62, docs/typed-code.md)
+                relay.LinkKeyText = () => hub.KeyText; // typed codes (docs/typed-code.md)
                 hub.SetRouteHosts(new Dictionary<string, string> { { relay.Host, CoopHub.HowRelay } }); // was hub.ThroughRelay, removed from the hub in 0b3eab3
                 server.SetRemoteAllowList(new[] { relay.Host }, new[] { relay.Origin });
                 new Thread(() => relay.Run(CancellationToken.None)) { IsBackground = true }.Start();
@@ -543,7 +543,7 @@ namespace WebHostHarness
                     if (line == "fight") HubJobs.Enqueue(() => { fightAt = long.MaxValue; game.StartFight(); hub.RequestPoll(); Console.WriteLine("OK fight"); });
                     else if (line == "endfight") HubJobs.Enqueue(() => { game.EndFight("console"); hub.RequestPoll(); Console.WriteLine("OK endfight"); });
                     else if (line == "newlink") HubJobs.Enqueue(() => { hub.RotateKey(); Console.WriteLine("NEWJOIN " + hub.BuildJoinUrl("http://127.0.0.1:" + server.Port)); Console.WriteLine("NEWKID " + hub.KeyId); });   // the F8 panel's New Link
-                    else if (line == "typedcode" && relay != null) // typed codes (dd2-62): ask the relay, print the code once it is there
+                    else if (line == "typedcode" && relay != null) // typed codes: ask the relay, print the code once it is there
                     {
                         relay.Codes.Ask();
                         for (int i = 0; i < 100 && relay.Codes.Code == null && relay.Codes.Waiting; i++) Thread.Sleep(100);

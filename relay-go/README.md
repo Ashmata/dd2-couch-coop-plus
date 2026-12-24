@@ -1,6 +1,6 @@
 # The relay in Go (`relay-go/`)
 
-This is the relay that runs at `play.ashmatonia.dev` since 2026-12-11: on the owner's own server, behind Caddy, with
+This is the relay that runs at `play.ashmatonia.dev` since 2026-12-11: on our own server, behind Caddy, with
 Cloudflare in front as a proxy. The live checks (`relay/test_limits.mjs`, 7 of 7) pass there.
 
 This is the Cloudflare Worker in `relay/` as one standalone Linux program that keeps its state in a small SQLite
@@ -43,13 +43,13 @@ Settings: every one is a flag or an environment variable; the flag wins.
 
 `relay-go/build.sh` copies `relay/pages` into `assets/`, makes `assets/app.json` from `relay/src/app.js` (so the start
 screen, offline page, manifest, service worker and their script hashes are the Worker's own text, not a re-write),
-and cross-builds `dist/dd2-relay` with `CGO_ENABLED=0 GOOS=linux GOARCH=amd64`. Needs node, and Go 1.21 or newer (on this
-machine it falls back to Windows `go.exe` and a Windows temp folder). Before a release run `python3 relay/build.py`
+and cross-builds `dist/dd2-relay` with `CGO_ENABLED=0 GOOS=linux GOARCH=amd64`. Needs node, and Go 1.21 or newer (on WSL
+without Go it falls back to Windows `go.exe` and a Windows temp folder). Before a release run `python3 relay/build.py`
 so the new mod version's controller page is in `relay/pages`; a mod whose page the relay does not have cannot connect (close code 4426).
 
 ## Deploy (Debian 13)
 
-These are the steps the live relay was installed with. Only with the owner's yes.
+These are the steps the live relay was installed with.
 
 ```
 sudo useradd --system --no-create-home --shell /usr/sbin/nologin dd2-relay
@@ -66,7 +66,7 @@ system-call filter and a private `/var/lib/dd2-relay` (`StateDirectory=`). `IP_H
 proxy is on (orange cloud), as on the live relay; with Caddy alone use `xff`. With `cf`, Caddy must refuse every
 connection that does not come from Cloudflare (the block in `Caddyfile.example`), or a visitor could fake an address.
 
-Update: `tools/relay-deploy.sh` does all of it. By hand: copy the new binary over `/usr/local/bin/dd2-relay`, `sudo systemctl restart dd2-relay` (every line is told to come back; see below).
+Update: copy the new binary over `/usr/local/bin/dd2-relay`, then `sudo systemctl restart dd2-relay` (every line is told to come back; see below).
 Back up: copy `/var/lib/dd2-relay/relay.db` while the relay runs (SQLite, `sqlite3 relay.db ".backup x.db"`), or just don't: losing it costs one reconnect (below).
 
 ## How persistence works

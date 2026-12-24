@@ -7,7 +7,7 @@ using Xunit;
 namespace Dd2CouchCoopPlus.Bridge.Tests
 {
     /// <summary>
-    /// dd2-63: a guest whose line drops comes back to the same seat with its stored seat token, at home and through
+    /// A guest whose line drops comes back to the same seat with its stored seat token, at home and through
     /// the relay, and home play does not depend on the relay being there.
     /// </summary>
     public class ReconnectTests

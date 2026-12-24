@@ -149,7 +149,7 @@ namespace Dd2CouchCoopPlus.Core.Tests
             Assert.Equal(new[] { 1, 3 }, res.Rounds[0].Rolls.Select(x => x.Seat).ToArray());
         }
 
-        // Ashmata, 2026-12-11: a vote waits for an away player until the host acts. No clock lets it go.
+        // 2026-12-11: a vote waits for an away player until the host acts. No clock lets it go.
         [Fact]
         public void An_away_seat_holds_a_vote_until_the_host_plays_for_it_or_removes_it()
         {
@@ -218,18 +218,20 @@ namespace Dd2CouchCoopPlus.Core.Tests
         }
 
         [Fact]
-        public void BothConfirm_with_away_seat_host_alone_suffices()
+        public void BothConfirm_waits_for_an_away_seat_until_the_host_plays_for_it()
         {
             var t = new Table();
             t.Clock.NowMs = 16000;
             t.S.Tick();
             t.S.OpenConfirm("Embark");
-            var r = t.S.Submit(t.Req(1, ActionKind.ConfirmReady));
-            Assert.Equal(InstructionKind.ConfirmCompleted, r.Instruction.Kind);
+            Assert.Null(t.S.Submit(t.Req(1, ActionKind.ConfirmReady)).Instruction);
+            t.S.SetTakeover(1, 2, true);
+            Assert.Equal(InstructionKind.ConfirmCompleted, t.S.ResolveIfComplete().Instruction.Kind);
         }
 
+        // Play test 2026-12-23: the party left while the host's own phone was reconnecting.
         [Fact]
-        public void A_host_whose_controller_is_away_is_not_waited_for()
+        public void A_host_whose_controller_is_away_is_waited_for_too()
         {
             var t = new Table(new SessionOptions { HostAlwaysPresent = false });
             t.Clock.NowMs = 16000;
@@ -238,7 +240,8 @@ namespace Dd2CouchCoopPlus.Core.Tests
             t.S.Tick(); // host controller is away, guest is present
             Assert.Equal(SeatState.Away, t.S.StateOf(1));
             t.S.OpenConfirm("Embark");
-            Assert.Equal(InstructionKind.ConfirmCompleted, t.S.Submit(t.Req(2, ActionKind.ConfirmReady)).Instruction.Kind);
+            Assert.Null(t.S.Submit(t.Req(2, ActionKind.ConfirmReady)).Instruction);
+            Assert.Equal(InstructionKind.ConfirmCompleted, t.S.Submit(t.Req(1, ActionKind.ConfirmReady)).Instruction.Kind);
         }
 
         [Fact]

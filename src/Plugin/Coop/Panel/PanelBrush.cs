@@ -71,7 +71,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         /// <summary>A glowing gold border around something that waits for the host. It breathes slowly; steady with ReducedMotion.</summary>
         public static void Glow(Rect r) { Glow(r, new Color(1f, 0.78f, 0.38f)); }
 
-        /// <summary>Around every QR code that opens the screen share and is not a controller (Ashmata, 2026-12-23).</summary>
+        /// <summary>Around every QR code that opens the screen share and is not a controller (2026-12-23).</summary>
         public static readonly Color ScreenRed = new Color32(0xFF, 0x2A, 0x1E, 255);
 
         public static void RedGlow(Rect code)
@@ -100,12 +100,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         }
 
         /// <summary>While the panel is closed: someone wants to join, in a glowing plate at the bottom right, above the banner. Nothing to press on it. Gives back its top, or <paramref name="bottom"/> when nobody waits.</summary>
-        public static float Waiting(PanelTheme t, List<PanelPending> who, float screenWidth, float bottom)
+        public static float Waiting(PanelTheme t, List<PanelPending> who, float screenWidth, float bottom, bool fight = false)
         {
             if (who == null || who.Count == 0 || who[0] == null) return bottom;
             string text = (who.Count == 1 ? PanelTokens.ElideEnd(who[0].Name, 18) + " wants to join" : who.Count + " players want to join") + ". Press F8.";
             float w = t.PanelButton.CalcSize(new GUIContent(text)).x + 48f;
-            var r = new Rect(PanelTokens.BannerX(screenWidth, w), bottom - 42f - GlowOut, w, 42f);
+            var r = new Rect(PanelTokens.BannerX(screenWidth, w, fight), bottom - 42f - GlowOut, w, 42f);
             D.Tex(r, Texture2D.whiteTexture, new Color32(0x08, 0x07, 0x06, 235));
             Glow(r);
             Word(r, text, t.PanelButton, TextLit);

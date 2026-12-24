@@ -81,6 +81,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             public long RefusedMs = -1; // told "rejected" at this time; -1 = not refused
             public bool HelloOk;   // sealed only: a hello naming our connection id has arrived
             public bool Closed;    // we closed it; nothing more is read from or written to it
+            public bool MayReturn; // its line dropped, or the same device opened a new one: a video it watches is kept a moment (Hub/ScreenShare.cs)
             public string How, From;
             public string Place;   // the whole address, only for counting who waits (NoRoomToWait): never shown, logged or sent
             public int SignalSeen = -1; // hello "signalSeen": the newest signal the page showed; -1 = not said

@@ -289,7 +289,7 @@ func TestHostGuestMessagesPicturesAndPing(t *testing.T) {
 	done := make(chan string, 1)
 	go func() {
 		resp, body := get(t, r.base()+"/g/"+testRoom+"/icon/skills/x_y.png")
-		done <- resp.Header.Get("Content-Type") + "|" + resp.Header.Get("Cache-Control") + "|" + strconv.Itoa(len(body))
+		done <- resp.Header.Get("Content-Type") + "|" + resp.Header.Get("Cache-Control") + "|" + strconv.Itoa(len(body)) + "|" + resp.Header.Get("Cross-Origin-Resource-Policy")
 	}()
 	ask := h.next(t)
 	if !strings.HasPrefix(ask, "g") || !strings.HasSuffix(ask, ":/icon/skills/x_y.png") {
@@ -297,7 +297,7 @@ func TestHostGuestMessagesPicturesAndPing(t *testing.T) {
 	}
 	n, _ := strconv.ParseUint(idOf(t, ask), 10, 32)
 	h.c.WriteMessage(websocket.BinaryMessage, append([]byte{byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)}, testPNG...))
-	if got := <-done; got != "image/png|private, max-age=3600|"+strconv.Itoa(len(testPNG)) {
+	if got := <-done; got != "image/png|private, max-age=3600|"+strconv.Itoa(len(testPNG))+"|same-origin" {
 		t.Fatalf("picture answer %q", got)
 	}
 	// a host cannot slip in a page: not a picture -> 404

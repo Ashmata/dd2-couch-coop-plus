@@ -67,7 +67,7 @@
     const at = [ui.tab, ui.dec ? ui.dec.id : '', !!loot.d, camp.d ? camp.d.screen : '', camp.area, inn.d ? inn.d.place : '', inn.at, view ? view.inCombat : '', view && view.place ? view.place.kind : '', (blockCard() || { key: '' }).key].join('|');
     if (at !== wasAt) { wasAt = at; closeCards(); hold.hint = false; hold.armed = 0; }   // "Keep holding" belongs to the circle it was said on
   }
-  document.addEventListener('click', e => { if (e.target.closest && !e.target.closest('button, input, a, label, #sheet, #tabs, #info, #dock') && closeCards()) render(); });
+  document.addEventListener('click', e => { if (e.target.closest && !e.target.closest('button, input, a, label, [data-pics], #sheet, #tabs, #info, #dock') && closeCards()) render(); });
   // One step back: what is open closes first, then the room, then the tab. False = nothing to go back from.
   function goBack() {
     if (ui.naming && everLive) { ui.naming = false; render(true); return true; }
@@ -107,7 +107,9 @@
   }
   function closeSheet() {
     if (!ui.sheet) return;
+    const back = !followTab && ui.sheet.back;   // the list of pictures goes back to the item or quirk it came from
     ui.sheet = null;
+    if (back) { openSheet(back); return; }
     drawSheet(shown);
     if (followTab) render();   // the tab change that waited for this sheet
     const n = ui.sheetFrom && [...document.querySelectorAll('[data-k]')].find(x => x.getAttribute('data-k') === ui.sheetFrom);
@@ -139,6 +141,15 @@
   const notAvailable = () => h('p', { class: 'dim', id: 'na' }, 'Not available yet.');
   const ownerName = u => { const s = view.seats.find(x => x.seat === u.owner); return (s && s.name) || 'Seat ' + u.owner; };
 
+  const bondTone = b => (b.tone > 0 ? ' good' : b.tone < 0 ? ' bad' : '') + (b.formed ? ' formed' : '');
+  const bondBar = b => { const f = h('i'); f.style.width = Math.max(0, Math.min(100, 100 * b.score / b.max)) + '%'; return h('span', { class: 'bbar', 'aria-hidden': 'true' }, f); };
+  // R, as in the game: the relationships of the hero shown on the Heroes tab.
+  function showBonds() {
+    setTab('heroes');
+    const n = $('bondshead');
+    if (n) n.scrollIntoView({ block: 'center' });
+  }
+
   function heroesTab() {
     const list = view.heroes.slice().sort((a, b) => (mine(b) ? 1 : 0) - (mine(a) ? 1 : 0));
     const out = [h('h1', { class: 'sr' }, 'Heroes')];
@@ -164,6 +175,16 @@
       h('div', { class: 'line2' }, h('span', { class: 'num' }, u.alive ? 'HP ' + u.hp + '/' + u.hpMax : 'Dead'), h('span', { class: 'num' }, 'Stress ' + u.stress)),
       pips));
     if (!sh) return out.concat(notAvailable(), noticeList());
+
+    // relationships: the game's R page, for the hero picked above
+    const bonds = sh.bonds.filter(b => heroById(b.hero));
+    if (bonds.length) {
+      out.push(h('h2', { id: 'bondshead' }, 'Relationships'), h('div', { class: 'bonds', id: 'bonds' }, bonds.map(b => {
+        const o = heroById(b.hero);
+        return btn({ class: 'bond' + bondTone(b), 'data-bond': b.hero, 'data-k': 'b' + u.id + ':' + b.hero, click: () => openSheet({ t: 'bond', hero: u.id, other: b.hero }) },
+          icon('bo' + o.id, o.icon, 'un', initial(o.name)), h('span', { class: 'nm' }, o.name), h('b', null, b.label), bondBar(b), h('span', { class: 'num dim' }, b.score + ' / ' + b.max));
+      })));
+    }
 
     // skills
     const eq = sh.skills.filter(s => s.equipped).length, full = sh.skillSlots > 0 && eq >= sh.skillSlots;
@@ -235,6 +256,16 @@
   }
 
   const BAGSORTS = [['', 'All', 'All'], ['combat', 'Combat items', 'Combat'], ['inn', 'Inn items', 'Inn'], ['trinket', 'Trinkets', 'Trinkets'], ['stagecoach', 'Coach items', 'Coach']];
+  // The game keeps the coach still while the bag holds too much.
+  const tooFull = () => view.bagOver > 0 ? h('p', { class: 'why', id: 'bagover', role: 'status' }, 'The bag holds ' + view.bagOver + (view.bagOver === 1 ? ' stack' : ' stacks') + ' too many, so the coach cannot drive on. Put something on a hero, or tap an item and add it to "Drop from bag".') : null;
+  // Room again: say so at once, with the way on. It stays until the player leaves the Bag tab or the coach reaches an Inn, also after the mod has closed the game's bag window.
+  let roomAgain = false;
+  function bagRoom() {
+    if (!view || view.inCombat || ui.tab !== 'bag' || view.bagOver > 0 || view.place && view.place.kind === 'inn') roomAgain = false;
+    else if (view.bagOver === 0) roomAgain = true;
+  }
+  const roomLine = () => roomAgain ? h('div', { class: 'wish', id: 'bagroom', role: 'status' }, h('b', null, 'There is room again'), h('p', null, 'The coach can drive on.'),
+    h('div', { class: 'acts' }, btn({ class: 'primary', id: 'bagon', 'data-k': 'bagon', click: () => setTab(mayPc() ? 'pc' : 'map') }, mayPc() ? 'Drive' : 'Map'))) : null;
   function bagTab() {
     const bag = view.bag, out = [h('h1', { class: 'sr' }, 'Bag')];
     if (!bag) return out.concat(notAvailable());
@@ -245,6 +276,8 @@
     }
     out.push(h('div', { class: 'h2row' }, h('h2', null, 'Shared bag'),
       h('span', { class: 'num dim', id: 'bagcount' }, bag.slots ? bag.used + ' / ' + bag.slots + ' slots' : bag.items.length + ' items')));
+    out.push(tooFull(), roomLine());
+    out.push(dropBox());
     out.push(sellLine());
     const has = k => !k || bag.items.some(x => x.kind === k), on = has(ui.bagSort || '') ? ui.bagSort || '' : '', list = bag.items.filter(x => !on || x.kind === on);
     const free = on ? 0 : Math.max(0, Math.min(60, bag.slots) - bag.used);
@@ -255,8 +288,9 @@
     out.push(h('div', { class: 'wall', id: 'items' }, list.map(it =>
       btn({ class: 'gi', 'data-item': it.id, 'data-k': tileKey.get(it), click: () => openSheet({ t: 'item', key: it.key, id: it.id, rep: null }) },
         icon(tileKey.get(it), it.icon, 'it', initial(it.name)), it.qty > 1 ? h('span', { class: 'qty' }, '×' + it.qty) : null,
-        h('span', { class: 'nm' }, it.name), h('span', { class: 'sr' }, ' ' + (KIND_LABEL[it.kind] || it.kind)), dibsBadge(it), wishBadge(it.id, it.name), saleTag(it))), Array.from({ length: free }, () => h('span', { class: 'gi void', 'aria-hidden': 'true' }))));
+        h('span', { class: 'nm' }, it.name), h('span', { class: 'sr' }, ' ' + (KIND_LABEL[it.kind] || it.kind)), dibsBadge(it), wishBadge(it.id, it.name), saleTag(it), dropTag(it))), Array.from({ length: free }, () => h('span', { class: 'gi void', 'aria-hidden': 'true' }))));
     if (!bag.items.length) out.push(h('p', { class: 'dim' }, 'The bag is empty.'));
+    else if (bagDrop.open && !bagDrop.items.length) out.push(h('p', { class: 'dim', id: 'drophint' }, 'To drop an item, tap it and add it to "Drop from bag".'));
     out.push(wishlistBox());
     return out.concat(noticeList());
   }
@@ -264,13 +298,14 @@
   // What a sheet shows, from the latest view. Returns null when the thing it was about is gone (the sheet then closes).
   function sheetBody(s) {
     if (s.t === 'gloss') return glossSheet(s);
+    if (s.t === 'pics') return picSheet(s);
     if (s.t === 'legend') return legendSheet(s);
     if (s.t === 'thanks') return thanksSheet();
     if (s.t === 'crew') return crewSheet(s);
     const busy = mbusy(), mg = view.manage, closed = mg && !mg.open;
     const whyLine = () => closed ? h('p', { class: 'why' }, (mg.why || 'Not right now') + ': changes have to wait.')
       : itemsHeld() ? h('p', { class: 'why' }, itemsWhy()) : null;
-    if (s.t === 'skill' || s.t === 'quirk' || s.t === 'slot') {
+    if (s.t === 'skill' || s.t === 'quirk' || s.t === 'bond' || s.t === 'slot') {
       const u = heroById(s.hero), sh = u && u.sheet;
       if (!sh) return null;
       if (s.t === 'skill') {
@@ -281,18 +316,26 @@
             k.mastered ? h('span', { class: 'tag' }, '★ mastered') : null, k.locked ? h('span', { class: 'tag' }, 'locked') : null),
           h('div', { class: 'desc skfx', id: 'sheetDesc' }, skillFacts(k))] };
       }
+      if (s.t === 'bond') {
+        const b = sh.bonds.find(x => x.hero === s.other), o = heroById(s.other);
+        if (!b || !o) return null;
+        return { title: u.name + ' and ' + o.name, icon: icon('sb' + o.id, o.icon, 'un', initial(o.name)), body: [
+          h('div', { class: 'bondbig bond' + bondTone(b) }, h('b', null, b.label), bondBar(b), h('span', { class: 'num dim' }, 'Affinity ' + b.score + ' / ' + b.max)),
+          b.desc ? h('p', { class: 'desc', id: 'sheetDesc' }, descLines(b.desc)) : null,
+          btn({ class: 'wide', id: 'bondgo', 'data-k': 'bondgo', click: () => { ui.sheet = null; ui.heroSel = o.id; ui.swap = null; render(); } }, 'Show ' + o.name)] };
+      }
       if (s.t === 'quirk') {
         const q = sh.quirks[s.i];
         if (!q || q.name !== s.name) return null;
         return { title: q.name, body: [q.good ? h('div', { class: 'tags' }, h('span', { class: 'tag' }, q.good > 0 ? '+ good quirk' : '− bad quirk')) : null,
-          h('p', { class: 'desc', id: 'sheetDesc' }, q.desc || 'No description yet.')] };
+          h('p', { class: 'desc', id: 'sheetDesc' }, q.desc ? descLines(q.desc) : 'No description yet.')] };
       }
       const it = s.what === 'combat' ? sh.combatItem : sh.trinkets[s.slot], label = s.what === 'combat' ? 'Combat item' : 'Trinket ' + (s.slot + 1);
       if (!!it !== s.filled || (s.what === 'trinket' && s.slot >= sh.trinkets.length)) return null;
       if (it) {
         return { title: it.name, icon: icon('sh' + it.id, it.icon, 'it', initial(it.name)), body: [
           h('div', { class: 'tags' }, h('span', { class: 'tag' }, label + ' · ' + u.name)),
-          h('p', { class: 'desc', id: 'sheetDesc' }, it.desc || 'No description yet.'),
+          h('p', { class: 'desc', id: 'sheetDesc' }, it.desc ? descLines(it.desc) : 'No description yet.'),
           s.what === 'trinket' ? wishBox(it.id, it.name) : null,
           mine(u) ? whyLine() : null,
           it.locked ? h('p', { class: 'why', id: 'itemlocked' }, 'The game does not let this item be taken off.') : null,
@@ -305,7 +348,7 @@
         fits.length ? h('p', { class: 'dim' }, 'Pick something from the bag.') : h('p', { class: 'dim', id: 'nofit' }, 'Nothing in the bag fits here.'),
         h('div', { class: 'eqs', id: 'picks' }, fits.map(x => btn({ class: 'eq', 'data-act': 'pick', 'data-pick': x.id, 'data-k': 'pk' + x.id, disabled: busy,
             click: () => manage(u.id, 'equipItem', { item: x.key, slot: s.slot }, 'e' + u.id + s.what + s.slot) },
-          icon('pk' + x.id, x.icon, 'it', initial(x.name)), h('span', { class: 'nm' }, h('b', null, x.name), h('span', { class: 'dim' }, x.desc)),
+          icon('pk' + x.id, x.icon, 'it', initial(x.name)), h('span', { class: 'nm' }, h('b', null, x.name), h('span', { class: 'dim' }, descLines(x.desc, true))),
           x.qty > 1 ? h('span', { class: 'num' }, '×' + x.qty) : null)))] };
     }
     if (s.t === 'item') {
@@ -315,7 +358,7 @@
       if (!it) return null;
       s.key = it.key;
       const body = [h('div', { class: 'tags' }, h('span', { class: 'tag' }, KIND_LABEL[it.kind] || it.kind), it.qty > 1 ? h('span', { class: 'tag' }, '×' + it.qty) : null),
-        h('p', { class: 'desc', id: 'sheetDesc' }, it.desc || 'No description yet.'), sellBox(it), dibsBox(it), it.kind === 'trinket' ? wishBox(it.id, it.name) : null];
+        h('p', { class: 'desc', id: 'sheetDesc' }, it.desc ? descLines(it.desc) : 'No description yet.'), sellBox(it), dibsBox(it), it.kind === 'trinket' ? wishBox(it.id, it.name) : null];
       if (it.kind === 'trinket' || it.kind === 'combat') {
         const who = view.heroes.filter(u => u.sheet && it.usableBy.indexOf(u.id) >= 0).sort((a, b) => (mine(b) ? 1 : 0) - (mine(a) ? 1 : 0));
         if (!who.length) body.push(h('p', { class: 'why', id: 'cant' }, 'No hero in the party can use this.'));
@@ -342,13 +385,14 @@
         }
       } else if ((it.kind === 'inn' || it.kind === 'stagecoach') && inn.d && inn.d.place === 'inn' && !view.inCombat) {
         // At the Inn these are used in the Inn's own rooms. The bag used to say only "Used at the Inn.", a dead end
-        // (Ashmata, 2026-12-21): one button now goes to that room with this thing already picked.
+        // (2026-12-21): one button now goes to that room with this thing already picked.
         const rest = it.kind === 'inn';
         body.push(h('p', { class: 'dim', id: 'viewonly' }, rest ? 'Used in the Inn items room. You pick who it is for there.' : 'Fitted to the coach at the Wainwright.'),
           btn({ class: 'primary wide', id: 'toroom', 'data-k': 'toroom', click: () => innFromBag(it) }, rest ? 'Use it now' : 'Put it on the coach'));
       } else {
         body.push(h('p', { class: 'dim', id: 'viewonly' }, it.kind === 'inn' ? 'Used at the Inn.' : it.kind === 'stagecoach' ? 'Fitted to the coach at the Inn.' : 'Nothing to do with this from the phone yet.'));
       }
+      body.push(dropAdd(it));
       return { title: it.name, icon: icon('sh' + it.id, it.icon, 'it', initial(it.name)), body };
     }
     return null;

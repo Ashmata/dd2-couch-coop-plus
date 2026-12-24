@@ -313,7 +313,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                         TypedCodeLine(m, i);
                         if (s.Warnings != null)
                             foreach (string w in s.Warnings)
-                                if (!string.IsNullOrEmpty(w)) m.Warnings.Add(w);
+                                if (!string.IsNullOrEmpty(w)) { m.Warnings.Add(w); if (w == RemoteAccess.WarnRelayAway) m.LinkDown = true; }
                     }
                     else m.ShownNote = "No link from " + RouteLabel(i.Route) + " (" + shownState + "). Another way is connected: to show its link, pick it at \"" + ShownTitle + "\" under Players & Settings, \"Remote Play: How It Connects\".";
                     if (i.Seats != null)

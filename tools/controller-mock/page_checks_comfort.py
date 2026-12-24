@@ -226,44 +226,24 @@ def run(t):
     ctl(at="off")
     ctl(goto="lobby")
     check("legend: no button outside a fight", until("document.getElementById('legendBtn').hidden"))
-    # ---- special thanks: from Settings at any time (the join pop-up is once per joining, never in a fight) ----
+    # ---- special thanks: from Settings only ----
     cdp.js("document.getElementById('menuBtn').click()")
     check("thanks: Settings has a Special thanks button", until("!document.getElementById('thanksBtn').hidden"))
     cdp.js("document.getElementById('thanksBtn').click()")
     sh = cdp.js("__t.sheet()") or ""
-    check("thanks: the card thanks the four people with their roles, adds one soft tip line that never hints at future work, and links to Ko-fi in a new tab",
-          all(w in sh for w in ["Maxamillion", "Clay G.", "Cosmo M.", "Wynnie", "Supporting staff and playtest", "Dev ops", "never needed"])
+    check("thanks: the card thanks the five people with their roles, adds one soft tip line that never hints at future work, and links to Ko-fi in a new tab",
+          all(w in sh for w in ["Maxamillion", "Clay G.", "Cosmo M.", "Wynnie", "Spirey", "Supporting staff and playtest", "Dev ops", "never needed"])
           and not any(w in sh.lower() for w in ["keep it going", "keeps it going", "future", "updates"])
           and cdp.js("(a => !!a && a.href === 'https://ko-fi.com/ashmatonia' && a.target === '_blank' && /noopener/.test(a.rel))(document.getElementById('thanksTip'))"), sh)
     metrics("thanks sheet")
     key("Escape", "Escape", 27)
     check("thanks: Escape closes it", until("!__t.sheet()"))
-    # The automatic card: once per game, only in a quiet moment, and it steps aside when the game moves on (audit 2026-12-22).
-    def rejoin():
-        cdp.call("Page.reload"); time.sleep(0.8); cdp.js(HELPERS)
-        return until("__t.scr() === 'lobby'", 8000)
-    thanks_up = "(__t.sheet() || '').includes('Special thanks')"
+    # Never by itself (2026-12-24): play is not interrupted to ask for a tip, so the card is in Settings only.
     cdp.js("localStorage.removeItem('dd2ss.thanked'); 1")
-    ctl(goto="enemy")
-    rejoin_ok = (cdp.call("Page.reload"), time.sleep(0.8), cdp.js(HELPERS), until("__t.scr() === 'wait'", 8000))[3]
+    cdp.call("Page.reload"); time.sleep(0.8); cdp.js(HELPERS)
+    ok = until("__t.scr() === 'lobby'", 8000)
     time.sleep(3.4)
-    check("thanks: joining in the middle of a fight shows no card", rejoin_ok and not cdp.js(thanks_up), cdp.js("__t.sheet()"))
-    ctl(goto="lobby")
-    ctl(decide="fork")
-    until("__t.scr() === 'decision'", 4000)
-    time.sleep(3.4)
-    check("thanks: no card over a vote", cdp.js("__t.scr()") == "decision" and not cdp.js(thanks_up), [cdp.js("__t.scr()"), cdp.js("__t.sheet()")])
-    ctl(decide="off", goto="lobby")
-    check("thanks: in a quiet moment the card comes up by itself", until("__t.scr() === 'lobby'", 4000) and until(thanks_up, 6000), cdp.js("__t.sheet()"))
-    ctl(goto="enemy")
-    check("thanks: a fight starting closes the automatic card", until("__t.scr() === 'wait' && !__t.sheet()", 6000), cdp.js("__t.sheet()"))
-    ctl(goto="lobby")
-    until("__t.scr() === 'lobby'", 4000)
-    time.sleep(3.4)
-    check("thanks: it does not come back later in the same game", not cdp.js("__t.sheet()"), cdp.js("__t.sheet()"))
-    ok = rejoin()
-    time.sleep(3.4)
-    check("thanks: not again after a reload in the same game", ok and not cdp.js("__t.sheet()"), cdp.js("__t.sheet()"))
+    check("thanks: the card never opens by itself, also in a quiet moment right after joining", ok and not cdp.js("__t.sheet()"), cdp.js("__t.sheet()"))
     ctl(goto="enemy")
     until("__t.scr() === 'wait'")
 

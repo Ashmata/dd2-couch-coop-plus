@@ -48,7 +48,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
     /// </summary>
     public static class HostFlow
     {
-        // Few words on purpose (Ashmata, 2026-12-23: "super busy and more words than anyone is actually going to read"):
+        // Few words on purpose (2026-12-23: "super busy and more words than anyone is actually going to read"):
         // one thing to do per step, at most one short line under it. The rest is under More Options and in the manual.
         public const string InviteLead = "Join my Darkest Dungeon II co-op game! Open this link on a computer or TV to see it. To play, scan the controller QR code on that page with your phone or tablet, and I let you in.";
 
@@ -66,7 +66,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         public const string SettingsFile = "BepInEx\\config\\ashmatonia.dd2couchcoopplus.cfg";
         /// <summary>Where the phone must be for a same-Wi-Fi link: one wording everywhere.</summary>
         public const string SameNetwork = "the same Wi-Fi (home network) as this PC";
-        /// <summary>Beside "Page will not open?": the PC's own firewall is the usual cause (Setup adds no rule).</summary>
+        /// <summary>Beside "Page will not open?": the PC's own firewall is the usual cause (Setup's rule is for private networks only).</summary>
         public const string FirewallTip = "On this PC, Windows Firewall must allow Darkest Dungeon II (choose Allow if Windows asks).";
         public const string NoHomeNetwork = "No home network found yet: connect this PC to Wi-Fi or a network cable. This panel looks again every few seconds.";
         public const string HomeOffLine = "Switched off: phones join through remote play only. To switch it back on, set \"Same Wi-Fi\" to true in " + SettingsFile + " and restart the game.";
@@ -109,7 +109,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         /// </summary>
         public const string LocalNetworkTip = "Use this PC's Wi-Fi. If the phone asks about your local network, tap Allow.";
 
-        /// <summary>The label above every QR code, so the two kinds are never confused (Ashmata, 2026-12-10).</summary>
+        /// <summary>The label above every QR code, so the two kinds are never confused (2026-12-10).</summary>
         public static string QrTitle(QrLink which)
         {
             switch (which)
@@ -161,7 +161,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         }
 
         /// <summary>
-        /// F8 opens on the host's own code (Ashmata, 2026-12-23: the host needs a mobile device): until a phone has been
+        /// F8 opens on the host's own code (2026-12-23: the host needs a mobile device): until a phone has been
         /// the host's once this session, the host pressed Later, or the way the friends join was chosen already.
         /// </summary>
         public static bool AskForPhone(PanelTab tab, bool wayChosen, bool phoneSeen, bool later)
@@ -218,7 +218,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         }
 
         /// <summary>
-        /// Online: remote play on, then screen share first (Ashmata, 2026-12-10: the watchers' first sight is the game),
+        /// Online: remote play on, then screen share first (2026-12-10: the watchers' first sight is the game),
         /// then the invite (the watch link) copied, then them let in. Screen share can be skipped, which ticks it as skipped.
         /// </summary>
         public static List<GuideStep> AwayGuide(bool on, bool inviteSent, bool waiting, bool joined, bool sharing, bool shareSkipped = false)
@@ -358,6 +358,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             return "Sharing the game" + (s.Watching > 0 ? " · " + s.Watching + " watching" : "");
         }
 
+        public const string RelayDownLine = "Remote play: the relay is not answering";
+        /// <summary>Under a code or link that goes through the relay while the game has lost its line to it.</summary>
+        public const string RelayDownCode = "The relay is not answering right now, so this will not open. It is trying again by itself.";
+        /// <summary>Under every same-Wi-Fi code: the way out when the phone cannot reach this PC (a firewall, a guest Wi-Fi, a VPN).</summary>
+        public const string CannotOpen = "Phone cannot open it? Turn On Remote Play";
+
         /// <summary>The remote play status line and whether it is a problem; null while internet play is off.</summary>
         public static string InternetLine(RemotePanelModel r, out bool bad)
         {
@@ -365,7 +371,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             if (r == null || !r.Available) return null;
             switch (r.State)
             {
-                case RemotePanelState.On: return "Remote play is on (internet play)";
+                case RemotePanelState.On:
+                    if (r.LinkDown) { bad = true; return RelayDownLine; }
+                    return "Remote play is on (internet play)";
                 case RemotePanelState.Working: return "Remote play is starting…";
                 case RemotePanelState.Failed: bad = true; return "Remote play is not working";
                 default: return null;

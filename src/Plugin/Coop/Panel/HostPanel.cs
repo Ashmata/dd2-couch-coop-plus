@@ -100,7 +100,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         }
 
         /// <summary>The shopping cart over the game; m null = hidden.</summary>
-        public void DrawCart(CartOverlay cart, HostPanelModel m, Rect? shelf, HostPanelActions a, Func<string, Texture2D> icon, Vector2 screen) { cart.Draw(_theme, m, shelf, a, icon, screen); }
+        public void DrawCart(CartOverlay cart, HostPanelModel m, Rect? shelf, HostPanelActions a, Func<string, Texture2D> icon, Vector2 screen) { cart.Draw(_theme, m, shelf, a, icon, screen, DropOverlay.Room(m)); }
+
+        public void DrawDrop(DropOverlay drop, HostPanelModel m, Rect? cart, HostPanelActions a, Func<string, Texture2D> icon, Vector2 screen) { drop.Draw(_theme, m, cart, a, icon, screen); }
 
         /// <summary>"1 of 3 Ready to Embark", above the game's Embark button; without one, at the top of the screen. In panel units.</summary>
         public void DrawCount(string text, Rect button, Vector2 screen)
@@ -157,7 +159,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         // ------------------------------------------------------------ the fight banner
 
         /// <summary>
-        /// Bottom right, while the drawer is hidden: seat badge and "Quinn's turn: Vann", or the away line in red, and above
+        /// Bottom centre in a fight, bottom right elsewhere, while the drawer is hidden: seat badge and "Quinn's turn: Vann", or the away line in red, and above
         /// it who wants to join. Gives back the top of what it drew, for the next thing above it.
         /// </summary>
         public float DrawBanner(PanelModel p, Vector2 screen, bool fight = false)
@@ -165,11 +167,11 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             float bottom = T.CornerBottom(screen.y, fight);
             if (p == null) return bottom;
             if (string.IsNullOrEmpty(p.Corner)) { _bannerModel = null; _banner = null; _bannerKey = null; }
-            else bottom = DrawLine(p, screen.x, bottom) - T.CornerGap;
-            return PanelBrush.Waiting(_theme, p.Pending, screen.x, bottom);
+            else bottom = DrawLine(p, screen.x, bottom, fight) - T.CornerGap;
+            return PanelBrush.Waiting(_theme, p.Pending, screen.x, bottom, fight);
         }
 
-        private float DrawLine(PanelModel p, float screenWidth, float bottom)
+        private float DrawLine(PanelModel p, float screenWidth, float bottom, bool fight)
         {
             if (!ReferenceEquals(p, _bannerModel) || _banner == null)
             {
@@ -193,17 +195,17 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             }
             GUIStyle text = b.Away ? t.BannerAlertText : t.BannerText;
             float textWidth = text.CalcSize(_bannerContent).x, textHeight = 0f;
-            if (textWidth > T.BannerMaxText)
+            if (textWidth > T.BannerMax(fight))
             {
                 if (!ReferenceEquals(_wrapFrom, text)) { _wrapFrom = text; _wrap = new GUIStyle(text) { wordWrap = true }; }
                 text = _wrap;
-                textWidth = T.BannerMaxText;
+                textWidth = T.BannerMax(fight);
                 textHeight = text.CalcHeight(_bannerContent, textWidth);
             }
             float badge = b.Seat > 0 ? T.BadgeSize + 10f : 0f;
             float width = textWidth + badge + 2f * T.BannerPadX;
             float height = Mathf.Max(T.BannerHeight, textHeight + 14f);
-            var r = new Rect(T.BannerX(screenWidth, width), Mathf.Floor(bottom - height), width, height);
+            var r = new Rect(T.BannerX(screenWidth, width, fight), Mathf.Floor(bottom - height), width, height);
 
             Color old = GUI.color;
             GUI.color = new Color(old.r, old.g, old.b, old.a * alpha);

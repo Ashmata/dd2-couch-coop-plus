@@ -1,4 +1,4 @@
-  // ---------- comfort settings (Ashmata's "Ideas for later", 2026-12-09): kept on this phone only ----------
+  // ---------- comfort settings ("Ideas for later", 2026-12-09): kept on this phone only ----------
   // Left-handed layout, text size, high contrast, less motion, and switches for vibration and the fight alerts below.
   // "Less motion" follows the phone's own setting; the switch can add it, not take it away from a phone that asks for it.
   const K_COMFORT = 'dd2ss.comfort', TEXT_SIZES = [['Normal', 100], ['Large', 115], ['Larger', 130]];
@@ -48,7 +48,7 @@
   }
   try { matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', applyComfort); } catch (e) {}
 
-  // ---------- "Up next" (dd2-48): one turn before my hero acts, a calm notice at the top of every tab ----------
+  // ---------- "Up next": one turn before my hero acts, a calm notice at the top of every tab ----------
   // From the view's turn order only: the next living unit after whoever acts now (the first one when the game's list does
   // not hold the one acting now). Nothing is guessed past the end of the known order. One short buzz per new notice.
   COMFORT_SWITCHES.push(['upNext', 'Up next alert', 'One turn before your hero acts, a calm notice and a short buzz.']);
@@ -78,7 +78,7 @@
     return !!u && !fight;
   }
 
-  // ---------- glossary (dd2-50): tap an effect, token or resistance to read what it does ----------
+  // ---------- glossary: tap an effect, token or resistance to read what it does ----------
   // First the game's own words when the host sent them (the unit answer's "Name: description" lines), then a short note
   // in plain words. The notes are the mod's own text, said so on screen, written from how DD2's tokens work.
   const GLOSS = {
@@ -122,18 +122,32 @@
       g.note ? [h('h2', null, 'In plain words'), h('p', { id: 'glossNote' }, g.note), h('p', { class: 'whose' }, 'A note from Couch Co-op+, not the game’s own text.')] : null,
       g.note || g.game ? null : h('p', { class: 'dim' }, 'No description for this one yet.')) };
   }
-  document.addEventListener('click', e => { const g = e.target.closest ? e.target.closest('[data-gloss]') : null; if (g && view) openSheet({ t: 'gloss', term: g.getAttribute('data-gloss') }); });
+  // Every picture of one line of a description: the picture, its name, and what it does where we know.
+  function picSheet(s) {
+    return { title: 'What the icons mean', icon: null, body: h('ul', { class: 'gloss picnames', id: 'picnames' }, s.pics.map(p => {
+      const word = picWord(p), about = h('span', null, h('b', null, word), glossFind(word).note ? h('span', { class: 'dim' }, glossFind(word).note) : null), li = h('li', { 'data-pic': p });
+      const box = h('span', { class: 'pc', 'aria-hidden': 'true' });
+      pictures(box, '[' + p + ']', true);
+      li.append(box, about);
+      return li;
+    })) };
+  }
+  const openPics = n => openSheet({ t: 'pics', pics: n.getAttribute('data-pics').split(' '), back: ui.sheet && ui.sheet.t !== 'pics' ? ui.sheet : null });
+  document.addEventListener('click', e => {
+    const g = e.target.closest ? e.target.closest('[data-gloss], [data-pics]') : null;
+    if (g && view) g.hasAttribute('data-pics') ? openPics(g) : openSheet({ t: 'gloss', term: g.getAttribute('data-gloss') });
+  });
   document.addEventListener('keydown', e => {
-    const g = e.target && e.target.closest ? e.target.closest('[data-gloss]') : null;
-    if (g && (e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); e.stopPropagation(); openSheet({ t: 'gloss', term: g.getAttribute('data-gloss') }); }
+    const g = e.target && e.target.closest ? e.target.closest('[data-gloss], [data-pics]') : null;
+    if (g && view && (e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); e.stopPropagation(); g.hasAttribute('data-pics') ? openPics(g) : openSheet({ t: 'gloss', term: g.getAttribute('data-gloss') }); }
   }, true);
 
-  // ---------- icon legend (Ashmata, 2026-12-10): what the marks on screen mean right now, like holding Ctrl in the game ----------
+  // ---------- icon legend (2026-12-10): what the marks on screen mean right now, like holding Ctrl in the game ----------
   // A footer button in a fight (the dock is fixed, so the fight itself never moves). Tokens and effects on anyone alive
   // now: the game's own words when a unit answer carried them, else the glossary note, marked as the mod's. Then the
   // phone's own marks, all marked as Couch Co-op+'s.
   const legendBtn = $('legendBtn');
-  // Made easier to notice (Ashmata, 2026-12-22: "easily missed, looks like part of the game config"): a "?" with the word
+  // Made easier to notice (2026-12-22: "easily missed, looks like part of the game config"): a "?" with the word
   // Icons, a count of the effects on the field that this phone has never opened the key for, a short glow while there are
   // some (three pulses, none under less motion), and one hint the first time a fight is seen.
   const LEGEND_SEEN = 'dd2ss.legendseen', LEGEND_TIP = 'dd2ss.legendtip';
@@ -172,13 +186,12 @@
     legendTold = true;
   }
 
-  // ---------- special thanks (Ashmata, 2026-12-22) ----------
-  // Shown once per game when a phone joins, in a quiet moment (not the host's own phone; see thanksCalm), and any time
-  // from Settings. If a fight or a vote starts while the automatic card is up, it closes by itself. Thanks first; the tip link is one soft line. Nexus's rules forbid hinting that
-  // development depends on donations, so the words only thank and say it is never needed.
+  // ---------- special thanks (2026-12-22) ----------
+  // Only from Settings, never by itself (2026-12-24): play is not interrupted to ask for a tip. Thanks first; the tip
+  // link is one soft line. Nexus's rules forbid hinting that development depends on donations, so the words only thank
+  // and say it is never needed.
   const TIP_URL = 'https://ko-fi.com/ashmatonia';
-  const THANKS = [['Maxamillion', 'Supporting staff and playtest'], ['Clay G.', 'Dev ops'], ['Cosmo M.', 'Supporter and playtest'], ['Wynnie', 'Supporter and playtest']];
-  let thanksTimer = 0, thanksDone = false, thanksAuto = false;
+  const THANKS = [['Maxamillion', 'Supporting staff and playtest'], ['Clay G.', 'Dev ops'], ['Cosmo M.', 'Supporter and playtest'], ['Wynnie', 'Supporter and playtest'], ['Spirey', 'Supporter and playtest']];
   function thanksSheet() {
     return { title: 'Thank you for playing', icon: null, body: h('div', { class: 'thanks', id: 'thanks' },
       h('img', { class: 'by', src: AT + 'icon/brand/studio.png', alt: 'Ashmatonia Studios', draggable: 'false' }),
@@ -190,27 +203,6 @@
         h('a', { class: 'btnlink', id: 'thanksTip', href: TIP_URL, target: '_blank', rel: 'noopener noreferrer' }, 'Leave a tip on Ko-fi'),
         btn({ id: 'thanksOk', 'data-k': 'thanksOk', click: closeSheet }, 'Continue'))) };
   }
-  // A quiet moment only: nothing the group is waiting on (a fight, a vote or dice, loot, the Inn, a card to answer),
-  // nothing under a finger, and not behind the big Watch view.
-  function thanksCalm() {
-    return !!(live && status === 'seated' && view && !view.you.isHost && !view.inCombat && !ui.dec && !loot.d && !camp.d && !inn.d
-      && !blockCard() && !holdActive && !tv.big && ['lobby', 'place', 'map'].indexOf(shown) >= 0);
-  }
-  // Once per game: the game's key id is remembered, so a reload, a reconnect or scanning the code again does not repeat it,
-  // and next evening's game (a new key) shows it once more. With storage blocked it is once per page load.
-  const thanksGame = () => linkKid || 'plain';
-  function thanksMaybe() {
-    if (thanksAuto && !(ui.sheet && ui.sheet.t === 'thanks')) thanksAuto = false;
-    if (thanksAuto && !thanksCalm()) { thanksAuto = false; closeSheet(); return; }   // the game moved on: get out of the way
-    if (thanksDone || thanksTimer || ui.sheet || !thanksCalm()) return;
-    if (store('dd2ss.thanked') === thanksGame()) { thanksDone = true; return; }
-    thanksTimer = setTimeout(() => {
-      thanksTimer = 0;
-      if (thanksDone || ui.sheet || !thanksCalm()) return;
-      thanksDone = true; store('dd2ss.thanked', thanksGame());
-      thanksAuto = true; openSheet({ t: 'thanks' });
-    }, 2500);
-  }
   $('thanksBtn').addEventListener('click', () => { if (!$('menu').hidden) roll('menu'); if (view) openSheet({ t: 'thanks' }); });
   function thanksFoot() { $('thanksBtn').hidden = !live || status !== 'seated' || !view; }
   function gameWords(name) {
@@ -218,7 +210,7 @@
     for (const q of infos.values()) for (const line of q.lines) { const g = glossFind(line); if (g.game && g.name.toLowerCase().replace(/\s+x\d+$/, '') === low) return g.game; }
     return '';
   }
-  // What the moves could add (Ashmata, 2026-12-23: "the ones that COULD be added that turn by looking at all available moves").
+  // What the moves could add (2026-12-23: "the ones that COULD be added that turn by looking at all available moves").
   // Read by the PC from the game's own skill data when the key is open: on a hero's turn the moves they can use now, else all
   // they have equipped. Asked again when the turn moves on, and a few times more while a picture is still on its way.
   const could = { key: '', hero: 0, turn: false, list: null, tries: 0, timer: 0 };
@@ -279,7 +271,7 @@
       h('h2', null, 'Marks on this phone'), h('p', { class: 'whose' }, 'These are Couch Co-op+’s own marks, not the game’s.'), h('ul', { id: 'legendMarks' }, mine)) };
   }
 
-  // ---------- your hero's moments (dd2-46): crits, Death's Door, meltdowns, on the owner's phone only ----------
+  // ---------- your hero's moments: crits, Death's Door, meltdowns, on the owner's phone only ----------
   // From what every view already carries: the host's log lines ("Vann used Wicked Slice: Cultist 7 damage (crit)", as
   // HitLog writes them), each hero's deathsDoor, and stress reaching 10. A flash and a buzz; under less motion, neither
   // (screen readers still hear one line). Nothing fires for what was already there when the page (re)connected.
@@ -334,7 +326,7 @@
     while (box.childNodes.length > 3) box.removeChild(box.firstChild);
     setTimeout(() => p.remove(), ms || 4500);
   }
-  // ---- pings and suggestions (dd2-42) ----
+  // ---- pings and suggestions ----
   function signal(m) { if (!send(Object.assign({ type: 'signal' }, m))) toast('Not connected. Try again in a moment.', 'no'); }
   $('reacts').replaceChildren(...REACTS.map(([k, w]) => btn({ 'data-react': k, click: () => { signal({ kind: 'react', react: k }); roll('reactPanel'); } }, w)));
   $('reactBtn').addEventListener('click', () => roll('reactPanel'));
@@ -401,7 +393,7 @@
       if (hn.target !== null) mark('[data-target="' + hn.target + '"], [data-unit="' + hn.target + '"]', 'sugg');
     }
   }
-  // ---- dibs on loot (dd2-47): marks only, never blocks ----
+  // ---- dibs on loot: marks only, never blocks ----
   function onDibs(m) {
     const d = arr(m.items).map(x => { x = obj(x); return { key: str(x.key, 128), id: str(x.id, 80), seats: arr(x.seats).map(n => int(n, 0)).filter(n => n > 0), names: arr(x.names).map(n => str(n, 24)), yours: x.yours === true }; }).filter(x => x.key && x.seats.length);
     if (!sameJson(d, ext.dibs)) { ext.dibs = d; render(); }
@@ -414,7 +406,7 @@
       h('p', { class: 'dim', id: 'dibswho' }, d ? 'Called by ' + who.join(', ') + '. Dibs never block anyone.' : 'Nobody has called dibs. Dibs only tell the others; they block nothing.'),
       btn({ id: 'dibsBtn', 'data-k': 'dibsBtn', click: () => { if (!send({ type: 'dibs', item: it.key, on: !(d && d.yours) })) toast('Not connected. Try again in a moment.', 'no'); } }, d && d.yours ? 'Release my dibs' : 'Call dibs'));
   }
-  // ---- wishlist (dd2-53): trinkets each player hopes to find ----
+  // ---- wishlist: trinkets each player hopes to find ----
   function onWishlist(m) {
     const l = arr(m.lists).map(x => { x = obj(x); return { seat: int(x.seat, 0), name: str(x.name, 24), yours: x.yours === true, items: arr(x.items).map(i => ({ id: str(obj(i).id, 80), name: str(obj(i).name, 64) })).filter(i => i.id) }; }).filter(x => x.seat > 0 && x.items.length);
     if (!sameJson(l, ext.lists)) { ext.lists = l; render(); }

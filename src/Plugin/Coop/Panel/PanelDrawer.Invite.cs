@@ -66,7 +66,9 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
                         case StepKind.Scan:
                             if (plan.Link == null) return top;
                             top = Code(t, m, a, top, plan.Qr, plan.Link);
-                            return plan.Qr == QrLink.Home ? Say(Indent, top, Wide - Indent, HostFlow.LocalNetworkTip, t.PanelGoldText) : top;
+                            if (plan.Qr != QrLink.Home) return RelayDown(t, r, top, Indent);
+                            top = Say(Indent, top, Wide - Indent, HostFlow.LocalNetworkTip, t.PanelGoldText);
+                            return CannotOpen(t, r, a, top, Indent);
                         default: return top;
                     }
                 });
@@ -133,7 +135,7 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
             if (on && !string.IsNullOrEmpty(r.Alert)) y = Say(0f, y, Wide, r.Alert, t.PanelBad) + 8f;
             if (on)
                 foreach (string w in r.Warnings)
-                    if (!string.IsNullOrEmpty(w)) y = Say(0f, y, Wide, w, t.PanelSmall) + 8f;
+                    if (!string.IsNullOrEmpty(w)) y = Say(0f, y, Wide, w, r.LinkDown && w == Dd2CouchCoopPlus.Plugin.Remote.RemoteAccess.WarnRelayAway ? t.PanelBad : t.PanelSmall) + 8f;
 
             y = MoreFold(t, y + 6f);
             if (!_more) return y;
@@ -307,6 +309,30 @@ namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
         }
 
         /// <summary>Start and Try Again: while the host's own port forward is switched on, the address in the field counts.</summary>
+        /// <summary>Under a same-Wi-Fi code: one click to remote play, for when the phone cannot reach this PC. Nothing once it is asked for.</summary>
+        private float CannotOpen(PanelTheme t, RemotePanelModel r, HostPanelActions a, float y, float x)
+        {
+            if (r == null || !r.Available) return y;
+            float w = Wide - x;
+            switch (r.State)
+            {
+                case RemotePanelState.Off:
+                    if (B.Link(t, new Rect(x, y + 4f, w, 26f), HostFlow.CannotOpen)) Begin(r, a);
+                    return y + 32f;
+                case RemotePanelState.Working:
+                    return Say(x, y + 4f, w, "Remote play is starting… " + (r.Lines.Count > 0 ? r.Lines[0] : ""), t.PanelSmall);
+                case RemotePanelState.Failed:
+                    return Say(x, y + 4f, w, "Remote play could not start: " + (r.Alert ?? "no reason given."), t.PanelBad);
+                default: return y;
+            }
+        }
+
+        /// <summary>Under a code that goes through the relay, while the game has lost its line to it.</summary>
+        private static float RelayDown(PanelTheme t, RemotePanelModel r, float y, float x)
+        {
+            return r != null && r.LinkDown ? Say(x, y + 4f, Wide - x, HostFlow.RelayDownCode, t.PanelBad) : y;
+        }
+
         private void Begin(RemotePanelModel r, HostPanelActions a)
         {
             if (r.OwnPort != null && r.OwnPort.On && a.RemoteUseManual != null) a.RemoteUseManual(_manual);

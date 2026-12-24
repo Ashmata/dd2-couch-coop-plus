@@ -1,13 +1,13 @@
-# Built-in screen share (task dd2-screen-share)
+# Built-in screen share
 
-Guests far away need to see and hear the game. Proven on 2026-12-10 (Ashmata, Chrome 147, Windows 11,
+Guests far away need to see and hear the game. Proven on 2026-12-10 (Chrome 147, Windows 11,
 `tools/screenshare-test/`): a browser tab on the gaming PC can share the Darkest Dungeon II window with
 `getDisplayMedia` and `windowAudio: "window"`. It gets an "Application Audio" track that carries the game and
 nothing else (a YouTube video on the same PC was not heard), and a 3840×2160 picture reached a phone over
 WebRTC. So there is no helper program: the sender is one browser window on the host PC, and the guests watch
 in a browser.
 
-Status: built and tested outside the game. Changed on 2026-12-10 after two design changes from Ashmata:
+Changed on 2026-12-10 after two design changes:
 **watch first, then the controller**, and **no screen picker for the host; only ever the game**. Changed again
 on 2026-12-11: the fallback to the host's own browser (where the host picked a window by hand) is gone, the share
 window stays off screen, and every control and status is in F8.
@@ -65,8 +65,8 @@ window stays off screen, and every control and status is in F8.
 ### Watchers always need the host's Accept
 
 A new watch device opens the watch link and waits; the host presses Let Them In. There is no setting for this and
-no way to let someone watch without the host accepting them. (PIN removed 2026-12-15, Ashmata: the old setting
-"Screen share / Watchers need" with PinAndAccept / AcceptOnly / PinOnly is gone with it.)
+no way to let someone watch without the host accepting them. (The old setting
+"Screen share / Watchers need", with PinAndAccept / AcceptOnly / PinOnly, is gone.)
 
 Why: the picture can show things the host did not mean to share (their
 desktop if the game is minimised is not shared, but chat pop-ups drawn over the game are), so the host
@@ -179,8 +179,9 @@ a red line in F8, never a picker and never another window. Alternatives:
 - Stopping is one click: **Stop** on the F8 panel's sharing line (closes the share window).
 - Players may watch when seated; watchers when let in. A device waiting for Accept,
   refused, or with no hello gets nothing.
-- A removed or freed guest, a removed watcher, or a disconnected device stops receiving at once: the mod tells
-  the share page to close that connection and the page closes it.
+- A removed or freed guest or a removed watcher stops receiving at once, also after New Link: the mod tells
+  the share page to close that connection and the page closes it. A device whose line dropped by itself keeps its
+  picture for 15 seconds (`CoopHub.WatchKeepMs`), see "A short drop" below.
 - At most **6** watch at once (`CoopHub.MaxWatchers`). The seventh gets "Six people are already watching. Ask
   the host."
 
@@ -241,7 +242,8 @@ Texts from the page are cut to 120–420 characters with control characters remo
 
 Rules: an `rtc` is forwarded only for that connection's own live watch; `sdp` over 40 000 characters or `c`
 over 1000 is dropped. A share-page candidate with a hidden `.local` name gets a copy with the PC's home
-address, for home-network watchers only. Every pump ends watches whose connection or permission is gone.
+address, for home-network watchers only. Every pump ends watches whose permission is gone, and those whose
+connection has been gone for 15 seconds.
 The relay passes all of it as sealed frames and cannot read SDP or addresses; sizes stay inside its 16 KB
 guest-frame limit (an answer is 2–4 KB).
 
@@ -254,13 +256,13 @@ guest-frame limit (an answer is 2–4 KB).
   screen costs almost nothing at any size (measured below). A host who picked a quality before keeps it
   (`dd2share.q`). Normal stays the safe manual choice for many watchers on a small upload.
 
-### Quality and codecs (task dd2-share-4k, 2026-12-10)
+### Quality and codecs (2026-12-10)
 
 | Quality | Picture | Top rate per watcher (H.264 / VP9 / AV1) | Codecs offered, best first | When short of bandwidth or encoder |
 |---|---|---|---|---|
 | Light | 960×540, 30 fps | 1.2 | H.264, VP8 | keep the frame rate |
 | Normal | 1280×720, 30 fps | 2.5 | H.264, VP8 | keep the frame rate |
-| Sharp | 1920×1080, 30 fps | 4 / 2.5 / 2 | AV1*, VP9*, H.264, VP8 | **step the picture down, keep the frame rate** (changed 2026-12-11) |
+| Sharp | 1920×1080, 30 fps | 6 / 2.5 / 2 (H.264 was 4 until 2026-12-24: it sat at the limit in the play test) | AV1*, VP9*, H.264, VP8 | **step the picture down, keep the frame rate** (changed 2026-12-11) |
 | 1080p 60 | 1920×1080, 60 fps | 6.5 / 4 / 3.3 | AV1*, VP9*, H.264, VP8 | **step the picture down, keep the frame rate** (changed 2026-12-11) |
 | 4K | 3840×2160, 30 fps | 16 / 10 / 8 | AV1*, VP9*, H.264, VP8 | keep the resolution |
 | 4K 60 | 3840×2160, 60 fps | 25 / 16 / 13 | AV1*, VP9*, H.264, VP8 | keep the resolution |
@@ -280,7 +282,7 @@ Switching between the two codec groups gives each watcher a fresh connection (a 
 
 **Which codec the local runs picked: H.264 (OpenH264, software).** The hidden test browsers have no GPU, so
 Media Capabilities reported no hardware encoder for AV1, VP9 or H.264, and the page correctly offered H.264
-first. On Ashmata's PC with a GPU, Edge should report hardware H.264 (and AV1 on cards that encode it); the
+first. On a PC with a graphics card, Edge should report hardware H.264 (and AV1 on cards that encode it); the
 share page's codec line says which ("Codecs at this quality: AV1 (hardware here) → H.264 (hardware here)").
 
 **Where the numbers come from.** 30 fps, game/screen content:
@@ -411,9 +413,9 @@ The host's upload must carry `watchers × rate`, one copy each:
 
 | Watchers | Normal | Sharp | 1080p 60 | 4K, H.264 | 4K, AV1 (hardware) | 4K 60, H.264 |
 |---|---|---|---|---|---|---|
-| 1 | 2.5 | 4 | 6.5 | 16 | 8 | 25 |
-| 3 | 7.5 | 12 | 19.5 | 48 | 24 | 75 |
-| 6 | 15 | 24 | 39 | 96 | 48 | 150 |
+| 1 | 2.5 | 6 | 6.5 | 16 | 8 | 25 |
+| 3 | 7.5 | 18 | 19.5 | 48 | 24 | 75 |
+| 6 | 15 | 36 | 39 | 96 | 48 | 150 |
 
 (Mbit/s, ceilings for watchers whose screens show the full size; smaller screens get less, see "Saving
 bandwidth". Auto uses the 4K column only for watchers it has climbed to 4K.) Many home lines upload 5–40 Mbit/s, so 4K over the internet suits one or two watchers;
@@ -477,7 +479,7 @@ on the same Wi-Fi it is no problem. The share page shows:
   any of the four corners (top ones sit under the tabs); it snaps to the nearest and remembers it. **Big**
   covers the page with Smaller, Full screen, Pop out (picture-in-picture, where the browser has it), Mute,
   volume and Stop. Volume, mute and the corner are kept (`dd2ss.watch`).
-- **The buttons lie over the picture and fade out (2026-12-21).** Ashmata's report: "all this noise and time line at
+- **The buttons lie over the picture and fade out (2026-12-21).** Reported: "all this noise and time line at
   the bottom of the screen by default". The bar sat under the picture for good, the volume slider stretched across it
   and read as a video timeline, and Stats, once pressed, came back on every visit. Now, on the watch page and in the
   big view, the buttons lie over the bottom edge of the picture and fade out 3 s after the last mouse move, touch or
@@ -487,7 +489,7 @@ on the same Wi-Fi it is no problem. The share page shows:
   short slider (112 px); on an upright phone (under 480 px wide) it is left out so the buttons fit one row: the
   phone's own volume keys do that job, and Mute stays. Messages ("Connecting…", "The host stopped sharing.") moved to
   the top edge of the picture. The small box keeps its plain row of three buttons under the picture.
-- **Full screen and other phones (fixed 2026-12-11).** Ashmata's report: when a friend tapped Watch, other
+- **Full screen and other phones (fixed 2026-12-11).** Reported: when a friend tapped Watch, other
   phones dropped out of full screen. Cause, in our code: the watch page rebuilt its layout on every `share`
   message, and the hub sends one to every phone whenever the watcher count changes. Rebuilding took the
   picture's box out of the page and put it back, which ends that box's full screen and pauses the video. The
@@ -497,6 +499,11 @@ on the same Wi-Fi it is no problem. The share page shows:
   screen counted as the Back button. Now only the picture's own full screen is ever left, and it goes on top
   of the controller's and returns to it. Check: `share_checks.py` "two phones" (tab A watches in full screen,
   tab B joins and taps Watch).
+- **A short drop (since 1.0.5).** The picture runs straight from the host to the watcher, so it can outlive the
+  controller line. When that line drops, the watch page stays as it is and says "Connection lost. Reconnecting…".
+  The mod keeps the watch for 15 s; the same device takes it over with `{type:"watch", on:true, keep:<w>}`. If the
+  picture itself broke, the page asks for a new one and shows the old one until then. Check: `share_checks.py`
+  "a dropped line".
 - **Browser limits, not ours.** iPhone Safari has no full screen for page elements: Full screen there is the
   video's own player (`webkitEnterFullscreen`), which the phone leaves by itself when the video's stream is
   replaced (a reconnect). iPads have element full screen. Picture-in-picture: Chrome and Edge on Android and
@@ -675,8 +682,6 @@ What the watch page does that depends on the browser, and what we found:
 11. Put the watcher's browser tab in the background: the share page says "Picture paused"; back in front, the
     picture is whole at once.
 
-## Left out, and why
-
 ## Why it sat at 15 to 20 frames a second (found 2026-12-15)
 
 **Seen in the game's log** (play test 2026-12-13, Sharp, 4K game window, watchers in Edge and Chrome, 200 stats lines):
@@ -707,7 +712,7 @@ that repaints a 4K picture 60 times a second, captured by an off-screen Edge sta
   qualities cannot reach 60 through the browser's capture here. A real 60 needs our own capture program (Windows
   Graphics Capture with the graphics card's encoder, as OBS does): the "native capture" item under "Left out".
 
-## The next play test (to give us the numbers)
+## The next play test (to get the numbers)
 
 **First, after the 2026-12-15 fix is installed:** share on Sharp for two minutes in a fight and look for `src=` in the
 `screen share stats` lines. 26 to 30 means the fix works in the game; still 15 to 20 means the stand-in misled us.
@@ -717,12 +722,12 @@ The older steps below still apply for a Firefox watcher.
 1. Choose **Sharp** by hand in F8 (not Auto), one watcher in **Firefox** (the one that saw 15 fps), in a fight with
    animation (a still screen sends few frames and would look like a low rate). Keep the game borderless/windowed.
 2. Let it run **3 minutes**. In Firefox open the watch page's **Stats** and press **Copy** once at the end (it is
-   plain text; paste it into the message).
+   plain text; keep it with the log lines).
 3. Repeat once with a **Chrome or Edge** watcher (one minute is enough), and once with **Normal** and Firefox (one
    minute) so we can compare.
 4. If it can be done in a minute: open `edge://gpu` in Edge on the gaming PC and note the "Video Encode" line
    (hardware accelerated or software only).
-5. Send: the lines that begin `screen share` from `BepInEx/LogOutput.log` in the game's folder (they are all in one
+5. Collect: the lines that begin `screen share` from `BepInEx/LogOutput.log` in the game's folder (they are all in one
    block: search for "screen share env"), the Copy text, which quality and how many watchers, and what the watcher
    felt (choppy, how long). Nothing in them names an address or key.
 

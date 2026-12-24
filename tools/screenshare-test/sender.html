@@ -71,7 +71,7 @@
 
   <section>
     <h2>Copy the result</h2>
-    <p class="sub" style="margin:0 0 8px">After the listening test, fill in the two lines at the bottom, then copy all of this into the chat.</p>
+    <p class="sub" style="margin:0 0 8px">After the listening test, fill in the two lines at the bottom, then copy all of this and keep it with your notes.</p>
     <textarea id="report" rows="16"></textarea>
     <button id="copy">Copy</button>
   </section>
@@ -251,7 +251,7 @@ function show() {
 }
 function report() {
   const box = $("report");
-  const tail = box.value.split("\n").slice(-2); // keep what Ashmata typed in the two answer lines
+  const tail = box.value.split("\n").slice(-2); // keep what was typed in the two answer lines
   const f = facts();
   const ua = navigator.userAgentData ? navigator.userAgentData.brands.map((b) => b.brand + " " + b.version).join(", ") : navigator.userAgent;
   const sup = navigator.mediaDevices && navigator.mediaDevices.getSupportedConstraints ? navigator.mediaDevices.getSupportedConstraints() : {};

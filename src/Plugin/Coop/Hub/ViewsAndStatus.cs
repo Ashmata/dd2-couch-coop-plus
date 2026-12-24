@@ -67,12 +67,21 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
 
         // ------------------------------------------------------------ guard, status, panel
 
+        /// <summary>Who is away and holds the others up, wherever the party is.</summary>
+        private string AwayLine(bool corner)
+        {
+            string line = _director == null ? null : _director.AwayHoldLine(corner);
+            if (line == null && Inn != null) line = Inn.AwayLine(corner);
+            if (line == null && Screens != null) line = Screens.AwayLine(corner);
+            return line == null && Camp != null ? Camp.AwayLine(corner) : line;
+        }
+
         /// <summary>Recomputes the guard decision and the panel model, only when something changed.</summary>
         private void Derive()
         {
             ulong stamp = Stamp;
             int clicker = Clicker;
-            int corner = (HostOnPhone ? 1 : 0) | (Inn != null && Inn.CheckoutStuck ? 2 : 0); // what the corner shows depends on these too
+            int corner = (HostOnPhone ? 1 : 0) | (Inn != null && Inn.CheckoutStuck ? 2 : 0) | (Screens != null && Screens.AwayLine(true) != null ? 4 : 0); // what the corner shows depends on these too
             if (corner == _derivedCorner && stamp == _derivedStamp && _guardEnabled == _derivedGuardEnabled && clicker == _derivedClicker && _viewerRev == _derivedViewerRev) return;
             _derivedViewerRev = _viewerRev;
             _derivedClicker = clicker;
@@ -157,12 +166,12 @@ namespace Dd2CouchCoopPlus.Plugin.Coop
             if (deciding == null && Camp != null) deciding = Camp.Waiting;
             if (deciding != null) p.Banner = deciding;
             // An away player holds a vote until the host acts: F8 says who, and what to press.
-            string held = _director == null ? null : _director.AwayHoldLine();
+            string held = AwayLine(false);
             if (held != null) p.Status = held;
             p.Corner = snap.InCombat || !HostOnPhone ? p.Banner
                 : _director != null && _director.HostNote != null ? _director.HostNote
                 : Inn != null && Inn.CheckoutStuck ? Inn.Waiting
-                : _director == null ? null : _director.AwayHoldLine(true);
+                : AwayLine(true);
             // Group-vote controls the guard could not hook after a game update: the host must know votes are not asked there.
             string gaps = null;
             try { gaps = VoteGaps == null ? null : VoteGaps(); } catch { }

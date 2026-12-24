@@ -43,7 +43,7 @@ def run(t):
           until("__t.scr() === 'screen' && document.getElementById('scard').getAttribute('data-kind') === 'runEnd' && document.getElementById('swait').textContent === 'Waiting for Host, you'")
           and cdp.js("document.querySelector('#ready .hl').textContent") == "Ready" and "Score: 120" in cdp.js("__t.text()"), cdp.js("__t.text()"))
     shot("screen-run-end.png")
-    # Ashmata, 2026-12-11: the run-end Ready is the hold circle, like every other ready-up.
+    # 2026-12-11: the run-end Ready is the hold circle, like every other ready-up.
     check("run end: Ready is the round press-and-hold circle", cdp.js("(b => b.classList.contains('holdbtn') && b.getAttribute('data-hold') === '1' && b.innerText.toLowerCase().includes('press and hold'))(document.getElementById('ready'))"))
     n = len(sent_screens())
     cdp.js("__t.press('#ready', 'pointerdown')")

@@ -7,7 +7,7 @@ using T = Dd2CouchCoopPlus.Plugin.Coop.Panel.PanelTokens;
 namespace Dd2CouchCoopPlus.Plugin.Coop.Panel
 {
     /// <summary>
-    /// A ping as a comic speech bubble above the head of the sender's hero (Ashmata, 2026-12-23): parchment, dark ink
+    /// A ping as a comic speech bubble above the head of the sender's hero (2026-12-23): parchment, dark ink
     /// outline, a tail pointing down at the hero, the player's number on the corner. One bubble per player, the newest
     /// one. Two that would overlap stack upwards. Fades like the ping line (<see cref="PingFade"/>). Nothing to press.
     /// </summary>

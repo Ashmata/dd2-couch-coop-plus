@@ -110,6 +110,9 @@ namespace PanelPreview
             Corner("corner-02-away", true, m => m.Banner = "Waiting for Alexandria the Great (away): press F8 to play for them");
             Corner("corner-03-vote-join-ping", true, m => { m.Banner = "Retreat from this fight? You: not picked yet. Waiting for Quinn and Alexandria the Great."; m.Pending.Add(new PanelPending { Id = 4, Name = "Sam" }); }, "Quinn: Careful!");
             Corner("corner-04-elsewhere", false, m => m.Banner = "Which road? You: Left road. Waiting for Quinn.", null, true);
+            DropScene("drop-01-vote", 2, 0);
+            DropScene("drop-02-many", 7, 0);
+            DropScene("drop-03-above-a-long-cart", 7, 14);
             DiceScenes();
             foreach (string s in Problems) Console.WriteLine("DOES NOT FIT: " + s);
             return Problems.Count == 0 ? 0 : 1;
@@ -345,8 +348,8 @@ namespace PanelPreview
 
         /// <summary>
         /// Player highlights over a fight (PanelHighlight), 1280x720: one player on a hero, two, four, and one on a small
-        /// skill button. Over docs/design/reference/game-hero-bracket.jpg when it is there (a screenshot of the game's own
-        /// mark, kept out of Git), else over plain stand-ins.
+        /// skill button. Over a screenshot of the game's own mark when one is found on this PC (the picture is not part of
+        /// the repository), else over plain stand-ins.
         /// </summary>
         private static void Highlights(string name, bool legend = false, bool bubbles = false)
         {
@@ -398,7 +401,7 @@ namespace PanelPreview
             using (var f = File.Create(Path.Combine(_dir, name + ".png"))) png.Save(f);
         }
 
-        /// <summary>The bottom right corner of the Shared Screen (HostPanel.DrawBanner, PingLine), 1920x1080: whose turn, who wants in, the newest ping, and a shop card above them.</summary>
+        /// <summary>Our lines at the bottom of the Shared Screen (HostPanel.DrawBanner, PingLine), 1920x1080, over the parts of a fight the game uses: whose turn, who wants in, the newest ping, and a shop card above them.</summary>
         private static void Corner(string name, bool fight, Action<PanelModel> change, string ping = null, bool card = false)
         {
             const int W = 1920, H = 1080;
@@ -415,8 +418,11 @@ namespace PanelPreview
                 using (GUI.To = v.RenderOpen())
                 {
                     GUI.To.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1C, 0x1A, 0x22)), null, new System.Windows.Rect(0, 0, W, H));
+                    if (fight) // the game's hero panel, skill buttons and enemy panel (measured on its Steam pictures; the enemy panel mirrors the hero panel)
+                        foreach (var used in new[] { new System.Windows.Rect(0, 790, 590, 290), new System.Windows.Rect(610, 780, 710, 180), new System.Windows.Rect(1330, 790, 590, 290) })
+                            GUI.To.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3A, 0x22, 0x22)), null, used);
                     float top = panel.DrawBanner(m, new Vector2(W, H), fight);
-                    if (ping != null) { line.Take(ping); line.Draw(panel.Theme, W, top); }
+                    if (ping != null) { line.Take(ping); line.Draw(panel.Theme, W, top, fight); }
                     if (card) panel.DrawRoom(0, false, 2, "Quinn: Hoarder", "Bandages", "Stops bleeding.", null, new Vector2(W, H), top - PingLine.Height);
                 }
                 Time.unscaledTime += 5f;
@@ -426,7 +432,42 @@ namespace PanelPreview
             var bmp = new RenderTargetBitmap(W, H, 96, 96, PixelFormats.Pbgra32);
             bmp.Render(v);
             var png = new PngBitmapEncoder();
-            png.Frames.Add(BitmapFrame.Create(new CroppedBitmap(bmp, new System.Windows.Int32Rect(W - 760, H - 420, 760, 420))));
+            png.Frames.Add(BitmapFrame.Create(new CroppedBitmap(bmp, fight ? new System.Windows.Int32Rect(0, H - 420, W, 420) : new System.Windows.Int32Rect(W - 760, H - 420, 760, 420))));
+            using (var f = File.Create(Path.Combine(_dir, name + ".png"))) png.Save(f);
+        }
+
+        /// <summary>The "Drop from bag" vote on the Shared Screen, alone and above a shopping cart with many lines.</summary>
+        private static void DropScene(string name, int lines, int cart)
+        {
+            const int W = 1920, H = 1080;
+            string[] names = { "Bandage", "Sharpening Stone", "Laudanum", "Wheel Spikes", "Whiskey", "Bell", "Clotting Powder" };
+            var m = new HostPanelModel { Drop = new DropFeed.View { Stamp = 1, Status = "Quinn wants to drop this", Lines = new List<DropFeed.Line>() } };
+            for (int i = 0; i < lines; i++) m.Drop.Lines.Add(new DropFeed.Line { ItemId = "x" + i, Name = names[i], N = i % 3 + 1, Have = 4, By = 2 });
+            if (cart > 0)
+            {
+                m.Cart = new InnFeed.CartView { Stamp = 1, Status = null, Lines = new List<InnFeed.Line>(), Left = new List<InnFeed.Purse> { new InnFeed.Purse { Kind = "relic", N = 20 } } };
+                m.Shop = new List<ShopLine>();
+                for (int i = 0; i < cart; i++) { m.Shop.Add(new ShopLine { Id = "s" + i, Text = names[i % names.Length], N = 1, Cost = 4 }); m.Cart.Lines.Add(new InnFeed.Line { N = 1 }); }
+            }
+            var panel = new HostPanel(null);
+            if (!panel.Ready()) throw new InvalidOperationException("theme");
+            CartOverlay a = new CartOverlay();
+            DropOverlay b = new DropOverlay();
+            Event.current.type = EventType.Repaint;
+            var v = new DrawingVisual();
+            using (GUI.To = v.RenderOpen())
+            {
+                GUI.To.DrawRectangle(new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x3A, 0x36, 0x42)), null, new System.Windows.Rect(0, 0, W, H));
+                panel.DrawCart(a, m, cart > 0 ? new Rect(620, 180, 900, 760) : (Rect?)null, new HostPanelActions(), k => null, new Vector2(W, H));
+                panel.DrawDrop(b, m, a.Pressable, new HostPanelActions(), k => null, new Vector2(W, H));
+            }
+            if (a.Pressable.HasValue && a.Pressable.Value.Overlaps(b.Pressable.Value)) Problems.Add(name + ": the drop vote covers the cart");
+            foreach (string s in GUI.Clipped) Problems.Add(name + ": " + s);
+            GUI.Clipped.Clear();
+            var bmp = new RenderTargetBitmap(W, H, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(v);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(new CroppedBitmap(bmp, new System.Windows.Int32Rect(0, 0, 640, H))));
             using (var f = File.Create(Path.Combine(_dir, name + ".png"))) png.Save(f);
         }
 

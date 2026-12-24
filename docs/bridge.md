@@ -40,7 +40,7 @@ The bridge joins the rules core (`src/Core`), the game access (`src/Plugin/Adapt
 
 1. Drain network events (the server's callbacks only enqueue; everything else is main thread).
 2. `Session.Tick()` once a second.
-3. Read the game if due: every 0.2 s in a fight, every 1 s outside, and at once when any game event arrived (`RequestPoll()`, wired to the same six events the probe listens to, through a second `GameCombatApi.Listeners` instance; `Adapter/` was not changed). A failed read keeps the previous picture.
+3. Read the game if due: every 0.2 s in a fight, every 1 s outside, and at once when any game event arrived (`RequestPoll()`, wired to six fight events through the bridge's own `GameCombatApi.Listeners` instance). A failed read keeps the previous picture.
 4. `TurnTracker.Apply(snapshot)`.
 5. Read the party (sheets and bag) if due: every 1 s outside a fight, every 3 s in one, at once when a fight begins or ends, and before and after every management change. A failed read keeps the previous picture but closes management.
 6. Open or close management in the core, only when the answer changed.
@@ -50,13 +50,13 @@ The bridge joins the rules core (`src/Core`), the game access (`src/Plugin/Adapt
 
 ## Connections: sealed transport, kick (protocol version 3)
 
-Wire rules: `docs/protocol.md` ("Version 3" and "Implementation notes (server, v3)"). The game runs version 3 only: `CoopBridge` makes the server without a token, joins it to the hub with `HubServerLink.Wire`, and sets `AllowLegacyToken = false` (`docs/remote-wiring.md` describes the switch-over).
+Wire rules: `docs/protocol.md` ("Version 3" and "Implementation notes (server, v3)"). The game runs version 3 only: `CoopBridge` makes the server without a token, joins it to the hub with `HubServerLink.Wire`, and sets `AllowLegacyToken = false`.
 
 - **Two kinds of connection, one set of handlers.** The server reports each new connection with a `ClientInfo` (`Sealed`, socket address, `ViaProxy`, `DisplayRemote`). A sealed one (`/ws?kid=`) gets its own `SealedChannel` in the server role, made from the hub's link key. Sealing touches exactly two places: `Send(Conn, json)` on the way out and the top of `OnText` on the way in. `Hello`, `Ping`, `Act`, `Manage`, views and results see plain JSON and do not know the difference. A plain (version 1) connection has no channel and passes through unchanged.
 - **Order.** The hub runs on one thread, so frames are sealed in the order they are sent; `Send` still seals and hands over under a per-connection lock, and the server's per-connection queue keeps that order on the wire. Frames are opened on the hub thread in arrival order (the server's callbacks only queue).
 - **Handshake.** On open: sealed `hi` (`protocol` 3, `sid` = the channel's local id). A frame that does not open: close 1008, one log line per 5 s at most. No valid `hello` (opens, and `peer` equals our id) within 5 s: close 1008. Other messages before the `hello` are dropped. `welcome` carries `echo` = the client's id as the channel saw it.
 - **Link key.** One 32-byte key per hub, so per game launch: `KeyText` (secret, the link fragment), `KeyId` (public), `IsKnownKeyId` (for the server, any thread), `BuildJoinUrl(base)`, `RotateKey()` (closes sealed connections; seats and tokens survive).
-- **Joining.** PIN removed 2026-12-15 (Ashmata): the hub has no PIN and no wrong-PIN limits any more. Order in `Hello`: forgotten or refused token, `Reconnect`, then for a new device the waiting-list cap (8 waiting devices) and `RequestJoin`; the host's Accept decides.
+- **Joining.** Order in `Hello`: forgotten or refused token, `Reconnect`, then for a new device the waiting-list cap (8 waiting devices) and `RequestJoin`; the host's Accept decides.
 - **Who is connecting.** `GetPendingDetails()` and `GetSeatDetails()` add `How` ("this PC", "home network", "internet (relay)", "internet (router)", "internet (own port forward)", "internet (direct)", "internet (proxy)", "unknown"; the way is taken from the Host the guest used, see `docs/remote-library.md`) and `From` (whole address at home, first half otherwise) to the panel's lists without touching `Contracts.cs`.
 - **Kick.** `KickSeat(seat, forget)`: `bye`, close, seat Away, heroes stay with the seat. `forget` puts the device token on a hub-side list so it counts as unknown, and frees the seat (`Session.FreeSeat`: heroes go to the host), so the device, once accepted again, gets a clean seat instead of a second one.
 - **Version 1.** `AllowLegacyToken` (the hub's default is true; the bridge sets it false). False: the server answers `/ws?t=` with 403 and the hub closes a plain connection that reaches it anyway.
@@ -123,7 +123,7 @@ Described in full in `docs/host-panel.md`. In short: a themed drawer on the left
 
 Log prefixes: `[Dd2CouchCoopPlus][coop]`, `[panel]`, `[remote]`. The join link and its key are never logged; startup logs each address without the key, and the key's public id (`hub.KeyId`).
 
-## Choices that go beyond, or differ from, the brief and protocol
+## Choices that go beyond, or differ from, the protocol
 
 1. **Top-level `view.v` is session version + combat revision**, not the bare session version. Hit points can change without any session change, and a page that skips views with an unchanged `v` would show old numbers. `turn.v` and `notices[].v` are still real session versions; `act.v` must be `turn.v`.
 2. **`welcome` carries an extra `message` field** (why pending or rejected). Unknown fields are ignored by the protocol.
@@ -133,7 +133,7 @@ Log prefixes: `[Dd2CouchCoopPlus][coop]`, `[panel]`, `[remote]`. The join link a
 6. **A successful order adds a notice** ("Vann used Wicked Slice", "Vann passed").
 7. **`heroes` includes dead party heroes** still in the fight's actor list (`alive: false`). `order` lists only ids present in `heroes` or `enemies`.
 8. **The host seat has no browser controller** in normal use (its token is never shown). The host plays with the mouse and the panel.
-9. Panel title is not bold and banner text is not centred by style: those enum types sit in a Unity module the plugin project does not reference, and the project file is not the bridge's to change.
+9. Panel title is not bold and banner text is not centred by style: those enum types sit in a Unity module the plugin project does not reference.
 
 10. **Management additions** are listed in `docs/protocol.md`, "Implementation notes (server)": `manage.itemsOpen` / `itemsWhy`, `qty` and `locked` on hero items, one `result` per `manage` sent only when the outcome is known.
 11. **No host-side management UI.** The host uses the game's own screens; the panel only reports.
@@ -153,9 +153,11 @@ The same rules against the real server, with a .NET WebSocket and a client-role 
 ```
  `CoopBridge.cs`, `GameCombatAdapter.cs` and `GamePartyAdapter.cs` are not covered by tests.
 
-## Only an in-game run can confirm
+## What only a run in the game can show
 
-Screen cards and the host phone (2026-12-09, nothing has run in the game):
+These lists were written before each part first ran in the game. They are kept because they name the points most likely to move with a game update.
+
+Screen cards and the host phone (2026-12-09):
 
 1. Run end: `IsGameResultsActive` is true while the results show, the card reads the outcome and score from `CampaignBhv.LastRunScore`, and pressing the results' `m_continueButton` from the phones moves on (it may be ignored while the score is still counting up; the card then stays and everyone presses Ready again).
 2. Tutorials: a pop-up tutorial really opens the tutorial page that `IsTutorialArchiveDisplaying` reports, the words come from `tutorial_t<id>_title/_description`, and `TryCloseScreen()` closes it. Small tutorial toasts are not blocking and get no card. The words are written for a mouse and keyboard (`<mouse picture>[DRAG]`, `[SHIFT-<mouse picture>]`, `[I]`): `Coop/Screens/TutorialText.cs` rewrites each paragraph for phones (mouse pictures as words, key hints in quotes, other pictures kept as `[name]` for the page), so no stray brackets reach a phone (reported 2026-12-15; read from the game's text for all 117 tutorials, not yet seen on a phone).
@@ -163,7 +165,7 @@ Screen cards and the host phone (2026-12-09, nothing has run in the game):
 4. Hero death: the fight's actor list marks a dead hero `Alive = false` while still listed, so the owner's card and the notice appear once.
 5. Host phone: Play for Them / Give Back and Remove on the player screen (Party in the footer) behave like the F8 panel.
 
-Group decisions (nothing has run in the game; riskiest first):
+Group decisions (riskiest first):
 
 1. **The hold stops the coach at a fork.** If it only blocks input and the coach coasts, the host can still steer onto a branch: the vote is then called off within a quarter of a second ("The coach took a road on its own.") and nothing else breaks, but forks cannot be voted on until another way to stop the coach is found. `ReadyAfterMajorFight` depends on the same hold and stays off until this is seen working.
 2. **Leaving the Inn.** That `TryAdvanceInn()` brings up the game's dialog within 3 s, that the journey read reports it as a `confirm` dialog, that the guard reports its type as `InnEmbark`, and that "yes" really ends the Inn. A dialog the read misses ends in the "host can press Embark" notice; the host's next Embark click then starts a new ready check, which is harmless but a loop if it never works.
@@ -178,17 +180,19 @@ Group decisions (nothing has run in the game; riskiest first):
 11. **Cost** of reading the journey four times a second on the main thread.
 12. **Banner** wording fits and the panel's banner parser shows it as plain text.
 
+Fights, the host panel and connections:
+
 - The panel draws, scales and takes clicks at 1080p and 4K; F8 toggles exactly once; the QR code scans from the screen.
 - Panel clicks do not also click the game underneath in a harmful way, and still work while the input guard is blocking.
 - The guard itself blocks the host and lets plugin orders through (`Trusted()`).
 - Real timing: how long the game stays in its select state after an accepted order (the 2 s allowance), and whether the situation key is stable from poll to poll (an unstable key would re-open the choice and make taps `stale`).
 - Free actions, extra turns, forced skills, stunned heroes, a hero dying on its own turn, end of fight.
 - Whether `CurrentTurn` changes between turns as assumed, and what dead heroes and corpses look like in the actor list (team, alive flag, names).
-- Game events reach the second listener set; without them the bridge still works on the 0.2 s poll.
+- Game events reach the bridge's listener set; without them the bridge still works on the 0.2 s poll.
 - A phone and a laptop together over Wi-Fi: join, accept, lock/unlock reconnect, Play for Them after closing the browser.
-- A second `EventBus` reset mid-session: the bridge does not re-subscribe the way the probe does; polling covers it.
+- A second `EventBus` reset mid-session: the bridge does not subscribe again; polling covers it.
 
-Management (nothing here has run in the game yet; `docs/experiments/s15-party-and-bag.md` is the adapter's own session):
+Management:
 
 - The party read is cheap enough once a second on the main thread (no hitch on the road or at the inn).
 - The game's own "closed" reasons line up with the combat read: no moment where the party read says open while a fight is starting. The hub refuses in either case, so the worst outcome is a `failed` answer.

@@ -8,6 +8,7 @@
     if (GAME_SCREENS.indexOf(shown) >= 0 && !e.shiftKey) {
       const tab = { b: 'battle', m: 'map', h: 'heroes', g: 'bag' }[k];
       if (tab) { setTab(tab); e.preventDefault(); return; }
+      if (k === 'r' && !(shown === 'turn' && ui.skill != null)) { showBonds(); e.preventDefault(); return; }   // with a skill picked, R is an ally's rank
       if (k === 'i') {
         const a = document.activeElement, row = a && a.closest ? a.closest('.rowi') : null, b = row && row.querySelector('.info');
         if (b && !b.disabled) { b.click(); e.preventDefault(); }

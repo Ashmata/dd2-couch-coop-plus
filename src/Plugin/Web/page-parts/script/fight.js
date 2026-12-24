@@ -67,7 +67,7 @@
     const named = id => { const u = unitById(id); return u ? u.name : '?'; };
     return [lk && lk.why ? h('p', { class: 'whynot', id: 'whynot' }, lk.why) : null,
       lk && (lk.damage || lk.facts.length) ? h('p', { class: 'dmg' }, [lk.damage].concat(lk.facts).filter(Boolean).join(' \u00b7 ')) : null,
-      lk && lk.effects.length ? lk.effects.map(x => h('p', null, x)) : desc ? h('p', null, desc) : null,
+      lk && lk.effects.length ? lk.effects.map(x => h('p', null, x)) : desc ? h('p', null, descLines(desc)) : null,
       lk && lk.targets.some(x => x.text || x.notes.length) ? h('ul', { 'aria-label': 'Targets' }, lk.targets.filter(x => x.text || x.notes.length).map(x => h('li', null, h('b', null, named(x.id) + ': '),
         [x.text].concat(x.notes, x.also.length ? ['also reaches ' + [...new Set(x.also)].map(named).join(', ')] : []).filter(Boolean).join(' \u00b7 ')))) : null];
   }
@@ -152,7 +152,7 @@
     if (key !== askedInfo && send({ type: 'look', actor: u.id, quiet: 1 })) askedInfo = key;
     const q = infos.get(u.id), fact = (k, v, res) => h('span', glossAttrs(res ? k + ' resist' : k), k, h('b', null, v === '' || v == null ? '\u2013' : v)), short = v => (/[-+]?\d+%/.exec(v) || [v])[0];
     const res = q ? q.resists : [], of = k => res.find(x => x.label.toLowerCase().indexOf(k.toLowerCase()) === 0), rest = res.filter(x => !RESIST.some(k => of(k) === x));
-    const moves = u.hero ? (myTurn() && u.id !== view.turn.actor ? heroMoves(u).map(s => s.name + (s.desc ? ': ' + s.desc : '')) : []) : q ? q.skills.filter(x => x !== 'Not seen yet') : [];
+    const moves = u.hero ? (myTurn() && u.id !== view.turn.actor ? heroMoves(u).map(s => s.name + (s.desc ? ': ' + descFlat(s.desc) : '')) : []) : q ? q.skills.filter(x => x !== 'Not seen yet') : [];
     return h('div', { class: 'unit', id: 'unit', 'data-for': u.id, role: 'status' },
       h('div', { class: 'uhead' }, h('b', null, u.name + (u.cls ? ' (' + u.cls + ')' : '')), h('span', null, u.hero ? (u.owner === view.you.seat ? 'Your hero' : ownerName(u)) : 'Enemy')),
       h('div', { class: 'ustats' }, fact('Health', u.hp + '/' + u.hpMax), fact('Stress', u.hero ? u.stress + '/10' : ''), fact('Speed', q && q.speed), fact('Rank', u.rank || ''),
@@ -179,13 +179,15 @@
     const key = ui.off ? 'o' + ui.off.hero + ui.off.skill : ui.unit == null && move ? 'm' + ui.skill : n[0].id + (n[0].id === 'focusabout' ? fol.skill : u ? u.id : '');
     if (key !== infoKey) { infoKey = key; infoTop = 0; }
     infoBox.replaceChildren(...[ui.banner && myTurn() ? h('div', { class: 'banner', id: 'banner', role: 'alert' }, h('p', null, ui.banner), btn({ id: 'dismiss', 'data-k': 'dismiss', click: () => { ui.banner = ''; render(); } }, 'OK')) : null,
-      ui.dbanner ? dBanner() : null, holdLead(move), view.heroes.some(x => x.owner === view.you.seat) ? null : h('p', { class: 'dim' }, 'No heroes are assigned to you yet.'), n].flat(4).filter(Boolean));
+      ui.dbanner ? dBanner() : null, holdLead(move), view.heroes.some(x => x.owner === view.you.seat) ? null : h('p', { class: 'dim' }, 'You have no hero right now. Tap Party below to ask for one. A new hero can join at the next Inn.'), n].flat(4).filter(Boolean));
     return infoBox;
   }
   function fightScreen(head, legal, sk, move, lock) {
-    const armed = ui.passAt && Date.now() - ui.passAt <= PASS_WINDOW, may = myTurn() && view.turn.canPass;
+    const armed = ui.passAt && Date.now() - ui.passAt <= PASS_WINDOW, may = myTurn() && view.turn.canPass, who = view.turn.actor;
     return [orderRow(), h('div', { class: 'fstat' }, head,
-      btn({ class: 'quiet', id: 'pass', 'data-k': 'pass', disabled: lock || !may, click: () => passTap(false) }, armed && may ? 'Tap again to pass' : 'Pass turn', ' ', h('span', { class: 'kh', 'aria-hidden': 'true' }, armed && may ? 'P' : 'P P')), retreatBtn(myTurn() && lock)),
+      // Two taps, or a hold like any skill. tapHold also keeps a redraw from pulling the button out from under the finger.
+      tapHold(btn({ class: 'quiet', id: 'pass', 'data-k': 'pass', disabled: lock || !may }, armed && may ? 'Tap again to pass' : 'Pass turn', ' ', h('span', { class: 'kh', 'aria-hidden': 'true' }, armed && may ? 'P' : 'P P')),
+        () => passTap(false), () => { if (view.turn.actor === who && view.turn.canPass) act('pass'); }, () => false), retreatBtn(myTurn() && lock)),
       field(legal, lock), movesFrame(sk, lock), infoFrame(move)];
   }
   // What the host said about the skill picked now; null until it answers (or if it never does).
@@ -201,7 +203,7 @@
     if (!myTurn() || locked() || !view.turn.canPass) return;
     const now = Date.now();
     if (ui.passAt && now - ui.passAt <= PASS_WINDOW) {
-      if (!fromKey && now - ui.passAt < 250) return;   // a bounced double tap is not a confirmation
+      if (!fromKey && now - ui.passAt < BOUNCE) return;   // one touch that bounced; people double-tap in 100 to 250 ms (play test 2026-12-24)
       act('pass');
       return;
     }
